@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -28,6 +29,10 @@ const sessionTTL = 30 * 24 * time.Hour
 var (
 	ErrInvalidCredentials = errors.New("invalid username or password")
 	ErrDisabled           = errors.New("this account is disabled")
+	// ErrSessionsHeld is returned while a backup is being restored: the
+	// sessions table is being replaced, so a new sign-in would land in the
+	// middle of the copy.
+	ErrSessionsHeld = errors.New("mangarr is restoring a backup; sign in again once it has restarted")
 )
 
 type Service struct {
@@ -42,6 +47,9 @@ type Service struct {
 
 	// workers caches worker keys (see workers.go).
 	workers workers
+
+	// held stops new sessions while a backup is restored.
+	held atomic.Bool
 }
 
 type cached struct {
@@ -243,8 +251,16 @@ func (s *Service) Login(ctx context.Context, username, password string, c access
 	return u, cookie, err
 }
 
+// HoldSessions stops (or allows again) new sessions: restoring a backup
+// replaces the sessions table, and a sign-in in the middle of that would add
+// a row the copy doesn't expect.
+func (s *Service) HoldSessions(on bool) { s.held.Store(on) }
+
 // StartSession creates a session for a user and returns its cookie.
 func (s *Service) StartSession(ctx context.Context, userID int64, c access.Client) (*http.Cookie, error) {
+	if s.held.Load() {
+		return nil, ErrSessionsHeld
+	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return nil, err

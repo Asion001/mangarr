@@ -299,6 +299,10 @@ func (a *App) RestoreBackup(zipPath, name string) error {
 	}
 	a.maint.state = MoveState{Running: true, Stage: "preparing", Target: "backup " + name}
 	a.maint.mu.Unlock()
+	// The copy empties the live sessions table, which signs everyone out; a
+	// sign-in before it's done would add a row the copy doesn't expect
+	// (#86). Sessions stay held until the restart.
+	a.Auth.HoldSessions(true)
 	go a.restoreBackup(zipPath)
 	return nil
 }
@@ -308,6 +312,7 @@ func (a *App) restoreBackup(zipPath string) {
 	log := a.Log.With("component", "database", "backup", filepath.Base(zipPath))
 	fail := func(err error) {
 		log.Error("restoring the backup failed", "err", err)
+		a.Auth.HoldSessions(false)
 		a.EndMaintenance()
 		a.setMove(func(s *MoveState) { s.Running, s.Stage, s.Error = false, "failed", err.Error() })
 	}

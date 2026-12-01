@@ -133,6 +133,8 @@ func (s *Server) registerAuth() {
 				return nil, huma.Error429TooManyRequests(err.Error())
 			case errors.Is(err, auth.ErrDisabled):
 				return nil, huma.Error403Forbidden(err.Error())
+			case errors.Is(err, auth.ErrSessionsHeld):
+				return nil, huma.Error503ServiceUnavailable(err.Error())
 			case err != nil:
 				if errors.Is(err, auth.ErrInvalidCredentials) {
 					s.app.Log.Info("failed login", "ip", c.IP, "username", in.Body.Username)

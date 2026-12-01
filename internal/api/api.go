@@ -20,6 +20,7 @@ import (
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/apitiming"
 	"github.com/Asion001/mangarr/internal/app"
+	"github.com/Asion001/mangarr/internal/auth"
 	"github.com/Asion001/mangarr/internal/clientip"
 	"github.com/Asion001/mangarr/internal/metrics"
 	"github.com/Asion001/mangarr/internal/version"
@@ -314,6 +315,8 @@ func toHTTPError(err error) error {
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		return huma.Error504GatewayTimeout(err.Error())
+	case errors.Is(err, auth.ErrSessionsHeld):
+		return huma.Error503ServiceUnavailable(err.Error())
 	}
 	var ve validationError
 	if errors.As(err, &ve) {
