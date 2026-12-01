@@ -522,6 +522,24 @@ func (s *Store) Warm(ctx context.Context) error {
 	return nil
 }
 
+// Reload drops the cache and loads it again from the database, for when
+// the settings rows were replaced underneath the store (restoring a
+// backup). Environment overlays stay.
+func (s *Store) Reload(ctx context.Context) error {
+	var rows []model.Setting
+	if err := s.db.NewSelect().Model(&rows).Scan(ctx); err != nil {
+		return err
+	}
+	cache := make(map[string]json.RawMessage, len(rows))
+	for _, r := range rows {
+		cache[r.Key] = json.RawMessage(r.Value)
+	}
+	s.mu.Lock()
+	s.cache, s.warmed = cache, true
+	s.mu.Unlock()
+	return nil
+}
+
 // Get decodes the document at key into out (which must hold defaults).
 func (s *Store) Get(ctx context.Context, key string, out any) error {
 	s.mu.RLock()

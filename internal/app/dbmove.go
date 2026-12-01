@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -340,6 +341,9 @@ func (a *App) restoreBackup(zipPath string) {
 	}
 	a.setMove(func(s *MoveState) { s.Stage = "copying" })
 	res, err := dbcopy.Copy(ctx, src, a.DB, true, a.copyProgress())
+	// whatever the outcome, the rows under the in-memory settings,
+	// notification and metadata providers changed (#85)
+	a.reloadData(ctx, log)
 	if err != nil {
 		fail(err)
 		return
@@ -351,6 +355,21 @@ func (a *App) restoreBackup(zipPath string) {
 	log.Info("backup restored", "rows", res.Total)
 	a.setMove(func(s *MoveState) { s.Running, s.Stage, s.Result, s.Restarting = false, "done", res, true })
 	time.AfterFunc(1500*time.Millisecond, a.RequestRestart)
+}
+
+// reloadData reloads what the app keeps in memory from the database
+// (settings, providers, sessions), after a restore replaced the rows: until
+// the restart, or when the restore failed and there is none, nothing runs on
+// what the database no longer holds.
+func (a *App) reloadData(ctx context.Context, log *slog.Logger) {
+	if err := a.Settings.Reload(ctx); err != nil {
+		log.Warn("reloading settings failed", "err", err)
+	}
+	if err := a.Modules.Reload(ctx); err != nil {
+		log.Warn("reloading providers failed", "err", err)
+	}
+	a.Auth.Invalidate()
+	a.Bus.Changed("settings", "updated", 0)
 }
 
 func extractFile(zipPath, name, dst string) error {
