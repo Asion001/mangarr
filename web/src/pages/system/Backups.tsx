@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveRestore, Download, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, apiUrl, basePath, unwrap } from "../../api/client";
-import { Badge, Button, Confirm, EmptyState, IconButton, Loading, PageHeader, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Confirm, EmptyState, IconButton, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
 import { bytes, dateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -14,6 +14,7 @@ export function BackupsPage() {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [sent, setSent] = useState<{ done: number; total: number } | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -32,18 +33,16 @@ export function BackupsPage() {
   };
   const upload = async (f: File) => {
     setUploading(true);
+    setSent({ done: 0, total: f.size });
     try {
-      const r = await fetch(basePath + "/api/v1/system/backups/upload", { method: "POST", headers: { "Content-Type": "application/zip" }, body: f });
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}));
-        throw new Error(body.detail || `HTTP ${r.status}`);
-      }
+      await uploadFile(f, (done, total) => setSent({ done, total }));
       qc.invalidateQueries({ queryKey: ["backups"] });
       toast.success(tr("Backup added"), tr("Restore it from the list"));
     } catch (e) {
       toast.fromError(e, tr("Couldn't add the backup"));
     } finally {
       setUploading(false);
+      setSent(null);
       if (file.current) file.current.value = "";
     }
   };
@@ -86,6 +85,17 @@ export function BackupsPage() {
           </>
         }
       />
+      {sent && (
+        <div className="mb-4 space-y-1.5">
+          <div className="flex justify-between text-xs text-muted">
+            <span>{sent.done < sent.total ? t("Uploading the backup…") : t("Checking the backup…")}</span>
+            <span className="tabular-nums">
+              {bytes(sent.done)} / {bytes(sent.total)}
+            </span>
+          </div>
+          <Progress value={sent.total ? (100 * sent.done) / sent.total : 0} />
+        </div>
+      )}
       {isLoading && <Loading />}
       {data?.length === 0 && <EmptyState title={t("No backups yet")} />}
       {data && data.length > 0 && (
@@ -160,4 +170,27 @@ export function BackupsPage() {
       />
     </>
   );
+}
+
+// uploadFile sends a backup with XMLHttpRequest, which (unlike fetch)
+// reports how much of the body has gone out.
+function uploadFile(f: File, progress: (done: number, total: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", basePath + "/api/v1/system/backups/upload");
+    xhr.setRequestHeader("Content-Type", "application/zip");
+    xhr.upload.onprogress = (e) => progress(e.loaded, e.lengthComputable ? e.total : f.size);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let detail = "";
+      try {
+        detail = JSON.parse(xhr.responseText).detail ?? "";
+      } catch {
+        // not JSON
+      }
+      reject(new Error(detail || `HTTP ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error(tr("The upload was interrupted")));
+    xhr.send(f);
+  });
 }

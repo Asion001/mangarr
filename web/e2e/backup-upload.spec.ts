@@ -1,0 +1,28 @@
+import { test, expect } from '@playwright/test';
+
+// #87: a backup upload shows how much has gone out, and the bar goes once
+// the file is in.
+test('uploading a backup shows its progress',async({page})=>{
+ let release:()=>void=()=>{};
+ const held=new Promise<void>(r=>{release=r;});
+ let uploaded=false;
+ await page.route('**/api/v1/**',async route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}}});
+  if(p.endsWith('/system/backups/upload')){
+   await held;
+   uploaded=true;
+   return route.fulfill({json:{name:'mangarr_uploaded.zip',type:'uploaded',size:2048,created:new Date().toISOString()}});
+  }
+  if(p.endsWith('/system/backups'))return route.fulfill({json:uploaded?[{name:'mangarr_uploaded.zip',type:'uploaded',size:2048,created:new Date().toISOString()}]:[]});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/system/backups');
+ await page.locator('input[type=file]').setInputFiles({name:'b.zip',mimeType:'application/zip',buffer:Buffer.alloc(2048)});
+ await expect(page.getByText(/Uploading the backup…|Checking the backup…/)).toBeVisible();
+ await expect(page.getByText(/\/ 2 KB/)).toBeVisible();
+ release();
+ await expect(page.getByText('Backup added')).toBeVisible();
+ await expect(page.getByText(/Uploading the backup…|Checking the backup…/)).toHaveCount(0);
+ await expect(page.getByText('mangarr_uploaded.zip')).toBeVisible();
+});
