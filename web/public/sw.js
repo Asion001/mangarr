@@ -28,7 +28,7 @@ const COVERS = "mangarr-covers-v1";
 /** route sorts a request path (below the app's base) into what answers it. */
 function route(path) {
   let m = path.match(/^api\/v1\/read\/chapters\/(\d+)\/pages\/(\d+)$/);
-  if (m) return { kind: "page", chapter: m[1] };
+  if (m) return { kind: "page", chapter: m[1], n: Number(m[2]) };
   m = path.match(/^api\/v1\/read\/chapters\/(\d+)(\/bounds|\/pages\/\d+\/bounds)?$/);
   if (m) return { kind: m[2] ? "bounds" : "chapter", chapter: m[1] };
   if (/^api\/v1\/read\/chapters\/\d+\/(progress|time)$/.test(path)) return { kind: "outbox" };
@@ -87,13 +87,76 @@ async function networkOr(request, fallback) {
   }
 }
 
-async function page(request, chapter) {
+async function page(request, chapter, n, scope) {
   const cache = await chapterCache(chapter);
   const saved = cache && (await cache.match(request, { ignoreSearch: true }));
-  if (!saved) return networkOr(request, async () => undefined);
   const want = Number(new URL(request.url).searchParams.get("w") || 0);
-  if (fits(Number(saved.headers.get(WIDTH_HEADER) || 0), want)) return mine(saved);
+  if (saved && fits(Number(saved.headers.get(WIDTH_HEADER) || 0), want)) return mine(saved);
+  const direct = await fromBucket(chapter, n, want, scope);
+  if (direct) return direct;
   return networkOr(request, async () => saved);
+}
+
+/**
+ * Reading straight from the bucket: with the library in an S3 bucket that
+ * lets this site read it, the server hands out a signed link to a
+ * chapter's archive and where each page's bytes are in it
+ * (api/v1/read/chapters/{id}/source), and pages are fetched from there as
+ * byte ranges instead of through the server. Anything that doesn't work
+ * goes back to the server for that chapter.
+ */
+const sources = new Map();
+/** How long a chapter the server can't hand out stays with the server. */
+const SOURCE_RETRY = 10 * 60e3;
+/** Placeholders (small blurred copies) stay with the server: the full page would waste their point. */
+const DIRECT_MIN_WIDTH = 400;
+
+function chapterSource(chapter, scope) {
+  const now = Date.now();
+  const have = sources.get(chapter);
+  if (have && (have.pending || have.until > now)) return have.promise;
+  const entry = { pending: true, until: 0, promise: null };
+  entry.promise = (async () => {
+    try {
+      const origin = new URL(scope).origin;
+      const r = await fetch(new URL(`api/v1/read/chapters/${chapter}/source?origin=${encodeURIComponent(origin)}`, scope).href, { credentials: "same-origin" });
+      if (!r.ok) {
+        entry.until = Date.now() + SOURCE_RETRY;
+        return null;
+      }
+      const v = await r.json();
+      // a minute early, so no page is asked for with a link about to run out
+      entry.until = Date.parse(v.expiresAt) - 60e3;
+      return { url: v.url, pages: new Map((v.pages || []).map((p) => [p.number, p])) };
+    } catch {
+      entry.until = Date.now() + SOURCE_RETRY;
+      return null;
+    } finally {
+      entry.pending = false;
+    }
+  })();
+  sources.set(chapter, entry);
+  return entry.promise;
+}
+
+/** fromBucket fetches page n of a chapter straight from the bucket, or answers undefined to leave it to the server. */
+async function fromBucket(chapter, n, want, scope) {
+  if (!n || (want && want <= DIRECT_MIN_WIDTH)) return undefined;
+  const src = await chapterSource(chapter, scope);
+  const p = src && src.pages.get(n);
+  if (!p) return undefined;
+  try {
+    const r = await fetch(src.url, { headers: { Range: `bytes=${p.offset}-${p.offset + p.size - 1}` }, mode: "cors", credentials: "omit" });
+    // 200 would be the whole archive: the bucket ignored the range
+    if (r.status !== 206) throw new Error(`the bucket answered ${r.status}`);
+    const body = await r.arrayBuffer();
+    if (body.byteLength !== p.size) throw new Error("a short page");
+    return new Response(body, { headers: { "Content-Type": p.mediaType, "Cache-Control": "private, max-age=86400" } });
+  } catch {
+    // this chapter goes back to the server for a while
+    sources.set(chapter, { pending: false, until: Date.now() + SOURCE_RETRY, promise: Promise.resolve(null) });
+    return undefined;
+  }
 }
 
 async function chapterData(request, chapter, cacheFirst) {
@@ -309,7 +372,7 @@ function handle(request, scope) {
   if (request.method !== "GET") return undefined;
   // the pages asking whether the server is back (src/lib/offline/connection.ts): only the server may answer
   if (new URL(request.url).searchParams.has("ping")) return networkOr(request, async () => undefined);
-  if (r.kind === "page") return page(request, r.chapter);
+  if (r.kind === "page") return page(request, r.chapter, r.n, scope);
   if (r.kind === "bounds") return chapterData(request, r.chapter, true);
   if (r.kind === "chapter") return chapterData(request, r.chapter, false);
   if (r.kind === "asset") return asset(request);

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -159,6 +160,46 @@ func TestLibraryOnObjectStorage(t *testing.T) {
 	got.Body.Close()
 	if want, _ := libfs.ReadFile(path1); string(body) != string(want) || string(throughBody) != string(want) {
 		t.Fatalf("the link served %d bytes, want %d", len(body), len(want))
+	}
+
+	// the web reader reads pages straight from the bucket once its CORS rule
+	// lets the site's origin in
+	const origin = "https://manga.example.com"
+	sourceURL := fmt.Sprintf("%s/api/v1/read/chapters/%d/source?origin=%s", api.URL, files["1"].ChapterID, origin)
+	source := func() (int, apiserver.ReadSource) {
+		req, _ := http.NewRequest(http.MethodGet, sourceURL, nil)
+		req.Header.Set("X-Api-Key", general.APIKey)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out apiserver.ReadSource
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, _ := source(); code != http.StatusNotFound {
+		t.Fatalf("source without a CORS rule: %d", code)
+	}
+	if err := libfs.Remote().(*libfs.S3).SetCORS(ctx, []string{origin}); err != nil {
+		t.Fatal(err)
+	}
+	code, src := source()
+	if code != http.StatusOK || len(src.Pages) != 3 || !strings.HasPrefix(src.URL, srv.URL+"/") {
+		t.Fatalf("source: %d %+v", code, src)
+	}
+	p := src.Pages[1]
+	rreq, _ := http.NewRequest(http.MethodGet, src.URL, nil)
+	rreq.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", p.Offset, p.Offset+p.Size-1))
+	rreq.Header.Set("Origin", origin)
+	rresp, err := http.DefaultClient.Do(rreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageBytes, _ := io.ReadAll(rresp.Body)
+	rresp.Body.Close()
+	if rresp.StatusCode != http.StatusPartialContent || string(pageBytes) != string(pages[1].Data) || rresp.Header.Get("Access-Control-Allow-Origin") != origin {
+		t.Fatalf("page 2 from the bucket: %d, %d bytes of %d", rresp.StatusCode, len(pageBytes), len(pages[1].Data))
 	}
 
 	// an upgrade puts the old file in the recycle bin, also in the bucket

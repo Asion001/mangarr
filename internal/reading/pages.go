@@ -543,3 +543,6 @@ func contentType(data []byte, name string) string {
 	}
 	return "application/octet-stream"
 }
+
+// MediaType is the media type of a page file by its name.
+func MediaType(name string) string { return mediaType(name) }

@@ -29,6 +29,8 @@ type S3 struct {
 
 	mu    sync.Mutex
 	stats map[string]statEntry
+
+	corsState
 }
 
 type statEntry struct {

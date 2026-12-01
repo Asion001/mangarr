@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/imagedeliver"
 	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/model"
@@ -423,6 +424,49 @@ func (s *Server) registerRead() {
 			}}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "read-source", Method: http.MethodGet, Path: "/api/v1/read/chapters/{id}/source", Tags: tags,
+		Summary: "Where a browser can read a chapter's pages itself",
+		Description: "With the library in an S3 bucket that lets this site's origin read it (CORS), and downloads from the bucket switched on: " +
+			"a signed link to the chapter's archive and where each page's bytes are in it, so the reader fetches pages straight from the bucket. " +
+			"404 when the pages have to come through the server."},
+		func(ctx context.Context, in *struct {
+			ID     int64  `path:"id"`
+			Origin string `query:"origin" doc:"The page's origin (scheme://host[:port]), checked against the bucket's CORS rule"`
+		}) (*struct{ Body ReadSource }, error) {
+			notHere := huma.Error404NotFound("read the pages through the server")
+			if !access.From(ctx).Can(access.Download) {
+				return nil, notHere // the link would hand over the whole archive
+			}
+			if rs, _ := s.app.Settings.Reading(ctx); !rs.DirectFromStorage {
+				return nil, notHere
+			}
+			b, err := book(ctx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if b.File == nil || b.Path == "" || !libfs.CORSFor(ctx, b.Path, in.Origin) {
+				return nil, notHere
+			}
+			entries, err := cbz.Entries(b.Path)
+			if err != nil {
+				return nil, notHere
+			}
+			link, ok := libfs.DownloadURL(b.Path, sourceLinkTTL, "")
+			if !ok {
+				return nil, notHere
+			}
+			out := ReadSource{URL: link, ExpiresAt: time.Now().Add(sourceLinkTTL).UTC(), Pages: make([]ReadSourcePage, 0, len(entries))}
+			for i, e := range entries {
+				off, stored := e.Offset()
+				mt := reading.MediaType(e.Name)
+				if !stored || !browserShows[mt] {
+					continue // compressed, or a format browsers can't all show: through the server
+				}
+				out.Pages = append(out.Pages, ReadSourcePage{Number: i + 1, Offset: off, Size: e.Size, MediaType: mt})
+			}
+			return &struct{ Body ReadSource }{out}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "read-settings", Method: http.MethodGet, Path: "/api/v1/read/settings", Tags: tags,
 		Summary: "Your web reader settings: defaults, and a series' own"},
 		func(ctx context.Context, in *struct {
@@ -624,3 +668,28 @@ func reportedAt(at *time.Time, now time.Time) (time.Time, error) {
 // downloadLinkTTL is how long a signed download link works: long enough to
 // start a slow download, short enough that a leaked link soon dies.
 const downloadLinkTTL = 15 * time.Minute
+
+// sourceLinkTTL is how long the reader's link to a chapter's archive works;
+// it asks again for a new one when it runs out.
+const sourceLinkTTL = time.Hour
+
+// browserShows are the page formats every current browser decodes.
+var browserShows = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true, "image/avif": true}
+
+// ReadSource is where a browser reads a chapter's pages itself.
+type ReadSource struct {
+	// URL is a signed link to the chapter's archive (byte ranges allowed).
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	// Pages are the pages that can be read from it; the rest come through
+	// the server.
+	Pages []ReadSourcePage `json:"pages"`
+}
+
+// ReadSourcePage is one page's bytes in the archive.
+type ReadSourcePage struct {
+	Number    int    `json:"number"`
+	Offset    int64  `json:"offset"`
+	Size      int64  `json:"size"`
+	MediaType string `json:"mediaType"`
+}

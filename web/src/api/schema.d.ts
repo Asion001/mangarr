@@ -2312,6 +2312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/read/chapters/{id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a browser can read a chapter's pages itself
+         * @description With the library in an S3 bucket that lets this site's origin read it (CORS), and downloads from the bucket switched on: a signed link to the chapter's archive and where each page's bytes are in it, so the reader fetches pages straight from the bucket. 404 when the pages have to come through the server.
+         */
+        get: operations["read-source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/read/chapters/{id}/time": {
         parameters: {
             query?: never;
@@ -7871,6 +7891,21 @@ export interface components {
             completed: boolean;
             /** Format: int64 */
             page: number;
+        };
+        ReadSource: {
+            /** Format: date-time */
+            expiresAt: string;
+            pages: components["schemas"]["ReadSourcePage"][];
+            url: string;
+        };
+        ReadSourcePage: {
+            mediaType: string;
+            /** Format: int64 */
+            number: number;
+            /** Format: int64 */
+            offset: number;
+            /** Format: int64 */
+            size: number;
         };
         ReadStateView: {
             completed: boolean;
@@ -15089,6 +15124,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "read-source": {
+        parameters: {
+            query?: {
+                /** @description The page's origin (scheme://host[:port]), checked against the bucket's CORS rule */
+                origin?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadSource"];
+                };
             };
             /** @description Error */
             default: {

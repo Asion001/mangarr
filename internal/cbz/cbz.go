@@ -171,6 +171,10 @@ type Entry struct {
 	dataAt int64
 }
 
+// Offset is where a stored page's bytes start in the archive; false when
+// the page is compressed (it can't be read as a plain byte range).
+func (e Entry) Offset() (int64, bool) { return e.dataAt - 1, e.dataAt > 0 }
+
 // List lists the page images of a CBZ (sorted like Read) without reading them.
 func List(path string) ([]Entry, error) {
 	zr, c, err := openZip(path)

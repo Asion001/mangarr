@@ -125,6 +125,7 @@ var operationPermissions = map[string][]string{
 	"updates-unseen":         {permSignedIn},
 	"updates-seen":           {permSignedIn},
 	"read-file":              {access.Download},
+	"read-source":            {permSignedIn},
 
 	// reading apps (their own devices)
 	"reading-status":       {access.Apps},

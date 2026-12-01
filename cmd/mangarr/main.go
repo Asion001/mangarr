@@ -24,6 +24,7 @@ import (
 	"github.com/Asion001/mangarr/internal/config"
 	"github.com/Asion001/mangarr/internal/envcfg"
 	"github.com/Asion001/mangarr/internal/imageenc"
+	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/logging"
 	_ "github.com/Asion001/mangarr/internal/modules/all"
 	"github.com/Asion001/mangarr/internal/upscaler"
@@ -295,8 +296,12 @@ func bench(args []string) int {
 // storage runs `mangarr storage migrate`: it copies the library from the
 // local disk to the object storage set with MANGARR_STORAGE=s3.
 func storage(args []string) int {
+	if len(args) > 0 && args[0] == "cors" {
+		return storageCORS(args[1:])
+	}
 	if len(args) == 0 || args[0] != "migrate" {
 		fmt.Fprintln(os.Stderr, "usage: mangarr storage migrate [--dry-run] [--skip-recycle] [--workers N] [--from LIBRARY_PATH=LOCAL_PATH]...")
+		fmt.Fprintln(os.Stderr, "       mangarr storage cors --origin https://manga.example.com [--origin …]")
 		return 2
 	}
 	fl := flag.NewFlagSet("storage migrate", flag.ContinueOnError)
@@ -325,6 +330,56 @@ func storage(args []string) int {
 	if err := app.MigrateStorage(ctx, cfg, app.MigrateOptions{DryRun: *dry, Workers: *workers, SkipRecycle: *skipRecycle, From: from}, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "storage migrate:", err)
 		return 1
+	}
+	return 0
+}
+
+// storageCORS runs `mangarr storage cors`: it lets the web reader on the
+// given origins read pages straight from the bucket (replacing the
+// bucket's CORS rules).
+func storageCORS(args []string) int {
+	fl := flag.NewFlagSet("storage cors", flag.ContinueOnError)
+	var origins []string
+	fl.Func("origin", "the site's address as browsers open it, e.g. https://manga.example.com (repeatable)", func(v string) error {
+		v = strings.TrimRight(v, "/")
+		if !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "http://") {
+			return errors.New("want scheme://host[:port]")
+		}
+		origins = append(origins, v)
+		return nil
+	})
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	if len(origins) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: mangarr storage cors --origin https://manga.example.com [--origin …]")
+		return 2
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if cfg.Storage == nil {
+		fmt.Fprintln(os.Stderr, "set MANGARR_STORAGE=s3 and the MANGARR_S3_* variables first")
+		return 1
+	}
+	s3, err := libfs.NewS3(*cfg.Storage)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	ctx := context.Background()
+	if err := s3.SetCORS(ctx, origins); err != nil {
+		fmt.Fprintln(os.Stderr, "storage cors:", err)
+		return 1
+	}
+	for _, o := range origins {
+		if s3.CORSAllows(ctx, o) {
+			fmt.Println("browsers on", o, "may read pages from the bucket")
+		} else {
+			fmt.Println("the rule is set, but the bucket doesn't let", o, "read yet (some services take a minute)")
+		}
 	}
 	return 0
 }

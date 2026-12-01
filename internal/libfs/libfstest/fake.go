@@ -34,6 +34,14 @@ type Server struct {
 	mu       sync.Mutex
 	objects  map[string]object
 	requests map[string]int
+	origins  []string // allowed by the bucket's CORS rule
+}
+
+// Origins are the origins the bucket's CORS rule allows.
+func (s *Server) Origins() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.origins...)
 }
 
 // Requests counts the requests made with method.
@@ -84,6 +92,26 @@ func Use(t testing.TB, dirs ...string) (*Server, *libfs.S3) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		s.mu.Lock()
+		allowed := false
+		for _, o := range s.origins {
+			allowed = allowed || o == origin || o == "*"
+		}
+		s.mu.Unlock()
+		if !allowed {
+			http.Error(w, "<Error><Code>AccessForbidden</Code></Error>", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Content-Type, ETag")
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD")
+			w.Header().Set("Access-Control-Allow-Headers", "Range")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
 	if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") && r.URL.Query().Get("X-Amz-Signature") == "" {
 		http.Error(w, "<Error><Code>AccessDenied</Code></Error>", http.StatusForbidden)
 		return
@@ -102,6 +130,23 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			s.list(w, r.URL.Query())
 			return
+		}
+		if r.Method == http.MethodPut && r.URL.Query().Has("cors") {
+			var cfg struct {
+				Rules []struct {
+					AllowedOrigin []string `xml:"AllowedOrigin"`
+				} `xml:"CORSRule"`
+			}
+			if err := xml.NewDecoder(r.Body).Decode(&cfg); err != nil || r.Header.Get("Content-Md5") == "" {
+				http.Error(w, "<Error><Code>MalformedXML</Code></Error>", http.StatusBadRequest)
+				return
+			}
+			s.mu.Lock()
+			s.origins = nil
+			for _, rule := range cfg.Rules {
+				s.origins = append(s.origins, rule.AllowedOrigin...)
+			}
+			s.mu.Unlock()
 		}
 		w.WriteHeader(http.StatusOK)
 		return

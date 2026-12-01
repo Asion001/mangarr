@@ -170,6 +170,7 @@ read-page-bounds GET /api/v1/read/chapters/{id}/pages/{n}/bounds -> signedin
 read-progress PUT /api/v1/read/chapters/{id}/progress -> signedin
 read-settings GET /api/v1/read/settings -> signedin
 read-settings-save PUT /api/v1/read/settings -> signedin
+read-source GET /api/v1/read/chapters/{id}/source -> signedin
 read-time POST /api/v1/read/chapters/{id}/time -> signedin
 reading-keys GET /api/v1/reading/keys -> apps
 reading-keys-create POST /api/v1/reading/keys -> apps

@@ -45,7 +45,7 @@ const saved = (body: string, width?: number) =>
 describe("service worker", () => {
   test("sorts requests", () => {
     const { route } = load(down);
-    expect(route("api/v1/read/chapters/7/pages/3")).toEqual({ kind: "page", chapter: "7" });
+    expect(route("api/v1/read/chapters/7/pages/3")).toEqual({ kind: "page", chapter: "7", n: 3 });
     expect(route("api/v1/read/chapters/7")).toEqual({ kind: "chapter", chapter: "7" });
     expect(route("api/v1/read/chapters/7/bounds")).toEqual({ kind: "bounds", chapter: "7" });
     expect(route("api/v1/read/chapters/7/pages/3/bounds")).toEqual({ kind: "bounds", chapter: "7" });
@@ -181,5 +181,64 @@ describe("service worker", () => {
     // a part of a file goes to the server as before
     await expect(offline.handle(new Request(url, { headers: { Range: "bytes=0-1" } }), scope)!).rejects.toThrow();
     expect(asked).toBe(1);
+  });
+
+  describe("reading straight from the bucket", () => {
+    const sourceOf = (pages: { number: number; offset: number; size: number; mediaType: string }[]) =>
+      new Response(JSON.stringify({ url: "https://bucket.example/lib/ch.cbz?X-Amz-Signature=abc", expiresAt: new Date(Date.now() + 3600e3).toISOString(), pages }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    const archive = "0123456789abcdefghij";
+
+    function bucketNet(opts: { source?: Response | null; bucket?: (req: Request) => Response } = {}) {
+      const asked: string[] = [];
+      const net = async (input: Request | string, init?: RequestInit) => {
+        const req = typeof input === "string" ? new Request(input, init) : input;
+        asked.push(req.url);
+        if (req.url.includes("/source?")) return opts.source === null ? new Response("", { status: 404 }) : (opts.source ?? sourceOf([{ number: 3, offset: 10, size: 4, mediaType: "image/webp" }]));
+        if (req.url.startsWith("https://bucket.example/")) {
+          if (opts.bucket) return opts.bucket(req);
+          const [, a, b] = /bytes=(\d+)-(\d+)/.exec(req.headers.get("range") || "")!;
+          return new Response(archive.slice(Number(a), Number(b) + 1), { status: 206 });
+        }
+        return new Response("from-server");
+      };
+      return { net, asked };
+    }
+
+    test("fetches a page as a byte range of the chapter's archive", async () => {
+      const { net, asked } = bucketNet();
+      const { handle } = load(net as (req: Request) => Promise<Response>);
+      const r = await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3?w=1080`), scope)!;
+      expect(await r.text()).toBe("abcd");
+      expect(r.headers.get("content-type")).toBe("image/webp");
+      expect(asked.some((u) => u.includes("/pages/3"))).toBe(false);
+      expect(asked.find((u) => u.includes("/source?"))).toContain(`origin=${encodeURIComponent("https://m.example")}`);
+      // the source is asked for once per chapter
+      await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3`), scope);
+      expect(asked.filter((u) => u.includes("/source?")).length).toBe(1);
+    });
+
+    test("leaves placeholders and pages it has no range for to the server", async () => {
+      const { net } = bucketNet();
+      const { handle } = load(net as (req: Request) => Promise<Response>);
+      expect(await (await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3?w=320`), scope)!).text()).toBe("from-server");
+      expect(await (await handle(new Request(`${scope}api/v1/read/chapters/7/pages/4`), scope)!).text()).toBe("from-server");
+    });
+
+    test("goes to the server when the server can't hand the chapter out", async () => {
+      const { net, asked } = bucketNet({ source: null });
+      const { handle } = load(net as (req: Request) => Promise<Response>);
+      expect(await (await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3`), scope)!).text()).toBe("from-server");
+      expect(asked.some((u) => u.startsWith("https://bucket.example/"))).toBe(false);
+    });
+
+    test("a bucket that fails sends the chapter back to the server", async () => {
+      const { net, asked } = bucketNet({ bucket: () => new Response(archive, { status: 200 }) });
+      const { handle } = load(net as (req: Request) => Promise<Response>);
+      expect(await (await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3`), scope)!).text()).toBe("from-server");
+      expect(await (await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3`), scope)!).text()).toBe("from-server");
+      expect(asked.filter((u) => u.startsWith("https://bucket.example/")).length).toBe(1);
+    });
   });
 });

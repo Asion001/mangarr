@@ -271,3 +271,33 @@ func TestBucketMissing(t *testing.T) {
 		t.Fatalf("probe of a missing bucket: %v", err)
 	}
 }
+
+func TestCORS(t *testing.T) {
+	srv, s3 := libfstest.Use(t)
+	ctx := context.Background()
+	const origin = "https://manga.example.com"
+	if s3.CORSAllows(ctx, origin) {
+		t.Fatal("allowed before any rule")
+	}
+	if err := s3.SetCORS(ctx, []string{origin}); err != nil {
+		t.Fatal(err)
+	}
+	if got := srv.Origins(); len(got) != 1 || got[0] != origin {
+		t.Fatalf("rule: %v", got)
+	}
+	if !s3.CORSAllows(ctx, origin) || s3.CORSAllows(ctx, "https://other.example.com") {
+		t.Fatal("the rule isn't applied as set")
+	}
+}
+
+func TestCORSReal(t *testing.T) {
+	s3 := realS3(t)
+	ctx := context.Background()
+	const origin = "https://manga.example.com"
+	if err := s3.SetCORS(ctx, []string{origin}); err != nil {
+		t.Skipf("this service takes no CORS rules: %v", err)
+	}
+	if !s3.CORSAllows(ctx, origin) {
+		t.Log("the service took the rule but its preflight doesn't allow the origin")
+	}
+}

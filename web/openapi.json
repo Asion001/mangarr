@@ -9565,6 +9565,57 @@
         ],
         "type": "object"
       },
+      "ReadSource": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ReadSourcePage"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "ReadSourcePage": {
+        "additionalProperties": false,
+        "properties": {
+          "mediaType": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "offset",
+          "size",
+          "mediaType"
+        ],
+        "type": "object"
+      },
       "ReadStateView": {
         "additionalProperties": false,
         "properties": {
@@ -23800,6 +23851,59 @@
           }
         },
         "summary": "Find moods in this chapter's pages and the next two, if that's on (the reader asks when music is on)",
+        "tags": [
+          "Reader"
+        ]
+      }
+    },
+    "/api/v1/read/chapters/{id}/source": {
+      "get": {
+        "description": "With the library in an S3 bucket that lets this site's origin read it (CORS), and downloads from the bucket switched on: a signed link to the chapter's archive and where each page's bytes are in it, so the reader fetches pages straight from the bucket. 404 when the pages have to come through the server.",
+        "operationId": "read-source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The page's origin (scheme://host[:port]), checked against the bucket's CORS rule",
+            "explode": false,
+            "in": "query",
+            "name": "origin",
+            "schema": {
+              "description": "The page's origin (scheme://host[:port]), checked against the bucket's CORS rule",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where a browser can read a chapter's pages itself",
         "tags": [
           "Reader"
         ]
