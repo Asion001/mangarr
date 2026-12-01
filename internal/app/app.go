@@ -173,6 +173,7 @@ func (a *App) Start(ctx context.Context) error {
 	go a.sampleMetrics(ctx)
 	go a.measureNewFiles(ctx)
 	go a.Catalogs.RunStats(ctx)
+	go a.ReaderCORS(ctx, "") // the bucket lets the web reader in
 	if err := a.Queue.Start(ctx); err != nil {
 		return err
 	}

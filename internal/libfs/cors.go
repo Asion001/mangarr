@@ -33,13 +33,69 @@ type corsConfiguration struct {
 // SetCORS lets browsers on origins GET and HEAD the bucket's objects with a
 // Range header, replacing the bucket's CORS rules.
 func (s *S3) SetCORS(ctx context.Context, origins []string) error {
-	cfg := corsConfiguration{Rules: []corsRule{{
+	return s.putCORS(ctx, corsConfiguration{Rules: []corsRule{readerRule(origins)}})
+}
+
+// readerRule lets the web reader on origins read byte ranges.
+func readerRule(origins []string) corsRule {
+	return corsRule{
 		AllowedOrigin: origins,
 		AllowedMethod: []string{http.MethodGet, http.MethodHead},
 		AllowedHeader: []string{"Range"},
 		ExposeHeader:  []string{"Content-Range", "Content-Length", "Content-Type", "ETag"},
 		MaxAgeSeconds: 3600,
-	}}}
+	}
+}
+
+// getCORS reads the bucket's CORS rules (none when it has no configuration).
+func (s *S3) getCORS(ctx context.Context) (corsConfiguration, error) {
+	var cfg corsConfiguration
+	resp, err := s.c.do(ctx, http.MethodGet, "", url.Values{"cors": {""}}, nil, nil)
+	if err != nil {
+		return cfg, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return cfg, nil // NoSuchCORSConfiguration
+	}
+	if resp.StatusCode != http.StatusOK {
+		return cfg, readS3Error(resp, "GET CORS", s.c.cfg.Bucket)
+	}
+	err = xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&cfg)
+	return cfg, err
+}
+
+// ensured remembers when EnsureCORS last touched an origin.
+var ensured sync.Map
+
+// EnsureCORS makes sure browsers on origin may read the bucket's byte
+// ranges: when its preflight says no, the reader's rule is added next to
+// the bucket's other rules. It does the work at most every ten minutes per
+// origin and reports whether the origin is allowed afterwards.
+func (s *S3) EnsureCORS(ctx context.Context, origin string) (bool, error) {
+	if origin == "" {
+		return false, nil
+	}
+	if s.CORSAllows(ctx, origin) {
+		return true, nil
+	}
+	if at, ok := ensured.Load(origin); ok && time.Since(at.(time.Time)) < corsTTL {
+		return false, nil
+	}
+	ensured.Store(origin, time.Now())
+	cfg, err := s.getCORS(ctx)
+	if err != nil {
+		return false, err
+	}
+	cfg.XMLName = xml.Name{}
+	cfg.Rules = append(cfg.Rules, readerRule([]string{origin}))
+	if err := s.putCORS(ctx, cfg); err != nil {
+		return false, err
+	}
+	return s.CORSAllows(ctx, origin), nil
+}
+
+func (s *S3) putCORS(ctx context.Context, cfg corsConfiguration) error {
 	body, err := xml.Marshal(cfg)
 	if err != nil {
 		return err

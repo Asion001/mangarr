@@ -935,10 +935,12 @@ With the library in a bucket:
   downloads going through the server. The same switch lets the **web reader** read pages straight
   from the bucket: it fetches each page as a byte range of the chapter's
   archive, so pages don't pass through the server either. The bucket has
-  to let the site read it (CORS); set that once with
-  `mangarr storage cors --origin https://manga.example.com` (the address
-  you open mangarr at, with the same `MANGARR_S3_*` variables). Until
-  then, and for small placeholder copies, JPEG XL pages (not every
+  to let the site read it (CORS): the server adds that rule itself for
+  its own address (Settings → General → Public URL) when it starts and
+  when a reader first asks; for other addresses run
+  `mangarr storage cors --origin https://manga.example.com` (with the same
+  `MANGARR_S3_*` variables; it replaces the bucket's rules). Until then,
+  and for small placeholder copies, JPEG XL pages (not every
   browser shows them) and accounts that may not download, pages come
   through the server, which resizes, converts and caches them.
 - **Workers that download** build the chapter's archive themselves and

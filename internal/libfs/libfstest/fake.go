@@ -127,6 +127,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if key == "" {
+		if r.Method == http.MethodGet && r.URL.Query().Has("cors") {
+			s.mu.Lock()
+			origins := append([]string(nil), s.origins...)
+			s.mu.Unlock()
+			if len(origins) == 0 {
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, "<Error><Code>NoSuchCORSConfiguration</Code></Error>")
+				return
+			}
+			fmt.Fprint(w, "<CORSConfiguration><CORSRule>")
+			for _, o := range origins {
+				fmt.Fprintf(w, "<AllowedOrigin>%s</AllowedOrigin>", o)
+			}
+			fmt.Fprint(w, "<AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>")
+			return
+		}
 		if r.Method == http.MethodGet {
 			s.list(w, r.URL.Query())
 			return

@@ -288,6 +288,18 @@ func TestCORS(t *testing.T) {
 	if !s3.CORSAllows(ctx, origin) || s3.CORSAllows(ctx, "https://other.example.com") {
 		t.Fatal("the rule isn't applied as set")
 	}
+	// EnsureCORS adds an origin next to the rules already there
+	ok, err := s3.EnsureCORS(ctx, "https://other.example.com")
+	if err != nil || !ok {
+		t.Fatalf("ensure: %v %v", ok, err)
+	}
+	if got := srv.Origins(); len(got) != 2 || !s3.CORSAllows(ctx, origin) {
+		t.Fatalf("rules after ensuring: %v", got)
+	}
+	puts := srv.Requests("PUT")
+	if ok, _ := s3.EnsureCORS(ctx, origin); !ok || srv.Requests("PUT") != puts {
+		t.Fatal("an allowed origin was written again")
+	}
 }
 
 func TestCORSReal(t *testing.T) {

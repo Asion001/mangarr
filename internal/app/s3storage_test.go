@@ -181,10 +181,15 @@ func TestLibraryOnObjectStorage(t *testing.T) {
 	if code, _ := source(); code != http.StatusNotFound {
 		t.Fatalf("source without a CORS rule: %d", code)
 	}
-	if err := libfs.Remote().(*libfs.S3).SetCORS(ctx, []string{origin}); err != nil {
+	// with the server's address set, it adds the bucket's rule itself
+	general.PublicURL = origin + "/"
+	if err := a.Settings.Set(ctx, settings.KeyGeneral, general); err != nil {
 		t.Fatal(err)
 	}
 	code, src := source()
+	if got := srv.Origins(); len(got) != 1 || got[0] != origin {
+		t.Fatalf("the bucket's CORS rule: %v", got)
+	}
 	if code != http.StatusOK || len(src.Pages) != 3 || !strings.HasPrefix(src.URL, srv.URL+"/") {
 		t.Fatalf("source: %d %+v", code, src)
 	}
