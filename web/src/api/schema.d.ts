@@ -9273,6 +9273,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             language: string;
+            objectStorage?: boolean;
             path: string;
             /** Format: int64 */
             series: number;

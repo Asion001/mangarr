@@ -14209,6 +14209,9 @@
           "language": {
             "type": "string"
           },
+          "objectStorage": {
+            "type": "boolean"
+          },
           "path": {
             "type": "string"
           },

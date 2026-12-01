@@ -120,7 +120,7 @@ function RootsCard({ data }: { data: Summary }) {
                 <Td className="text-right tabular-nums">{count(r.files)}</Td>
                 <Td className="text-right tabular-nums">{bytes(r.bytes)}</Td>
                 <Td>
-                  {r.error ? <Badge tone="err">{r.error}</Badge> : (
+                  {r.objectStorage ? <span className="text-xs text-muted">{t("Not measured on object storage")}</span> : r.error ? <Badge tone="err">{r.error}</Badge> : (
                     <div className="flex min-w-44 flex-col gap-1">
                       <Bar parts={[{ share: pct(r.bytes, r.driveTotal), className: "bg-accent" }, { share: pct(Math.max(0, used - r.bytes), r.driveTotal), className: "bg-muted/50" }]} />
                       <span className="text-xs text-muted">

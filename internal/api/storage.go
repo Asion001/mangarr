@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 
@@ -38,7 +39,10 @@ type StorageRoot struct {
 	DriveFree  uint64 `json:"driveFree"`
 	// Drive is the same for root folders on one drive.
 	Drive string `json:"drive"`
-	Error string `json:"error,omitempty"`
+	// ObjectStorage is set for a folder kept on object storage (S3): it has
+	// no drive whose space could be measured, which isn't an error.
+	ObjectStorage bool   `json:"objectStorage,omitempty"`
+	Error         string `json:"error,omitempty"`
 }
 
 // StorageSeries is one of the largest series.
@@ -159,7 +163,9 @@ func (s *Server) storageSummary(ctx context.Context) (StorageSummary, error) {
 	for _, r := range roots {
 		rs := byRoot[r.ID]
 		sr := StorageRoot{ID: r.ID, Path: r.Path, Language: r.Language, Series: rs.series, Files: rs.files, Bytes: rs.bytes}
-		if total, free, drive, err := fsutil.Usage(r.Path); err != nil {
+		if total, free, drive, err := fsutil.Usage(r.Path); errors.Is(err, fsutil.ErrNoDisk) {
+			sr.ObjectStorage = true
+		} else if err != nil {
 			sr.Error = err.Error()
 		} else {
 			sr.DriveTotal, sr.DriveFree, sr.Drive = total, free, drive
