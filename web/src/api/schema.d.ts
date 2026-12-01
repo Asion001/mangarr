@@ -7722,6 +7722,8 @@ export interface components {
             paused: boolean;
             /** Format: date-time */
             pausedUntil?: string;
+            /** @enum {string} */
+            processingWait?: "worker";
             quiet: components["schemas"]["Effects"];
         };
         QuickCandidate: {

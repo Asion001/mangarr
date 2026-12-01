@@ -43,6 +43,10 @@ type QueueState struct {
 	Paused      bool          `json:"paused"`
 	PausedUntil *time.Time    `json:"pausedUntil,omitempty"`
 	Quiet       quiet.Effects `json:"quiet"`
+	// ProcessingWait is why processing jobs wait in the queue: "worker"
+	// when processing runs on workers and none with the encode role is
+	// online.
+	ProcessingWait string `json:"processingWait,omitempty" enum:"worker"`
 }
 
 type QueueResponse struct {
@@ -70,6 +74,9 @@ func (s *Server) queueState(ctx context.Context) QueueState {
 	st := QueueState{Paused: qs.Active(time.Now()), Quiet: quiet.Evaluate(sched, time.Now())}
 	if st.Paused {
 		st.PausedUntil = qs.PausedUntil
+	}
+	if w := s.app.Downloads.ProcessingWait; w != nil && w(ctx) != nil {
+		st.ProcessingWait = "worker"
 	}
 	return st
 }

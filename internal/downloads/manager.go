@@ -42,6 +42,11 @@ type Manager struct {
 	// chapter itself may also process its pages with cfg; without it, or
 	// when it says no, processing pages go through the server.
 	DirectProcess func(ctx context.Context, cfg model.ProfileConfig, pages []PageFile) bool
+	// ProcessingWait (optional) says why no processing job can run now
+	// (nil = they can): processing runs on workers and none that could do
+	// it is online. Processing jobs then wait in the queue untouched,
+	// instead of each one failing with that same reason.
+	ProcessingWait func(ctx context.Context) error
 	// Live has the progress of running jobs.
 	Live *Live
 	// Gov (optional) paces chapters per catalog and defers throttled catalogs.

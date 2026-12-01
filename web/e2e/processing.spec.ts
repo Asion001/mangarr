@@ -73,3 +73,25 @@ test('clear backlog asks first, then drops the waiting chapters',async({page})=>
  expect(cleared).toBe(true);
  await expect(page.getByRole('button',{name:'Clear backlog'})).toHaveCount(0);
 });
+
+test('processing that waits for a worker says so once, not on every chapter',async({page})=>{
+ await page.route('**/api/v1/**',async route=>{
+  const url=new URL(route.request().url());
+  const p=url.pathname;
+  let body:unknown;
+  if(p.endsWith('/auth/status'))body={authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}};
+  else if(p.endsWith('/queue')&&url.searchParams.get('kind')==='reprocess'){
+   body={revision:1,total:2,page:1,pageSize:100,counts:{queued:2},state:{paused:false,quiet:{},processingWait:'worker'},items:[1,2].map(id=>({
+    id,kind:'reprocess',seriesId:1,seriesTitle:'Waiting Title',chapter:String(id),numberSort:id,sourceName:'',scanlator:'',
+    status:'queued',priority:-100,rank:id*1024,progress:0,pagesDone:0,pagesTotal:0,attempt:0,isUpgrade:true,error:'',
+    notBefore:'2026-09-23T00:00:00Z',createdAt:'2026-09-23T00:00:00Z',updatedAt:'2026-09-23T00:00:00Z'
+   }))};
+  }
+  else if(p.endsWith('/queue'))body={total:0,state:{paused:false,quiet:{}},items:[],counts:{}};
+  else body=[];
+  await route.fulfill({json:body});
+ });
+ await page.goto('/activity/processing');
+ await expect(page.getByText(/^Waiting for a worker:/)).toHaveCount(1);
+ await expect(page.getByText('Waiting Title').filter({visible:true}).first()).toBeVisible();
+});

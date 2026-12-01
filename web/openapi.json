@@ -9006,6 +9006,12 @@
             "format": "date-time",
             "type": "string"
           },
+          "processingWait": {
+            "enum": [
+              "worker"
+            ],
+            "type": "string"
+          },
           "quiet": {
             "$ref": "#/components/schemas/Effects"
           }

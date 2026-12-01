@@ -90,6 +90,25 @@ type Result struct {
 	Split          int          `json:"split"`
 }
 
+// ErrNoEncodeWorker: processing runs on workers and none with the encode
+// role is online.
+var ErrNoEncodeWorker = errors.New("processing runs on workers (MANGARR_PROCESSING=workers) and no worker with the encode role is online")
+
+// Wait reports why no processing can be handed to a worker now (nil when
+// it can): no worker with the encode role is online. Pages that need an
+// upscaler, or that a rule keeps for some workers, can still find none
+// when this is nil.
+func (r *Remote) Wait(ctx context.Context) error {
+	if r.Tasks == nil {
+		return nil // Process says so per chapter
+	}
+	ok, err := r.Tasks.CanDo(ctx, model.TaskEncode)
+	if err != nil || ok {
+		return nil
+	}
+	return ErrNoEncodeWorker
+}
+
 // Process sends the pages to a worker and waits for them to come back.
 func (r *Remote) Process(ctx context.Context, cfg model.ProfileConfig, pages []downloads.PageFile, workDir string) (downloads.ProcessResult, error) {
 	res := downloads.ProcessResult{Pages: pages}
@@ -132,7 +151,7 @@ func (r *Remote) Process(ctx context.Context, cfg model.ProfileConfig, pages []d
 	} else if !ok && needsUpscale {
 		return res, Unavailable{errors.New("processing runs on workers (MANGARR_PROCESSING=workers), these pages need upscaling, and no worker with the encode role and an upscaler is online")}
 	} else if !ok {
-		return res, Unavailable{errors.New("processing runs on workers (MANGARR_PROCESSING=workers) and no worker with the encode role is online")}
+		return res, Unavailable{ErrNoEncodeWorker}
 	}
 	jobID := worktasks.JobFrom(ctx)
 	if jobID == 0 {

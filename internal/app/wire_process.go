@@ -42,8 +42,16 @@ func (a *App) wireProcess(ctx context.Context) error {
 	// off in System → Workers, the image work runs on a worker with the
 	// encode role; this process only hands the pages over and imports what
 	// comes back
-	a.Downloads.Processor = &processing.Switch{Local: a.Processing, UseRemote: a.processesOnWorkers,
-		Remote: &processing.Remote{Tasks: a.Tasks, Guard: a.Processing.Guard, Route: a.routeChapter}}
+	remote := &processing.Remote{Tasks: a.Tasks, Guard: a.Processing.Guard, Route: a.routeChapter}
+	a.Downloads.Processor = &processing.Switch{Local: a.Processing, UseRemote: a.processesOnWorkers, Remote: remote}
+	// with no worker to hand them to, processing jobs wait in the queue,
+	// which says so once (#89)
+	a.Downloads.ProcessingWait = func(ctx context.Context) error {
+		if !a.processesOnWorkers(ctx) {
+			return nil
+		}
+		return remote.Wait(ctx)
+	}
 	// a worker that packages a chapter itself (library on object storage)
 	// may also process it, unless that needs an upscaler or encoding is
 	// paused: those pages take the usual way

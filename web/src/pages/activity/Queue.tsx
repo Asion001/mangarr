@@ -286,6 +286,9 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
           {manage && <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={() => pauseAll()}>{t("Resume queue")}</Button>}
         </div>
       )}
+      {mode === "processing" && state?.processingWait === "worker" && (
+        <p className="mb-3 text-sm text-warn">{t("Waiting for a worker: processing runs on workers and none with the encode role is online")}</p>
+      )}
       {state?.quiet?.windows?.length ? (
         <p className="mb-3 text-sm text-warn">{t("Quiet hours (")}{state.quiet.windows.join(", ")}):{" "}
           {[state.quiet.pauseDownloads && "downloads paused", state.quiet.pauseProcessing && "processing paused", state.quiet.throttle && `${state.quiet.throttle} throttling`]

@@ -94,6 +94,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 	slices.SortStableFunc(jobs, func(a, b queuedJob) int {
 		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
 	})
+	procWait := m.processingWait(ctx)
 	// jobs a worker downloads are not ours to run; one a worker processes
 	// runs to wait for it (see run)
 	onWorkers, err := m.openJobs(ctx, model.TaskDownload)
@@ -120,6 +121,9 @@ func (m *Manager) dispatch(ctx context.Context) {
 		}
 		if (j.Kind == model.JobKindDownload && quietNow.PauseDownloads) || (j.Kind == model.JobKindReprocess && quietNow.PauseProcessing) {
 			continue // quiet hours
+		}
+		if j.Kind == model.JobKindReprocess && j.RecycledFileID == nil && procWait != nil {
+			continue // no worker to process it: it would only fail
 		}
 		if j.ConfigOverride != nil && j.ConfigOverride.ProcessParams() != "" && quietNow.PauseProcessing {
 			continue
@@ -185,6 +189,28 @@ func (m *Manager) dispatch(ctx context.Context) {
 		go m.maintain(context.WithoutCancel(ctx))
 	}
 	m.wasBusy = busy
+}
+
+// processingWait asks ProcessingWait whether processing jobs must wait.
+// While they do, processing jobs that failed for that same reason (before
+// it was noticed here) lose the error and their retry delay: the queue says
+// it once for all of them, and they go as soon as a worker is back.
+func (m *Manager) processingWait(ctx context.Context) error {
+	if m.ProcessingWait == nil {
+		return nil
+	}
+	err := m.ProcessingWait(ctx)
+	if err != nil {
+		res, uerr := m.db.NewUpdate().Model((*model.DownloadJob)(nil)).
+			Set("error = ''").Set("not_before = ?", time.Now().UTC()).
+			Where("kind = ? AND status = ? AND error = ?", model.JobKindReprocess, model.JobQueued, err.Error()).Exec(ctx)
+		if uerr == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				m.bus.Changed("queue", "updated", 0)
+			}
+		}
+	}
+	return err
 }
 
 // blockedSources lists the catalogs that can't start another chapter now:
