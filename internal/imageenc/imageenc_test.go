@@ -385,3 +385,24 @@ func TestCjxlArgs(t *testing.T) {
 		}
 	}
 }
+
+// TestKnownToneDecidesGrayscale: a page whose colors processing already
+// judged on the whole strip is encoded by that, not by its own pixels.
+func TestKnownToneDecidesGrayscale(t *testing.T) {
+	dir := t.TempDir()
+	p := writePage(t, dir, "0001.jpg", grayImg(), "jpeg")
+	eng := &fakeEngine{accepts: []string{"jpeg"}, outSize: 600}
+	cfg := model.EncodeConfig{Format: "avif", Grayscale: true, MinSavingsPct: 10}
+	for _, c := range []struct {
+		tone model.Tone
+		want bool
+	}{{model.ToneUnknown, true}, {model.ToneColor, false}, {model.ToneGray, true}} {
+		p.Tone = c.tone
+		if _, _, err := New(eng).EncodePages(context.Background(), []Page{p}, cfg, dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := eng.gray[len(eng.gray)-1]; got != c.want {
+			t.Fatalf("tone %d: gray %v, want %v", c.tone, got, c.want)
+		}
+	}
+}

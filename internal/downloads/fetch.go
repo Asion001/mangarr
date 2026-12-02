@@ -26,6 +26,8 @@ type PageFile struct {
 	Format string
 	Width  int
 	Height int
+	// Tone carries what processing knows of the page's colors.
+	Tone model.Tone `json:"-"`
 }
 
 // sourceFor returns the module that serves a job's release and the chapter

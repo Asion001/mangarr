@@ -83,6 +83,12 @@ func (p *Processor) Process(ctx context.Context, cfg model.ProfileConfig, pages 
 	for i := range src {
 		src[i] = i
 	}
+	// colors are judged on the input pages, before they are cut or
+	// upscaled, so every piece of a strip gets the same treatment
+	var tones []model.Tone
+	if (encoding && cfg.Encode.Grayscale) || (upscaling && cfg.Upscale.ColorModel != "") {
+		tones = chapterTones(ctx, cur, real)
+	}
 	if upscaling {
 		// strips are cut before they are upscaled: an upscaled webtoon strip
 		// can be taller than the engine can write (it leaves an empty file)
@@ -131,6 +137,11 @@ func (p *Processor) Process(ctx context.Context, cfg model.ProfileConfig, pages 
 	defer cancel(nil)
 	t := &tails{cfg: cfg, toPNG: encoding, workDir: workDir, enc: enc, cancel: cancel,
 		parts: make([][]downloads.PageFile, len(cur)), splits: make(chan struct{}, splitsAtOnce())}
+	if tones != nil {
+		for i := range cur {
+			cur[i].Tone = tones[src[i]]
+		}
+	}
 	t.split = res.Split
 	tctx := progress.With(ctx, nil) // the stages overlap: progress is reported here
 	for i := range cur {
@@ -154,6 +165,7 @@ func (p *Processor) Process(ctx context.Context, cfg model.ProfileConfig, pages 
 		}
 		started := time.Now()
 		_, applied, mdl, err := p.Up.ProcessEach(ctx, ucfg, sel, workDir, func(k int, pg downloads.PageFile) {
+			pg.Tone = cur[real[k]].Tone // the upscaler hands back a new page
 			t.add(tctx, real[k], pg)
 		})
 		if err != nil {
@@ -308,7 +320,7 @@ func (t *tails) run(ctx context.Context, pg downloads.PageFile) ([]downloads.Pag
 		go func() {
 			defer wg.Done()
 			started := time.Now()
-			np, err := t.enc.Encode(ctx, imageenc.Page{Name: part.Name, Path: part.Path, Format: part.Format, Width: part.Width, Height: part.Height})
+			np, err := t.enc.Encode(ctx, imageenc.Page{Name: part.Name, Path: part.Path, Format: part.Format, Width: part.Width, Height: part.Height, Tone: pg.Tone})
 			t.encoded(started)
 			if err != nil {
 				errs[k] = fmt.Errorf("encoding: %s: %w", part.Name, err)

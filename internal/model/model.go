@@ -298,6 +298,17 @@ const (
 )
 
 // EncodeConfig re-encodes page images to save storage.
+// Tone is what processing already knows about a page's colors, judged on
+// the page it came from before it was split or upscaled. Pieces of one
+// webtoon strip judged on their own come out half in color, half not.
+type Tone int8
+
+const (
+	ToneUnknown Tone = iota // judge the page on its own
+	ToneGray                // black and white
+	ToneColor               // in color
+)
+
 type EncodeConfig struct {
 	// Format: keep, avif (lossy, much smaller) or jxl (lossless JPEG
 	// recompression, ~20% smaller and reversible; lossy with Lossy).

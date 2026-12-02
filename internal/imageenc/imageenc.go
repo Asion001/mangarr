@@ -94,6 +94,9 @@ type Page struct {
 	Format string
 	Width  int
 	Height int
+	// Tone, when known, decides a grayscale encode instead of the page's
+	// own pixels.
+	Tone model.Tone
 }
 
 // Stats summarizes an encode run.
@@ -338,13 +341,16 @@ func (e *Encoder) encodeOne(ctx context.Context, eng Engine, p Page, cfg model.E
 	}
 	before := fi.Size()
 	src, srcFormat := p.Path, p.Format
-	gray := false
-	if cfg.Grayscale || !eng.Accepts(srcFormat) {
+	gray := cfg.Grayscale && p.Tone == model.ToneGray
+	judge := cfg.Grayscale && p.Tone == model.ToneUnknown
+	if judge || !eng.Accepts(srcFormat) {
 		img, err := decodeFile(p.Path)
 		if err != nil {
 			return nil, before, 0, err
 		}
-		gray = cfg.Grayscale && IsGrayscale(img)
+		if judge {
+			gray = IsGrayscale(img)
+		}
 		if !eng.Accepts(srcFormat) { // e.g. WebP into avifenc: go through PNG
 			tmp := filepath.Join(outDir, strings.TrimSuffix(p.Name, filepath.Ext(p.Name))+".src.png")
 			if err := writePNG(tmp, img); err != nil {
@@ -396,6 +402,19 @@ func writePNG(path string, img image.Image) error {
 		return err
 	}
 	return f.Close()
+}
+
+// PageTone judges the page in the file at path. A page that can't be read
+// is ToneUnknown.
+func PageTone(path string) model.Tone {
+	img, err := decodeFile(path)
+	if err != nil {
+		return model.ToneUnknown
+	}
+	if IsGrayscale(img) {
+		return model.ToneGray
+	}
+	return model.ToneColor
 }
 
 // IsGrayscale reports whether (nearly) every part of the page is gray. Scans

@@ -247,7 +247,12 @@ func (p *Processor) ProcessEach(ctx context.Context, cfg model.UpscaleConfig, pa
 	color := make([]bool, len(pages))
 	if colorMdl != mdl {
 		for _, i := range todo {
-			color[i] = InColor(in[i])
+			switch pages[i].Tone {
+			case model.ToneColor:
+				color[i] = true
+			case model.ToneUnknown:
+				color[i] = InColor(in[i])
+			}
 		}
 	}
 	modelFor := func(i int) *upscale.Model {
