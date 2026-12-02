@@ -12,7 +12,7 @@ chapter lists and progress, and the Komga extension already configured with
 the server address and a new device key.
 
 1. In Mihon, install the **Komga** extension from the Keiyoushi repository.
-2. In mangarr, open **My account → Reading apps → Set up Mihon from a
+2. In mangarr, open **My account → Apps & servers → Set up Mihon from a
    backup** and download the file.
 3. In Mihon, open **More → Backup and restore → Restore backup** and pick the
    file. Restore **Library entries** and **Source settings**.
@@ -21,13 +21,13 @@ the server address and a new device key.
 
 The backup holds only the series your group can see. It contains a
 credential, so every download creates its own device under **My account →
-Reading apps → Devices**: revoke that device if the file is lost, shared or
+Apps & servers → Reading apps → Devices**: revoke that device if the file is lost, shared or
 replaced, and other phones keep working. It holds no mangarr password, no
 page files and no credentials for anything else.
 
 ## By hand
 
-1. Add a device under **My account → Reading apps** and copy its API key (it
+1. Add a device under **My account → Apps & servers → Reading apps** and copy its API key (it
    is shown once).
 2. In Mihon, open the Komga extension's settings and enter the Reading apps
    address and the key.

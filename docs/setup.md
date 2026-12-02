@@ -128,9 +128,31 @@ direction.
 ### One title, several languages
 
 A series in English and the same series in Russian are two series in mangarr,
-each with its own files, sources and progress. **Language editions** on a
-series page groups them under one title, so the library shows the work once
-with its editions; *Separate edition* undoes it.
+each with its own folder, files and sources. **Language editions** on a
+series page groups them under one title: the library shows the work once,
+and reading progress, reading statuses, the cover and the facts are shared by
+its editions, so a chapter read in one language counts in the other.
+*Separate edition* undoes it.
+
+### Metadata
+
+Settings → Metadata lists the providers (AniList, MangaUpdates, MangaDex,
+Kitsu, Shikimori) in priority order; the first one is the **primary**.
+Searches ask them one at a time by priority, and a title's fields are merged
+from every provider it is linked to, with your own edits locked.
+
+- **The Metadata window** on a title page changes the match, or picks the
+  cover (MangaDex volume covers too), description, genres and tags, title,
+  status, year or **age rating** from any linked provider. Picks are locked so
+  a refresh keeps them; *Back to automatic* hands them back.
+- **Ratings**: each provider's community score is kept on the title, and
+  Settings → Metadata picks the score the library shows (the providers'
+  average, the primary's, or none), optionally written to ComicInfo.
+- **Library check** (in the menu) finds duplicate titles, titles without
+  metadata, and titles linked only to lower providers, with what the primary
+  has for them, to move them over in a batch.
+- While NSFW is hidden (Settings → Search & throttling), adult titles are
+  left out of metadata searches, matches and recommendations too.
 
 ### A backup source for a whole library
 
@@ -171,7 +193,7 @@ download. Progress syncs both ways.
    Publish it, e.g. `"25601:25600"` when Komga already uses 25600 on the
    host, and set *Address apps should use* to the address the apps reach.
 2. **Add device** for each app (here, or by each person under **My account →
-   Reading apps**). Each one gets its own API key, so you can see
+   Apps & servers → Reading apps**). Each one gets its own API key, so you can see
    what every device synced and revoke one without the others. Apps that only
    ask for a username and password (Paperback) take any username with the
    key as the password.
@@ -184,15 +206,15 @@ download. Progress syncs both ways.
 | Paperback (iPhone, iPad) | Komga extension: address, any username and a device key as the password (or your mangarr login) | Finished chapters, through its Komga tracker |
 | KOReader | Add the `/opds` catalog; set its sync server to the mangarr address | Page progress through mangarr's KOReader sync server |
 
-For Mihon there is a shortcut: **My account → Reading apps → Set up Mihon
+For Mihon there is a shortcut: **My account → Apps & servers → Reading apps → Set up Mihon
 from a backup** downloads a backup that restores your library with the
 extension already configured. See [Reading in Mihon](mihon.md).
 
 Each device key belongs to the account that made it, so everyone's progress
 stays their own; keys made before accounts existed (and the API key) use the
 first administrator's progress. What every device reports is logged under
-My account → *Devices & sync* (administrators see anyone's in Settings →
-Users), next to what Komga and Kavita report. mangarr passes every change on to
+My account → Apps & servers → *Devices & sync* (administrators see anyone's in Settings →
+Users & groups), next to what Komga and Kavita report. mangarr passes every change on to
 the library servers, so Komga's own web reader stays up to date too. It
 never lowers progress, except when you mark a chapter unread in an app.
 
@@ -217,7 +239,7 @@ or Kavita. They then only see downloaded chapters:
 
 **KOReader directly from mangarr.** Enable **Settings → Reading apps → Allow
 Komga apps to connect** (the same listener serves OPDS and the Komga API), then
-add `http://<mangarr-host>:25600/opds` as a catalog in KOReader (the same steps are under **My account → Reading apps → KOReader**). Sign in with
+add `http://<mangarr-host>:25600/opds` as a catalog in KOReader (the same steps are under **My account → Apps & servers → Reading apps → KOReader**). Sign in with
 your mangarr username and a reading-app device key. The catalog shows only the
 libraries and series your account can access. Open a chapter to download its
 CBZ; AVIF and JPEG XL pages are converted to JPEG for the downloaded copy.
@@ -398,8 +420,42 @@ the source and queued, as in the apps.
 - Progress is saved as you read and shared with everything else; the last page
   finishes the chapter and the next one follows, after a card that says what
   comes next.
-- Settings are kept **per series** (like Mihon), and *Use for all series*
-  makes them your default. Everything is per account.
+- **Webtoons** scroll straight on into the next chapter, past a thin divider,
+  and hold their place while pages above them load. *Load ahead* (2, 5 or 10
+  screens) and how far a tap scrolls are settings, and **Auto scroll** (the
+  *Auto* button, or `A`, with `+`/`-` for the speed) runs at a speed you pick.
+  In a phone's browser the bars get out of the way of the strip.
+- Settings are kept **per series on each device** (like Mihon), and *Use for
+  all series* makes them that device's default. A device that has none yet
+  starts from what the account had.
+
+### Reading offline
+
+The web app keeps working without the server: in a phone's browser, from the
+home screen, or through a server restart.
+
+- While you read, the open chapter and the next ones (*Save ahead on this
+  device*: off, 1, 3 or 5) are saved in the browser, so reading carries on
+  when the server is away.
+- **Save on device** on a title page saves chosen chapters, or the next 5, 10
+  or 15 unread (asking again saves the next ones). When the app opens, the
+  next chapters of what you're reading are saved too.
+- **On device** (in the menu once something is saved) shows the space used
+  and what is still saving, and removes chapters, also the ones you've read.
+- Offline, the library and title pages show what was last loaded and the
+  chapters saved here. Progress and reading time are kept on the device and
+  sent, dated when you read them, once the server answers.
+
+Searching, adding titles, downloads and settings still need the server.
+
+### Reading statuses and lists
+
+Every account has a **status** per title (Reading, Planned, Completed, On hold,
+Dropped), the built-in **Favorites** and lists of its own: the bookmark button
+next to *Follow* on a title page sets them, the library's *List* filter shows
+them, and My account → *Your lists* renames or deletes them. They belong to
+the title, so its language editions share them. Importing from a site account
+or an app backup fills them in (§14).
 
 ### Discover and Updates
 
@@ -420,7 +476,7 @@ Worth knowing when a page feels slow, or when you put a proxy in front:
   re-compress.
 - A phone gets a **page its own size** (`?w=`), made once and kept in the
   cache; the full-size page is served to anything wide enough for it. Turn it
-  off in Settings → Reading if you'd rather always serve originals.
+  off in Settings → Reading apps if you'd rather always serve originals.
 - The blurred page you see for a moment is the thumbnail the library already
   had; the real page replaces it when it arrives.
 - Every response carries `Server-Timing` and an `X-Request-Id`, so the
@@ -538,9 +594,8 @@ OpenID Connect provider: **Settings → Single sign-on**.
 
 Cleanup deletes chapters **every counted user** has finished.
 
-1. Each person links *their own* Komga or Kavita account under **My account
-   → Library servers** (Komga only exposes progress to the user itself).
-2. Settings → Users: **Counts for cleanup** picks whose progress cleanup waits
+1. Each person links *their own* Komga or Kavita account under **My account → Apps & servers** (Komga only exposes progress to the user itself).
+2. Settings → Users & groups: **Counts for cleanup** picks whose progress cleanup waits
    for (administrators count by default).
 3. Cleanup → enable, keep **Dry run** on at first, check the preview.
 4. Defaults: ongoing series only, keep the last read chapter (keeps Mihon's
@@ -551,7 +606,7 @@ Cleanup deletes chapters **every counted user** has finished.
 
 Read progress arrives **live from Komga**: each linked account keeps Komga's
 event stream open, so a chapter read on any device shows up in mangarr within
-seconds (My account → Library servers shows *live*). Kavita is checked on a
+seconds (My account → Apps & servers shows *live*). Kavita is checked on a
 timer (every 30 minutes by default). Each series shows how far its readers
 got (*Continue: ch. N*, a read bar on the Series page, and a link
 to open it in Komga).

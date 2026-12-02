@@ -57,8 +57,9 @@ draws them).
     settings) for the rest. Identities are portable `(sourceId, url)`, so
     *Switch engine* moves an existing library from one to the other.
   - `metadata` — **AniList**, **MangaUpdates**, **MangaDex**, **Kitsu** and
-    **Shikimori**; all metadata modules are searched by priority and merged
-    field by field with provenance and user locks.
+    **Shikimori**; searched by priority and merged field by field with
+    provenance and user locks, with age ratings and community scores, and a
+    *Library check* for duplicates and titles without metadata.
   - `library` — **Komga**, **Kavita** (rescans, path mappings, per-user
     read progress).
   - `mediaserver` — **Jellyfin** and **Silo**: anime and film adaptations
@@ -100,7 +101,8 @@ draws them).
   ask for a series; whoever handles requests adds it in the usual flow,
   links it to a series that's already there, or declines with a reason. A
   group's requests can be added automatically when Quick search finds a
-  confident source. Requesters follow the series and hear when it arrives.
+  confident source, and many can be handled at once. Requesters follow the
+  series and hear when it arrives.
 - **Follow series and get private messages** — follow what you care about
   and get its new chapters, and news about your requests, from the server's
   Telegram or Discord bot: right away or as a daily digest. Link your account
@@ -110,20 +112,28 @@ draws them).
   of new chapters and titles.
 - **Web reader** — read in the browser with Mihon's comforts: right to left,
   left to right, vertical and webtoon modes, two-page spreads, split double
-  pages, crop borders, tap zones, keyboard and swipes, chapter transitions
-  with auto-advance, and settings kept per series. Progress is shared with
-  everything else.
+  pages, crop borders, tap zones, keyboard and swipes, webtoons that scroll
+  straight into the next chapter with auto scroll, and settings kept per
+  series on each device. Progress is shared with everything else.
+- **Read offline** — the web app opens without the server (also from a
+  phone's home screen), saves the chapters ahead as you read or the ones you
+  pick, and sends progress made offline once the server is back.
+- **Reading statuses and lists** — Reading, Planned, Completed, On hold,
+  Dropped, Favorites and lists of your own, per account, filled in by imports.
+- **Soundtracks** (optional) — music from Spotify and ambience while reading,
+  following moods found in chapter titles and pages.
 - **Read from mangarr in Komga apps** (off by default) — Mihon's Komga
   extension, KMReader and Paperback connect to mangarr's Komga-compatible
   API and see the whole library; KOReader uses its OPDS catalog and sync
-  server. Chapters that aren't downloaded are
+  server, and the CrossPoint Reader e-ink device has a plugin of its own
+  (preview). Chapters that aren't downloaded are
   streamed from the source and queued for download, and the next chapters
   are downloaded while you read. Each device gets its own API key, and Mihon
   can be set up in one step from a backup mangarr writes for you.
 - **mangarr as the progress hub** — progress from apps and from Komga
   (live) or Kavita (on a timer) is merged, never lowered by a server that
   doesn't know a chapter yet, and passed on to every server. A *Continue
-  reading* shelf and *Devices & sync* per reader show where everyone is and
+  reading* shelf and *Devices & sync* per person show where everyone is and
   which device reported what.
 - **Operations** — live download and processing progress (pages, speed, ETA),
   a space-saved history, rotating log files, and a one-click diagnostics zip

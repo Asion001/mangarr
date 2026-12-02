@@ -51,7 +51,7 @@ complete, so a failure there is almost always the folder's owner or mode.
   it through your proxy ([reverse proxy](reverse-proxy.md)).
 - Set *Address apps should use* to the address the phone reaches, not
   `localhost` or the container name.
-- Each device needs its own key (**Add device**, or My account → Reading
+- Each device needs its own key (**Add device**, or My account → Apps & servers → Reading
   apps). Apps that only ask for a username and password take any username
   with the key as the password.
 - KOReader: leave document matching on **Binary**; filename matching isn't
