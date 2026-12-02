@@ -193,6 +193,27 @@ func TestLibraryOnObjectStorage(t *testing.T) {
 	if code != http.StatusOK || len(src.Pages) != 3 || !strings.HasPrefix(src.URL, srv.URL+"/") {
 		t.Fatalf("source: %d %+v", code, src)
 	}
+	// with CDN links on, pages read from the bucket keep the plain links
+	// the service worker handles
+	rs, _ = a.Settings.Reading(ctx)
+	rs.CDNImages = true
+	if err := a.Settings.Set(ctx, settings.KeyReading, rs); err != nil {
+		t.Fatal(err)
+	}
+	chReq, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/read/chapters/%d", api.URL, files["1"].ChapterID), nil)
+	chReq.Header.Set("X-Api-Key", general.APIKey)
+	chResp, err := http.DefaultClient.Do(chReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ch struct {
+		PageBase string `json:"pageBase"`
+	}
+	_ = json.NewDecoder(chResp.Body).Decode(&ch)
+	chResp.Body.Close()
+	if chResp.StatusCode != http.StatusOK || ch.PageBase != "" {
+		t.Fatalf("chapter with CDN links on: %d, pageBase %q", chResp.StatusCode, ch.PageBase)
+	}
 	p := src.Pages[1]
 	rreq, _ := http.NewRequest(http.MethodGet, src.URL, nil)
 	rreq.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", p.Offset, p.Offset+p.Size-1))

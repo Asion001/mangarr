@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Asion001/mangarr/internal/imagedeliver"
+	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/reading"
 )
 
@@ -137,6 +138,11 @@ func (s *Server) signedCoverURL(ctx context.Context, seriesID int64, version str
 // "/<n>"), or "" when they are off or the chapter isn't downloaded.
 func (s *Server) signedPagesURL(ctx context.Context, b *reading.BookInfo) string {
 	if b.File == nil || b.File.SHA256 == "" || b.Path == "" || !s.cdnImages(ctx) {
+		return ""
+	}
+	if !libfs.IsLocal(b.Path) && s.app.ReaderCORS(ctx, "", b.Path) {
+		// the reader fetches these pages straight from the bucket, which
+		// it only does for the plain page links (public/sw.js)
 		return ""
 	}
 	key, err := s.imageKey(ctx)
