@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -21,6 +22,9 @@ type ProviderError struct {
 	// RetryAfter is the provider's hint (Retry-After header or a JSON
 	// retry_after field), zero when it gave none.
 	RetryAfter time.Duration
+	// WebPage: the provider answered with a web page where data belongs
+	// (a block or rate-limit page sent as a success).
+	WebPage bool
 }
 
 func (e *ProviderError) Error() string {
@@ -28,12 +32,20 @@ func (e *ProviderError) Error() string {
 	if t := statusText(e.Status); t != "" {
 		msg += " (" + t + ")"
 	}
+	if e.WebPage {
+		msg += " with a web page instead of data; it may be limiting requests"
+	}
 	return msg
 }
 
 // Retryable reports a failure on the provider's side that should pass.
 func (e *ProviderError) Retryable() bool {
-	return e.Status == http.StatusTooManyRequests || e.Status >= 500 || e.RetryAfter > 0
+	return e.Status == http.StatusTooManyRequests || e.Status >= 500 || e.RetryAfter > 0 || e.WebPage
+}
+
+// IsWebPage reports a response that is an HTML page, not the JSON asked for.
+func IsWebPage(resp *http.Response) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type"))), "text/html")
 }
 
 // cloudflareText names Cloudflare's own 52x codes, which net/http doesn't know.

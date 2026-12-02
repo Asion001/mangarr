@@ -304,6 +304,9 @@ func (m *Module) fetch(ctx context.Context, path string, out any) error {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return metadata.StatusError("mangadex", resp)
 	}
+	if metadata.IsWebPage(resp) {
+		return &metadata.ProviderError{Provider: "mangadex", Status: resp.StatusCode, WebPage: true}
+	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out); err != nil {
 		return fmt.Errorf("mangadex: %w", err)
 	}

@@ -29,6 +29,9 @@ type violationDTO struct {
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if cause, ok := r.Context().Value(causeKey{}).(*string); ok && status >= 500 {
+		*cause = msg
+	}
 	writeJSON(w, status, errorDTO{Timestamp: komgaTime(time.Now()), Status: status, Error: http.StatusText(status), Message: msg,
 		Path: r.URL.Path, Violations: []violationDTO{{Message: msg}}})
 }

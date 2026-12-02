@@ -140,3 +140,18 @@ func TestCovers(t *testing.T) {
 		t.Fatalf("covers %+v", got)
 	}
 }
+
+// TestWebPageIsAnOutage: a block or rate-limit page sent as HTTP 200 is a
+// retryable outage with a plain message, not a JSON parse error.
+func TestWebPageIsAnOutage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte("<!DOCTYPE html><html><body>Please wait</body></html>"))
+	}))
+	defer server.Close()
+	m := &Module{s: &Settings{Endpoint: server.URL, UserAgent: "mangarr-test"}, http: server.Client()}
+	_, err := m.Covers(context.Background(), onePiece)
+	if err == nil || !metadata.Retryable(err) || !strings.Contains(err.Error(), "web page") {
+		t.Fatalf("err = %v, want a retryable web-page error", err)
+	}
+}

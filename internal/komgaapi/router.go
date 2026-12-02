@@ -1,6 +1,7 @@
 package komgaapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -157,17 +158,25 @@ func cors(next http.Handler) http.Handler {
 	})
 }
 
+// causeKey holds where writeError leaves a failed request's message, so the
+// log says why it failed.
+type causeKey struct{}
+
 // logRequests logs requests at debug level (errors at warn).
 func (s *Service) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(ww, r)
+		cause := new(string)
+		next.ServeHTTP(ww, r.WithContext(context.WithValue(r.Context(), causeKey{}, cause)))
 		st := ww.Status()
 		args := []any{"method", r.Method, "path", r.URL.Path, "status", st, "duration", time.Since(start).Round(time.Millisecond),
 			"client", ClientName(r.UserAgent())}
 		switch {
 		case st >= 500:
+			if *cause != "" {
+				args = append(args, "err", *cause)
+			}
 			s.deps.Log.Warn("Komga API request failed", args...)
 		case st == http.StatusNotFound && !strings.Contains(r.URL.Path, "/thumbnail"):
 			s.deps.Log.Info("Komga API route not supported", args...) // shows what apps still miss
