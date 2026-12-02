@@ -105,33 +105,43 @@ func TestSilo(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer test-secret" || strings.Contains(r.URL.RawQuery, "test-secret") {
 			t.Error("credentials")
 		}
-		if r.URL.Path != "/base/api/v1/catalog" {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/base/api/v2/profiles" {
+			io.WriteString(w, `{"items":[{"id":"7","is_primary":false},{"id":"3","is_primary":true}]}`)
+			return
+		}
+		if r.URL.Path != "/base/api/v2/catalog" {
 			t.Error(r.URL.Path)
 		}
+		// an account key: catalog reads are profile scoped
+		if r.Header.Get("X-Profile-Id") != "3" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			io.WriteString(w, `{"status":422}`)
+			return
+		}
 		q := r.URL.Query()
-		w.Header().Set("Content-Type", "application/json")
+		if q.Has("offset") || q.Has("snapshot") {
+			t.Error("v1 paging", q)
+		}
 		if q.Get("limit") == "1" {
-			io.WriteString(w, `{"items":[],"has_more":false}`)
+			io.WriteString(w, `{"items":[],"page":{"has_more":false}}`)
 			return
 		}
 		if q.Get("q") == "Absent Title" {
-			io.WriteString(w, `{"items":[],"has_more":false}`)
+			io.WriteString(w, `{"items":[]}`)
 			return
 		}
 		if q.Get("type") != "movie" || q.Get("year_min") != "2025" || q.Get("year_max") != "2025" || q.Get("q") != "Cloud Lantern Voyage" {
 			t.Error(q)
 		}
-		switch q.Get("offset") {
-		case "0":
-			io.WriteString(w, `{"items":[{"content_id":"wrong","title":"Cloud Lantern Voyage","year":2024,"type":"movie"}],"has_more":true,"snapshot":"2026-01-01T00:00:00Z"}`)
-		case "1":
-			if q.Get("snapshot") != "2026-01-01T00:00:00Z" {
-				t.Error(q)
-			}
-			io.WriteString(w, `{"items":[{"content_id":"movie:cloud/lantern?x#y","title":"Cloud-Lantern: Voyage","year":2025,"type":"movie"}],"has_more":false}`)
+		switch q.Get("cursor") {
+		case "":
+			io.WriteString(w, `{"items":[{"content_id":"wrong","title":"Cloud Lantern Voyage","year":2024,"type":"movie"}],"page":{"has_more":true,"next_cursor":"c2"}}`)
+		case "c2":
+			io.WriteString(w, `{"items":[{"content_id":"movie:cloud/lantern?x#y","title":"Cloud-Lantern: Voyage","year":2025,"type":"movie"}],"page":{"has_more":false}}`)
 		default:
 			t.Error(q)
-			http.Error(w, "bad offset", 400)
+			http.Error(w, "bad cursor", 400)
 		}
 	}))
 	defer server.Close()
@@ -158,7 +168,8 @@ func TestSilo(t *testing.T) {
 	if got, err := m.Find(context.Background(), a); err != nil || got != "" {
 		t.Fatal(got, err)
 	}
-	if requests.Load() != 4 {
+	// Test: 422, profiles, retry; then two pages and one empty search
+	if requests.Load() != 6 {
 		t.Fatal("results not cached", requests.Load())
 	}
 }

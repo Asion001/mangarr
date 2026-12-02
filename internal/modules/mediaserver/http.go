@@ -40,6 +40,11 @@ func Client(in *http.Client) *http.Client {
 	return &c
 }
 
+// StatusError is a non-2xx answer, without the body.
+type StatusError struct{ Code int }
+
+func (e *StatusError) Error() string { return fmt.Sprintf("media server returned HTTP %d", e.Code) }
+
 // Get deliberately omits upstream bodies and transport errors: they may echo
 // credentials and Test errors are returned by the admin API and health checks.
 func Get(ctx context.Context, c *http.Client, address string, headers map[string]string, out any) error {
@@ -49,7 +54,7 @@ func Get(ctx context.Context, c *http.Client, address string, headers map[string
 	}
 	var status *httpx.StatusError
 	if errors.As(err, &status) {
-		return fmt.Errorf("media server returned HTTP %d", status.Code)
+		return &StatusError{Code: status.Code}
 	}
 	return errors.New("media server request failed (check URL, connection and response)")
 }
