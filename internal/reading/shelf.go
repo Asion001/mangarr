@@ -5,6 +5,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -35,7 +37,7 @@ func (s *Service) OnDeck(ctx context.Context, userID int64) ([]NextUp, error) {
 	for id := range started {
 		ids = append(ids, id)
 	}
-	books, err := s.booksIn(ctx, userID, ids)
+	books, err := s.booksIn(ctx, userID, ids) // without files: only the picks need them
 	if err != nil {
 		return nil, err
 	}
@@ -61,18 +63,31 @@ func (s *Service) OnDeck(ctx context.Context, userID int64) ([]NextUp, error) {
 	sort.SliceStable(out, func(i, j int) bool {
 		return lastRead(out[i].Series).After(lastRead(out[j].Series))
 	})
-	return oncePerTitle(out, bySeries), nil
+	out = oncePerTitle(out, bySeries)
+	picked := make([]BookInfo, len(out))
+	for i := range out {
+		picked[i] = out[i].Book
+	}
+	if err := s.complete(ctx, picked); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Book = picked[i]
+	}
+	return out, nil
 }
 
 // booksIn loads the books of some listed series (as AllSeries shows them)
 // the way Books(…, 0) lists them, without reading the rest of the library.
+// Their chapters hold only what ordering and progress need, and their files
+// are stand-ins (see withStates): complete fills in the ones kept.
 func (s *Service) booksIn(ctx context.Context, userID int64, ids []int64) ([]BookInfo, error) {
 	if len(languagesOf(ctx)) == 0 {
-		chapters, err := s.chaptersOf(ctx, ids)
+		chapters, err := s.chapterKeysOf(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
-		return s.enrich(ctx, userID, chapters, ids)
+		return s.withStates(ctx, userID, chapters, ids)
 	}
 	// a device with a language order: the titles' other editions too
 	var list []model.Series
@@ -100,15 +115,42 @@ func (s *Service) booksIn(ctx context.Context, userID int64, ids []int64) ([]Boo
 			all = append(all, id)
 		}
 	}
-	chapters, err := s.chaptersOf(ctx, all)
+	chapters, err := s.chapterKeysOf(ctx, all)
 	if err != nil {
 		return nil, err
 	}
-	books, err := s.enrich(ctx, userID, chapters, all)
+	books, err := s.withStates(ctx, userID, chapters, all)
 	if err != nil {
 		return nil, err
 	}
 	return eds.merge(books), nil
+}
+
+// complete fills in what booksIn left out of a few books: the rest of
+// their chapter rows and their files.
+func (s *Service) complete(ctx context.Context, books []BookInfo) error {
+	if len(books) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(books))
+	for i, b := range books {
+		ids[i] = b.Chapter.ID
+	}
+	var full []model.Chapter
+	if err := s.DB.NewSelect().Model(&full).Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
+		return err
+	}
+	byID := make(map[int64]model.Chapter, len(full))
+	for _, ch := range full {
+		byID[ch.ID] = ch
+	}
+	for i := range books {
+		if ch, ok := byID[books[i].Chapter.ID]; ok {
+			ch.SeriesID = books[i].Chapter.SeriesID // the edition it is shown as
+			books[i].Chapter = ch
+		}
+	}
+	return s.attachFiles(ctx, books, nil)
 }
 
 // oncePerTitle keeps one entry per title: of a title's language editions
@@ -161,4 +203,13 @@ func lastRead(si SeriesInfo) time.Time {
 		return time.Time{}
 	}
 	return *si.LastRead
+}
+
+// chapterKeysOf is chaptersOf with only the columns that order chapters and
+// tell whether they are downloaded.
+func (s *Service) chapterKeysOf(ctx context.Context, ids []int64) ([]model.Chapter, error) {
+	var chapters []model.Chapter
+	err := s.DB.NewSelect().Model(&chapters).Column("id", "series_id", "number_key", "number_sort", "file_id").
+		Where("series_id IN (?)", bun.List(ids)).Order("series_id", "number_sort", "id").Scan(ctx)
+	return chapters, err
 }

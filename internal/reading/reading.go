@@ -424,31 +424,78 @@ func (s *Service) FileBook(ctx context.Context, fileID int64) (*BookInfo, error)
 // enrich adds files, states and scanlators to chapters (only: the series
 // they are of, nil for any).
 func (s *Service) enrich(ctx context.Context, userID int64, chapters []model.Chapter, only []int64) ([]BookInfo, error) {
-	var files []model.ChapterFile
-	fq := s.DB.NewSelect().Model(&files)
+	books, err := s.withStates(ctx, userID, chapters, only)
+	if err != nil {
+		return nil, err
+	}
+	return books, s.attachFiles(ctx, books, only)
+}
+
+// withStates turns chapters into books with the user's progress, without
+// their files: a chapter that has one gets a stand-in File holding only its
+// id until attachFiles fills it in (or drops it when the row is gone).
+func (s *Service) withStates(ctx context.Context, userID int64, chapters []model.Chapter, only []int64) ([]BookInfo, error) {
 	var states []model.ChapterReadState
 	sq := s.DB.NewSelect().Model(&states).Where("user_id = ?", userID)
-	var rels []model.ChapterRelease
-	relq := s.DB.NewSelect().Model(&rels).Column("chapter_id", "scanlator").Where("chapter_id IS NOT NULL").Where("removed = ?", false)
 	if len(only) > 0 {
-		fq = fq.Where("series_id IN (?)", bun.List(only))
 		sq = sq.Where("series_id IN (?)", bun.List(only))
-		relq = relq.Where("series_id IN (?)", bun.List(only))
-	}
-	if err := fq.Scan(ctx); err != nil {
-		return nil, err
 	}
 	if err := sq.Scan(ctx); err != nil {
 		return nil, err
 	}
-	_ = relq.Scan(ctx)
-	fileBy := map[int64]*model.ChapterFile{}
-	for i := range files {
-		fileBy[files[i].ID] = &files[i]
-	}
 	stateBy := map[int64]*model.ChapterReadState{}
 	for i := range states {
 		stateBy[states[i].ChapterID] = &states[i]
+	}
+	out := make([]BookInfo, 0, len(chapters))
+	idx := map[int64]int{}
+	for _, ch := range chapters {
+		idx[ch.SeriesID]++
+		b := BookInfo{Chapter: ch, EditionID: ch.SeriesID, State: stateBy[ch.ID], Index: idx[ch.SeriesID]}
+		if ch.FileID != nil {
+			b.File = &model.ChapterFile{ID: *ch.FileID}
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// attachFiles loads the files, scanlators and paths of books (as
+// withStates made them). only, when set, is the series they all belong to;
+// otherwise just the books' own rows are read, which is what a short list
+// such as the shelf wants.
+func (s *Service) attachFiles(ctx context.Context, books []BookInfo, only []int64) error {
+	if len(books) == 0 {
+		return nil
+	}
+	var files []model.ChapterFile
+	fq := s.DB.NewSelect().Model(&files)
+	var rels []model.ChapterRelease
+	relq := s.DB.NewSelect().Model(&rels).Column("chapter_id", "scanlator").Where("chapter_id IS NOT NULL").Where("removed = ?", false)
+	if len(only) > 0 {
+		fq = fq.Where("series_id IN (?)", bun.List(only))
+		relq = relq.Where("series_id IN (?)", bun.List(only))
+	} else {
+		var fileIDs, chapterIDs []int64
+		for _, b := range books {
+			chapterIDs = append(chapterIDs, b.Chapter.ID)
+			if b.Chapter.FileID != nil {
+				fileIDs = append(fileIDs, *b.Chapter.FileID)
+			}
+		}
+		if len(fileIDs) == 0 {
+			fileIDs = []int64{0}
+		}
+		fq = fq.Where("id IN (?)", bun.List(fileIDs))
+		relq = relq.Where("chapter_id IN (?)", bun.List(chapterIDs))
+	}
+	if err := fq.Scan(ctx); err != nil {
+		return err
+	}
+	_ = relq.Order("id").Scan(ctx)
+	fileBy := map[int64]*model.ChapterFile{}
+	for i := range files {
+		fileBy[files[i].ID] = &files[i]
 	}
 	scanBy := map[int64]string{}
 	for _, r := range rels {
@@ -456,29 +503,34 @@ func (s *Service) enrich(ctx context.Context, userID int64, chapters []model.Cha
 			scanBy[*r.ChapterID] = r.Scanlator
 		}
 	}
-	dirs, err := s.seriesDirs(ctx, chapters)
+	real := make([]model.Chapter, len(books)) // the chapters' own series, for their folders
+	for i, b := range books {
+		real[i] = b.Chapter
+		real[i].SeriesID = b.EditionID
+	}
+	dirs, err := s.seriesDirs(ctx, real)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := make([]BookInfo, 0, len(chapters))
-	idx := map[int64]int{}
-	for _, ch := range chapters {
-		idx[ch.SeriesID]++
-		b := BookInfo{Chapter: ch, EditionID: ch.SeriesID, State: stateBy[ch.ID], Index: idx[ch.SeriesID], Scanlator: scanBy[ch.ID]}
-		if ch.FileID != nil {
-			if f := fileBy[*ch.FileID]; f != nil {
-				b.File = f
-				if f.Scanlator != "" {
-					b.Scanlator = f.Scanlator
-				}
-				if dir := dirs[ch.SeriesID]; dir != "" {
-					b.Path = filepath.Join(dir, f.RelativePath)
-				}
-			}
+	for i := range books {
+		b := &books[i]
+		b.File, b.Scanlator, b.Path = nil, scanBy[b.Chapter.ID], ""
+		if b.Chapter.FileID == nil {
+			continue
 		}
-		out = append(out, b)
+		f := fileBy[*b.Chapter.FileID]
+		if f == nil {
+			continue
+		}
+		b.File = f
+		if f.Scanlator != "" {
+			b.Scanlator = f.Scanlator
+		}
+		if dir := dirs[b.EditionID]; dir != "" {
+			b.Path = filepath.Join(dir, f.RelativePath)
+		}
 	}
-	return out, nil
+	return nil
 }
 
 // seriesDirs is the folder of each series that chapters are of ("" when its

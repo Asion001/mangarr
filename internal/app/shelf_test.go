@@ -34,4 +34,8 @@ func TestReadingShelf(t *testing.T) {
 		it.CoverURL == "" || it.LastReadAt == nil {
 		t.Fatalf("item %+v", it)
 	}
+	// the shelf reads only key columns of most chapters, then the picks whole
+	if it.Next.Title != f.chs[1].Title || it.Next.Number != f.chs[1].NumberKey {
+		t.Errorf("next chapter not loaded whole: %+v, want %q %q", it.Next, f.chs[1].NumberKey, f.chs[1].Title)
+	}
 }
