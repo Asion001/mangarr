@@ -121,15 +121,17 @@ type QueryStats struct {
 
 // Report is what the performance page shows for a range.
 type Report struct {
-	Range       string       `json:"range"`
-	StepSeconds int          `json:"stepSeconds"`
-	Started     time.Time    `json:"started"`
-	Points      []Point      `json:"points"`
-	Summary     Summary      `json:"summary"`
-	Phases      []PhaseShare `json:"phases"`
-	Endpoints   []Endpoint   `json:"endpoints"`
-	Queries     QueryStats   `json:"queries"`
-	Gauges      Gauges       `json:"gauges"`
+	Range       string `json:"range"`
+	StepSeconds int    `json:"stepSeconds"`
+	// Started is when the numbers begin (before this run when they were
+	// kept from the last one).
+	Started   time.Time    `json:"started"`
+	Points    []Point      `json:"points"`
+	Summary   Summary      `json:"summary"`
+	Phases    []PhaseShare `json:"phases"`
+	Endpoints []Endpoint   `json:"endpoints"`
+	Queries   QueryStats   `json:"queries"`
+	Gauges    Gauges       `json:"gauges"`
 }
 
 // Ranges the report knows: the buckets it reads and how many make a point.
@@ -178,7 +180,7 @@ func (c *Collector) Report(rng string) Report {
 		r = c.hours
 	}
 	bs := window(r, now, spec.n, 0)
-	out := Report{Range: rng, StepSeconds: int(r.step) * spec.group, Started: c.started, Gauges: c.gauges,
+	out := Report{Range: rng, StepSeconds: int(r.step) * spec.group, Started: c.from, Gauges: c.gauges,
 		Points: []Point{}, Phases: []PhaseShare{}, Endpoints: []Endpoint{}}
 
 	var total, queries Stat
@@ -214,7 +216,7 @@ func (c *Collector) Report(rng string) Report {
 		out.Summary.PeakPerMinute = max(out.Summary.PeakPerMinute, rate)
 	}
 	minutes := float64(spec.n) * float64(r.step) / 60
-	if since := now.Sub(c.started).Minutes(); since < minutes {
+	if since := now.Sub(c.from).Minutes(); since < minutes {
 		minutes = max(since, 1)
 	}
 	out.Summary.Requests, out.Summary.Errors, out.Summary.Bytes = total.Count, total.Errors, total.Bytes

@@ -110,6 +110,11 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, ring *loggin
 		log.Warn("ignoring unknown MANGARR_ variables", "vars", unknown)
 	}
 	collector := metrics.New()
+	if p := metricsFile(cfg); p != "" {
+		if err := collector.Load(p); err != nil {
+			log.Warn("performance numbers from the last run are unreadable; starting afresh", "err", err)
+		}
+	}
 	d.AddQueryHook(collector.QueryHook())
 	a := &App{
 		Cfg: cfg, Log: log, LogRing: ring, DB: d, Metrics: collector,
@@ -198,6 +203,7 @@ func (a *App) Close() error {
 	if a.Catalogs != nil {
 		_ = a.Catalogs.FlushStats(context.Background())
 	}
+	a.saveMetrics()
 	a.stopped()
 	return a.DB.Close()
 }

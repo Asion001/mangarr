@@ -1118,6 +1118,11 @@ tells you to change the variable and restart the container.
   kept; `MANGARR_LOG_DIR=off` disables them). System → Logs downloads them as a
   zip. API keys, passwords, tokens and module secrets are masked in the page,
   in copies and in downloads.
+- **Performance numbers** (System → Performance) are saved every 5 minutes
+  and on shutdown to `/config/logs/performance.json.gz`, so the last day and
+  week survive restarts and updates. Once an hour the log also gets a
+  `performance` line: requests, p50/p95, queries and the route that took the
+  most time.
 - **Download diagnostics** (System → Status) bundles logs, status, health,
   modules, settings and the queue for a bug report, masked the same way.
   Series titles and folder names are included, so look through it before

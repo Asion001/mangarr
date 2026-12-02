@@ -43,7 +43,7 @@ export function PerformancePage() {
     <>
       <PageHeader
         title={t("Performance")}
-        subtitle={t("How fast the server answers and where the time goes. Counted in memory since the last restart.")}
+        subtitle={t("How fast the server answers and where the time goes. Saved in the logs folder, so restarts keep it.")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Segmented label={t("Time range")} value={range} onChange={setRange} options={[{ value: "1h", label: t("1 hour") }, { value: "24h", label: t("24 hours") }, { value: "7d", label: t("7 days") }]} />

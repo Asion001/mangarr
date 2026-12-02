@@ -2,7 +2,7 @@
 // many requests it answered and how fast, where the time went, how the
 // database and caches are doing, and a few runtime gauges. Requests are kept
 // per minute for the last day and per hour for the last week, which is a
-// few megabytes at most; nothing survives a restart.
+// few megabytes at most. Save and Load keep them across restarts.
 package metrics
 
 import (
@@ -137,6 +137,9 @@ type Collector struct {
 
 	mu      sync.Mutex
 	started time.Time
+	// from is when the numbers in the rings begin: started, or earlier
+	// once a saved file is loaded.
+	from    time.Time
 	minutes *ring
 	hours   *ring
 	// totals since start, for the Prometheus endpoint
@@ -149,7 +152,8 @@ type Collector struct {
 
 // New returns an empty collector.
 func New() *Collector {
-	return &Collector{SlowQuery: 250 * time.Millisecond, started: time.Now(), minutes: newRing(time.Minute, 24*60),
+	now := time.Now()
+	return &Collector{SlowQuery: 250 * time.Millisecond, started: now, from: now, minutes: newRing(time.Minute, 24*60),
 		hours: newRing(time.Hour, 7*24), routes: map[string]*Stat{}, now: time.Now}
 }
 

@@ -32,6 +32,7 @@ func TestReport(t *testing.T) {
 	now := time.Date(2026, 10, 8, 12, 0, 30, 0, time.UTC)
 	c.now = func() time.Time { return now }
 	c.started = now.Add(-48 * time.Hour)
+	c.from = c.started
 	for i := 0; i < 10; i++ {
 		c.Request("GET /api/v1/series", 200, 40*time.Millisecond, 1000, []Phase{{"db", 10 * time.Millisecond}})
 	}
