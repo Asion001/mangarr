@@ -125,6 +125,9 @@ type Checker struct {
 	// that published an issue (and so will publish a restore).
 	since   map[string]time.Time
 	alerted map[string]bool
+	// restored is set once the issues announced before a restart are back
+	// in alerted (see loadAlerted).
+	restored bool
 	// now is replaced in tests.
 	now func() time.Time
 }
@@ -179,8 +182,62 @@ func (c *Checker) Run(ctx context.Context) []Check {
 	return c.record(out)
 }
 
+// alertedKey is the setting that remembers which issues were announced, so
+// a restart doesn't announce them all again.
+const alertedKey = "health_alerted"
+
+// announced is an issue that was announced: enough to say it is restored.
+type announced struct {
+	Source string `json:"source"`
+	Text   string `json:"text"`
+}
+
+// loadAlerted brings back what the last run announced (once per run).
+func (c *Checker) loadAlerted() {
+	c.mu.Lock()
+	done := c.restored
+	c.restored = true
+	c.mu.Unlock()
+	if done || c.settings == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	saved := map[string]announced{}
+	if err := c.settings.Get(ctx, alertedKey, &saved); err != nil {
+		if c.log != nil {
+			c.log.Warn("can't read the announced health issues", "err", err)
+		}
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, a := range saved {
+		if _, ok := c.last[k]; !ok {
+			c.last[k] = Check{Source: a.Source, Type: Warning, Message: a.Text}
+		}
+		c.alerted[k] = true
+	}
+}
+
+func (c *Checker) saveAlerted(alerted map[string]bool, checks map[string]Check) {
+	if c.settings == nil {
+		return
+	}
+	saved := map[string]announced{}
+	for k := range alerted {
+		saved[k] = announced{Source: checks[k].Source, Text: checks[k].Text()}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.settings.Set(ctx, alertedKey, saved); err != nil && c.log != nil {
+		c.log.Warn("can't save the announced health issues", "err", err)
+	}
+}
+
 // record stores a run's results and publishes what changed.
 func (c *Checker) record(out []Check) []Check {
+	c.loadAlerted()
 	now := c.now()
 	c.mu.Lock()
 	since := map[string]time.Time{}
@@ -219,6 +276,9 @@ func (c *Checker) record(out []Check) []Check {
 	}
 	c.results, c.last, c.at, c.since, c.alerted = out, next, now.UTC(), since, alerted
 	c.mu.Unlock()
+	if !sameKeys(wasAlerted, alerted) {
+		c.saveAlerted(alerted, next)
+	}
 
 	for _, ch := range issues {
 		c.bus.Publish(events.Event{Type: events.HealthIssue, Payload: events.MessagePayload{Title: "Health issue: " + ch.Source, Message: ch.Text()}})
@@ -406,4 +466,16 @@ func first(xs []string, n int) []string {
 		return append(xs[:n:n], "…")
 	}
 	return xs
+}
+
+func sameKeys(a, b map[string]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
 }
