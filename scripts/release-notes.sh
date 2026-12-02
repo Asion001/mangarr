@@ -6,10 +6,17 @@
 #
 # Breaking changes (a "!" after the type, or "BREAKING CHANGE" in the body)
 # are listed first. Tests, CI, build and chore commits are left out.
+#
+# Only version tags (v1.2.3) count as the previous tag; the per-build
+# prerelease tags (build-N) are skipped. A hand-written introduction in
+# docs/releases/<tag>.md, when there is one, goes above the list.
 set -eu
 tag=${1:?usage: release-notes.sh <tag>}
-prev=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
+prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$tag^" 2>/dev/null || true)
 range=${prev:+$prev..}$tag
+
+intro=$(dirname "$0")/../docs/releases/$tag.md
+if [ -f "$intro" ]; then cat "$intro"; echo; fi
 
 git log --no-merges --format='%h%x09%s%x09%b%x1e' "$range" | awk -v RS='\036' -F '\t' -v prev="$prev" -v tag="$tag" '
   function add(sec, line) { out[sec] = out[sec] "- " line "\n" }
