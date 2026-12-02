@@ -69,6 +69,9 @@ func (l *Library) FolderForLanguage(ctx context.Context, lang string) (*model.Ro
 		return &rf, nil
 	}
 	rf = model.RootFolder{Path: path, Language: lang, CreatedAt: time.Now().UTC()}
+	if auto, err := l.findLanguageFolder(ctx, AnyLanguage); err == nil {
+		rf.StorageID = auto.StorageID // on the automatic folder's storage
+	}
 	if _, err := l.db.NewInsert().Model(&rf).Exec(ctx); err != nil {
 		// another add created it at the same moment
 		if again, err2 := l.findLanguageFolder(ctx, lang); err2 == nil {

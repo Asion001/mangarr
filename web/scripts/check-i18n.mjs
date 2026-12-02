@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 const catalog=JSON.parse(fs.readFileSync(new URL('../src/lib/i18n/messages.json',import.meta.url)));
-const technical=new Set(['English','.aib','.proto.gz','.tachibk','/data/manga/en','JPEG','Komga','MANGARR_DB','MANGARR_MODE=worker','MANGARR_SERVER_URL','MANGARR_WORKER_KEY','SSL','WebP','en','env','gpu-box','https://auth.example.com','https://manga.example.com:25600','https://…/index.min.json','keep','mangarr','openid','postgres://mangarr:secret@postgres:5432/mangarr?sslmode=disable','postgres://user:password@host:5432/database?sslmode=disable','preferred_username','px','v']);
+const technical=new Set(['English','.aib','.proto.gz','.tachibk','/data/manga/en','JPEG','Komga','MANGARR_DB','MANGARR_MODE=worker','MANGARR_SERVER_URL','MANGARR_WORKER_KEY','SSL','WebP','en','env','gpu-box','https://auth.example.com','https://manga.example.com:25600','https://s3.example.com','https://…/index.min.json','keep','mangarr','openid','postgres://mangarr:secret@postgres:5432/mangarr?sslmode=disable','postgres://user:password@host:5432/database?sslmode=disable','preferred_username','px','us-east-1','v']);
 const errors=[];
 function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(p.endsWith('.tsx')){
  const f=ts.createSourceFile(p,fs.readFileSync(p,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);

@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderInput, FolderPlus, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useRootFolders } from "../../api/queries";
-import { Badge, Button, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Switch, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Select, Switch, Table, Td, Th } from "../../components/ui";
+import { S3Storages, StorageDialog, storageName, useStorages, type StorageRow } from "./Storages";
 import { bytes, languageName } from "../../lib/format";
 import { AUTO, LanguageSelect } from "../../components/LanguageSelect";
 import { useToast } from "../../lib/toast";
@@ -89,26 +90,39 @@ export function MediaPage() {
 
 function RootFolders() {
   const { data, isLoading } = useRootFolders();
+  const { data: storageList } = useStorages();
   const qc = useQueryClient();
   const toast = useToast();
   const [path, setPath] = useState("");
   const [lang, setLang] = useState("");
-  const refresh = () => qc.invalidateQueries({ queryKey: ["rootfolders"] });
+  // "" is the default storage, a number a saved S3 storage
+  const [storage, setStorage] = useState("");
+  // the storage dialog: null closed, "new" adding one, a row editing it; then is
+  // where a new storage goes once saved (the add row or the move dialog)
+  const [editing, setEditing] = useState<{ storage: StorageRow | null; then?: (id: number) => void } | null>(null);
+  const saved = (storageList ?? []).filter((s) => !s.env);
+  const envStorage = (storageList ?? []).find((s) => s.env);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["rootfolders"] });
+    qc.invalidateQueries({ queryKey: ["storages"] });
+  };
   const add = async () => {
     try {
-      await unwrap(api.POST("/api/v1/rootfolders", { body: { path, language: lang } }));
+      await unwrap(api.POST("/api/v1/rootfolders", { body: { path, language: lang, storageId: storage ? Number(storage) : undefined } }));
       setPath("");
       setLang("");
+      setStorage("");
       refresh();
     } catch (e) {
       toast.fromError(e);
     }
   };
-  const [relocating, setRelocating] = useState<{ id: number; path: string; moveFiles: boolean } | null>(null);
+  const [relocating, setRelocating] = useState<{ id: number; path: string; moveFiles: boolean; storage: string; was: string } | null>(null);
   const relocate = async () => {
     if (!relocating) return;
+    const storageId = relocating.storage !== relocating.was ? Number(relocating.storage || 0) : undefined;
     try {
-      await unwrap(api.PUT("/api/v1/rootfolders/{id}", { params: { path: { id: relocating.id } }, body: { path: relocating.path, moveFiles: relocating.moveFiles } }));
+      await unwrap(api.PUT("/api/v1/rootfolders/{id}", { params: { path: { id: relocating.id } }, body: { path: relocating.path, moveFiles: relocating.moveFiles, storageId } }));
       toast.success(relocating.moveFiles ? "Moving the root folder in the background" : "Root folder location updated");
       setRelocating(null);
       refresh();
@@ -146,7 +160,7 @@ function RootFolders() {
   }
   const actions = (r: (typeof rows)[number], seriesCount: number) => (
     <Td className="text-right">
-      <IconButton title={t("Change location")} disabled={!!r.managedBy} onClick={() => setRelocating({ id: r.id, path: r.path, moveFiles: true })}>
+      <IconButton title={t("Change location")} disabled={!!r.managedBy} onClick={() => setRelocating({ id: r.id, path: r.path, moveFiles: true, storage: String(r.storageId ?? ""), was: String(r.storageId ?? "") })}>
         <FolderInput className="size-4" />
       </IconButton>
       <IconButton title={r.managedBy ? tr("Set by MANGARR_ROOT_FOLDERS") : tr("Remove")} onClick={() => remove(r.id)} disabled={seriesCount > 0 || !!r.managedBy}>
@@ -154,8 +168,40 @@ function RootFolders() {
       </IconButton>
     </Td>
   );
-  const space = (r: (typeof rows)[number]) => <Td>{r.accessible ? (r.freeSpace > 0 ? bytes(r.freeSpace) : "—") : <Badge tone="err">{r.error}</Badge>}</Td>;
+  const space = (r: (typeof rows)[number]) => (
+    <Td>{r.accessible ? r.objectStorage ? <span className="text-muted">{t("Not measured")}</span> : r.freeSpace > 0 ? bytes(r.freeSpace) : "—" : <Badge tone="err">{r.error}</Badge>}</Td>
+  );
+  const defaultName = envStorage ? `S3 · ${storageName(envStorage)}` : tr("This server's disk");
+  const storageCell = (r: (typeof rows)[number]) => {
+    const s = r.storageId ? saved.find((x) => x.id === r.storageId) : undefined;
+    return (
+      <Td>
+        {r.storageId ? <Badge tone="info">{`S3 · ${s?.name ?? r.storageId}`}</Badge> : r.objectStorage ? <Badge tone="info">{defaultName}</Badge> : <Badge>{defaultName}</Badge>}
+      </Td>
+    );
+  };
+  /** storagePicker picks a storage; its last entry opens the dialog to add one. */
+  const storagePicker = (value: string, onChange: (v: string) => void, className?: string) => (
+    <Select
+      aria-label={tr("Storage")}
+      className={className}
+      value={value}
+      onChange={(e) => {
+        if (e.target.value === "new") setEditing({ storage: null, then: (id) => onChange(String(id)) });
+        else onChange(e.target.value);
+      }}
+    >
+      <option value="">{defaultName}</option>
+      {saved.map((s) => (
+        <option key={s.id} value={String(s.id)}>
+          {`S3 · ${s.name}`}
+        </option>
+      ))}
+      <option value="new">{tr("Add an S3 storage…")}</option>
+    </Select>
+  );
   return (
+    <>
     <Card title={t("Root folders")} className="mb-6">
       {relocating && (
         <Modal
@@ -174,6 +220,9 @@ function RootFolders() {
           <Field label={t("New path")}>
             <Input value={relocating.path} onChange={(e) => setRelocating({ ...relocating, path: e.target.value })} />
           </Field>
+          <Field className="mt-3" label={t("Storage")} help={relocating.storage !== relocating.was ? t("The series are copied to the new storage, then removed from the old one.") : undefined}>
+            {storagePicker(relocating.storage, (v) => setRelocating((cur) => (cur ? { ...cur, storage: v } : cur)))}
+          </Field>
           <div className="mt-3">
             <Switch
               checked={relocating.moveFiles}
@@ -191,6 +240,7 @@ function RootFolders() {
             <tr>
               <Th>{t("Folder")}</Th>
               <Th>{t("Language")}</Th>
+              <Th>{t("Storage")}</Th>
               <Th>{t("Series")}</Th>
               <Th>{t("Free space")}</Th>
               <Th />
@@ -213,6 +263,7 @@ function RootFolders() {
                     <Badge tone="accent">{t("automatic")}</Badge>
                   </span>
                 </Td>
+                {storageCell(auto)}
                 <Td>{made.reduce((n, r) => n + r.seriesCount, auto.seriesCount)}</Td>
                 {space(auto)}
                 {actions(auto, auto.seriesCount + made.length)}
@@ -233,6 +284,7 @@ function RootFolders() {
                     <LanguagePicker onSet={(l) => void setLanguage(r.id, l)} />
                   )}
                 </Td>
+                {storageCell(r)}
                 <Td>{r.seriesCount}</Td>
                 {space(r)}
                 {actions(r, r.seriesCount)}
@@ -244,6 +296,7 @@ function RootFolders() {
       <div className="flex flex-wrap gap-2">
         <Input className="max-w-md flex-1" aria-label={t("Path")} value={path} onChange={(e) => setPath(e.target.value)} placeholder={"/data/manga"} />
         <LanguageSelect aria-label={t("Language")} className="w-56" value={lang} onChange={setLang} auto={!auto} placeholder={tr("Language…")} />
+        {storagePicker(storage, setStorage, "w-56")}
         <Button icon={<FolderPlus className="size-4" />} disabled={!path || !lang} onClick={add}>{t("Add folder")}</Button>
       </div>
       <p className="mt-2 text-xs text-muted">
@@ -251,7 +304,22 @@ function RootFolders() {
           ? t("The automatic folder gets a subfolder for each language the first time you add a title in it. A folder set for one language takes that language instead.")
           : t("Add an automatic folder to get a subfolder for each language, or add a folder for each language yourself. A title in a language without a folder can't be added.")}
       </p>
+      <p className="mt-2 text-xs text-muted">
+        {t("On S3 the path is only where the folder sits in the bucket (under its prefix). Nothing is kept on this server's disk except while a chapter is being packaged. To put a folder on other storage, change its location: its series are copied over, then removed from the old storage.")}
+      </p>
     </Card>
+    <S3Storages onEdit={(s) => setEditing({ storage: s })} />
+    {editing && (
+      <StorageDialog
+        storage={editing.storage}
+        onClose={() => setEditing(null)}
+        onSaved={(s) => {
+          editing.then?.(s.id);
+          setEditing(null);
+        }}
+      />
+    )}
+    </>
   );
 }
 

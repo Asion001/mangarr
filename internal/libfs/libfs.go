@@ -111,6 +111,45 @@ func Mount(dir string) {
 	sort.SliceStable(state.mounts, func(i, j int) bool { return len(state.mounts[i].prefix) > len(state.mounts[j].prefix) })
 }
 
+// MountOn keeps the folder dir (and everything in it) on fs, in place of
+// whatever held it before; nil puts it back on the local disk. Unlike
+// Mount it works without Use: each root folder may have its own storage.
+func MountOn(dir string, fs FS) {
+	dir = clean(dir)
+	if dir == "" {
+		return
+	}
+	state.Lock()
+	defer state.Unlock()
+	kept := state.mounts[:0]
+	for _, m := range state.mounts {
+		if m.prefix != dir {
+			kept = append(kept, m)
+		}
+	}
+	state.mounts = kept
+	if fs == nil || fs.Local() {
+		return
+	}
+	state.mounts = append(state.mounts, mount{dir, fs})
+	sort.SliceStable(state.mounts, func(i, j int) bool { return len(state.mounts[i].prefix) > len(state.mounts[j].prefix) })
+}
+
+// Buckets lists the object storages that hold a mounted folder, each once.
+func Buckets() []*S3 {
+	state.RLock()
+	defer state.RUnlock()
+	var out []*S3
+	seen := map[*S3]bool{}
+	for _, m := range state.mounts {
+		if s, ok := m.fs.(*S3); ok && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // Mounts lists the folders kept on object storage.
 func Mounts() []string {
 	state.RLock()
@@ -335,8 +374,10 @@ func walk(p string, d fs.DirEntry, fn fs.WalkDirFunc) error {
 
 // Writable checks that dir exists (or, on object storage, can be written)
 // and a file can be created in it.
-func Writable(dir string) error {
-	b := For(dir)
+func Writable(dir string) error { return WritableOn(For(dir), dir) }
+
+// WritableOn is Writable for dir on the backend b, mounted or not.
+func WritableOn(b FS, dir string) error {
 	if b.Local() {
 		st, err := os.Stat(dir)
 		if err != nil {
@@ -354,10 +395,18 @@ func Writable(dir string) error {
 		return os.Remove(name)
 	}
 	probe := filepath.Join(dir, ".mangarr-write-test")
-	if err := WriteFile(probe, []byte("ok"), 0o664); err != nil {
+	w, err := b.Create(probe, 0o664)
+	if err != nil {
 		return err
 	}
-	return Remove(probe)
+	if _, err := w.Write([]byte("ok")); err != nil {
+		w.Abort()
+		return err
+	}
+	if _, err := w.Commit(); err != nil {
+		return err
+	}
+	return b.Remove(probe)
 }
 
 // RemoveEmptyDirs deletes the empty folders under root (not root itself).
@@ -415,4 +464,57 @@ func Forget(path string) {
 	if s, ok := For(path).(*S3); ok {
 		s.forget(Key(path))
 	}
+}
+
+// CopyTreeBetween copies the folder from on src into to on dst, file by
+// file, whatever folders are mounted where: a root folder moving to other
+// storage may keep its path, so both ends can't be found by path alone.
+func CopyTreeBetween(src FS, from string, dst FS, to string) error {
+	st, err := src.Stat(from)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return copyBetween(src, from, dst, to, st.Mode().Perm())
+	}
+	if err := dst.MkdirAll(to, 0o775); err != nil {
+		return err
+	}
+	entries, err := src.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && !e.Type().IsRegular() {
+			continue // symlinks and special files
+		}
+		if err := CopyTreeBetween(src, filepath.Join(from, e.Name()), dst, filepath.Join(to, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyBetween(src FS, from string, dst FS, to string, mode fs.FileMode) error {
+	in, err := src.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if mode == 0 {
+		mode = 0o664
+	}
+	if err := dst.MkdirAll(filepath.Dir(to), 0o775); err != nil {
+		return err
+	}
+	w, err := dst.Create(to, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(w, in); err != nil {
+		w.Abort()
+		return err
+	}
+	_, err = w.Commit()
+	return err
 }

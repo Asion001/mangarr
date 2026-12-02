@@ -109,11 +109,12 @@ func (a *App) wireOrganize(ctx context.Context) error {
 				RootFolderID int64  `json:"rootFolderId"`
 				Path         string `json:"path"`
 				MoveFiles    bool   `json:"moveFiles"`
+				StorageID    *int64 `json:"storageId"`
 			}
 			if err := r.Body(&body); err != nil || body.RootFolderID == 0 || body.Path == "" {
 				return fmt.Errorf("rootFolderId and path required")
 			}
-			return a.moveRootFolder(ctx, r, body.RootFolderID, filepath.Clean(body.Path), body.MoveFiles)
+			return a.moveRootFolder(ctx, r, body.RootFolderID, filepath.Clean(body.Path), body.MoveFiles, body.StorageID)
 		}})
 	return nil
 }
@@ -133,7 +134,10 @@ func (a *App) snapshotProgress(ctx context.Context, seriesID int64) {
 
 // moveRootFolder points a root folder at a new location. With moveFiles the
 // series folders are moved there one by one (rolled back on failure).
-func (a *App) moveRootFolder(ctx context.Context, r *jobs.Run, rootID int64, newPath string, moveFiles bool) error {
+// storageID, when set, is the storage the folder goes to (0: the default
+// one); its series are then copied over and removed from the old storage
+// once all of them are there.
+func (a *App) moveRootFolder(ctx context.Context, r *jobs.Run, rootID int64, newPath string, moveFiles bool, storageID *int64) error {
 	rf, err := a.Library.RootFolder(ctx, rootID)
 	if err != nil {
 		return err
@@ -148,53 +152,137 @@ func (a *App) moveRootFolder(ctx context.Context, r *jobs.Run, rootID int64, new
 	if err := a.DB.NewSelect().Model(&series).Where("root_folder_id = ? AND preview = ?", rootID, false).Scan(ctx); err != nil {
 		return err
 	}
-	libfs.Mount(newPath)
-	if moveFiles {
-		_, dmode := a.Library.Modes(ctx)
-		if err := libfs.MkdirAll(newPath, dmode); err != nil {
+	newStorage := rf.StorageID
+	if storageID != nil {
+		newStorage = nil
+		if *storageID != 0 {
+			newStorage = storageID
+		}
+	}
+	src := libfs.For(rf.Path)
+	dst, err := a.Storages.Backend(ctx, newStorage)
+	if err != nil {
+		return err
+	}
+	if src != dst {
+		if err := a.moveAcrossStorages(ctx, r, rf, series, src, dst, newPath, moveFiles); err != nil {
 			return err
 		}
-		type done struct{ from, to string }
-		var moved []done
-		rollback := func() {
-			for _, d := range moved {
-				_ = fsutil.Move(d.to, d.from)
-			}
+	} else {
+		libfs.MountOn(newPath, dst)
+		if err := a.moveWithin(ctx, r, rf, series, newPath, moveFiles); err != nil {
+			return err
 		}
-		for i, s := range series {
-			a.snapshotProgress(ctx, s.ID)
-			from, to := filepath.Join(rf.Path, s.Path), filepath.Join(newPath, s.Path)
-			if _, err := libfs.Stat(from); err != nil {
-				continue
-			}
-			if _, err := libfs.Stat(to); err == nil {
-				rollback()
-				return fmt.Errorf("%s already exists", to)
-			}
-			unlock := library.LockSeries(s.ID)
-			err := fsutil.Move(from, to) // renames, or copies across file systems
-			unlock()
-			if err != nil {
-				rollback()
-				return fmt.Errorf("move %s: %w", s.Title, err)
-			}
-			moved = append(moved, done{from, to})
-			r.Progress("moved %d/%d series", i+1, len(series))
-		}
-	} else if st, err := libfs.Stat(newPath); err != nil || !st.IsDir() {
-		return fmt.Errorf("%s doesn't exist (move the files first, or let mangarr move them)", newPath)
 	}
 	err = a.DB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		_, err := tx.NewUpdate().Model((*model.RootFolder)(nil)).Set("path = ?", newPath).Where("id = ?", rootID).Exec(ctx)
+		_, err := tx.NewUpdate().Model((*model.RootFolder)(nil)).Set("path = ?", newPath).Set("storage_id = ?", newStorage).Where("id = ?", rootID).Exec(ctx)
 		return err
 	})
 	if err != nil {
 		return err
 	}
+	if newPath != rf.Path {
+		libfs.MountOn(rf.Path, nil)
+	}
+	libfs.MountOn(newPath, dst)
+	if src != dst && moveFiles {
+		// everything is on the new storage now: clear the old one
+		for _, s := range series {
+			from := filepath.Join(rf.Path, s.Path)
+			if err := src.RemoveAll(from); err != nil {
+				a.Log.Warn("remove a series from the storage it was moved off", "path", from, "err", err)
+			}
+		}
+	}
 	a.Bus.Changed("rootfolder", "updated", rootID)
 	for _, s := range series {
 		_ = history.Record(ctx, a.DB, s.ID, nil, model.HistoryMoved, "", map[string]string{"from": filepath.Join(rf.Path, s.Path), "to": filepath.Join(newPath, s.Path), "files": fmt.Sprint(moveFiles)})
 		a.Organize.AfterChange(s.ID, []string{filepath.Join(rf.Path, s.Path), filepath.Join(newPath, s.Path)}, moveFiles)
+	}
+	return nil
+}
+
+// moveWithin moves the series folders to newPath on the same storage.
+func (a *App) moveWithin(ctx context.Context, r *jobs.Run, rf *model.RootFolder, series []model.Series, newPath string, moveFiles bool) error {
+	if !moveFiles {
+		if st, err := libfs.Stat(newPath); err != nil || !st.IsDir() {
+			return fmt.Errorf("%s doesn't exist (move the files first, or let mangarr move them)", newPath)
+		}
+		return nil
+	}
+	_, dmode := a.Library.Modes(ctx)
+	if err := libfs.MkdirAll(newPath, dmode); err != nil {
+		return err
+	}
+	type done struct{ from, to string }
+	var moved []done
+	rollback := func() {
+		for _, d := range moved {
+			_ = fsutil.Move(d.to, d.from)
+		}
+	}
+	for i, s := range series {
+		a.snapshotProgress(ctx, s.ID)
+		from, to := filepath.Join(rf.Path, s.Path), filepath.Join(newPath, s.Path)
+		if _, err := libfs.Stat(from); err != nil {
+			continue
+		}
+		if _, err := libfs.Stat(to); err == nil {
+			rollback()
+			return fmt.Errorf("%s already exists", to)
+		}
+		unlock := library.LockSeries(s.ID)
+		err := fsutil.Move(from, to) // renames, or copies across file systems
+		unlock()
+		if err != nil {
+			rollback()
+			return fmt.Errorf("move %s: %w", s.Title, err)
+		}
+		moved = append(moved, done{from, to})
+		r.Progress("moved %d/%d series", i+1, len(series))
+	}
+	return nil
+}
+
+// moveAcrossStorages copies the series folders from src to newPath on dst.
+// The originals stay until the folder points at dst (the caller removes
+// them); a failure removes the copies made so far.
+func (a *App) moveAcrossStorages(ctx context.Context, r *jobs.Run, rf *model.RootFolder, series []model.Series, src, dst libfs.FS, newPath string, moveFiles bool) error {
+	if !moveFiles {
+		if st, err := dst.Stat(newPath); dst.Local() && (err != nil || !st.IsDir()) {
+			return fmt.Errorf("%s doesn't exist on the new storage (copy the files first, or let mangarr move them)", newPath)
+		}
+		return nil
+	}
+	_, dmode := a.Library.Modes(ctx)
+	if err := dst.MkdirAll(newPath, dmode); err != nil {
+		return err
+	}
+	var copied []string
+	undo := func() {
+		for _, p := range copied {
+			_ = dst.RemoveAll(p)
+		}
+	}
+	for i, s := range series {
+		from, to := filepath.Join(rf.Path, s.Path), filepath.Join(newPath, s.Path)
+		if _, err := src.Stat(from); err != nil {
+			continue
+		}
+		if _, err := dst.Stat(to); err == nil {
+			undo()
+			return fmt.Errorf("%s already exists on the new storage", to)
+		}
+		a.snapshotProgress(ctx, s.ID)
+		unlock := library.LockSeries(s.ID)
+		copied = append(copied, to)
+		err := libfs.CopyTreeBetween(src, from, dst, to)
+		unlock()
+		if err != nil {
+			undo()
+			return fmt.Errorf("copy %s: %w", s.Title, err)
+		}
+		r.Progress("copied %d/%d series to the new storage", i+1, len(series))
 	}
 	return nil
 }

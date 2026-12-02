@@ -301,6 +301,12 @@ sources-quick-search POST /api/v1/sources/quick-search -> library.add | library.
 sources-search GET /api/v1/sources/search -> library.add | library.edit | requests.manage
 sources-thumbnail GET /api/v1/sources/{moduleId}/{sourceId}/thumbnail -> library.add | library.edit | requests.manage
 spotify-search GET /api/v1/spotify/search -> signedin
+storages-check POST /api/v1/storages/{id}/test -> admin
+storages-create POST /api/v1/storages -> admin
+storages-delete DELETE /api/v1/storages/{id} -> admin
+storages-list GET /api/v1/storages -> admin
+storages-test POST /api/v1/storages/test -> admin
+storages-update PUT /api/v1/storages/{id} -> admin
 stores-add POST /api/v1/modules/{id}/stores -> admin
 stores-list GET /api/v1/modules/{id}/stores -> admin
 stores-remove DELETE /api/v1/modules/{id}/stores -> admin

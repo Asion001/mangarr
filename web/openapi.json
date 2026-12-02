@@ -5589,6 +5589,56 @@
         },
         "type": "object"
       },
+      "Input": {
+        "additionalProperties": false,
+        "properties": {
+          "accessKey": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "bucket": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "Service URL; empty for AWS",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pathStyle": {
+            "type": "boolean"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "publicEndpoint": {
+            "description": "The service's URL as reading apps reach it (Endpoint when empty)",
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "secretKey": {
+            "description": "Write-only; empty keeps the stored one",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "endpoint",
+          "publicEndpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "accessKey",
+          "pathStyle"
+        ],
+        "type": "object"
+      },
       "Invite-redeemRequest": {
         "additionalProperties": false,
         "properties": {
@@ -11333,6 +11383,10 @@
           },
           "path": {
             "type": "string"
+          },
+          "storageId": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -11371,10 +11425,17 @@
           "managedBy": {
             "type": "string"
           },
+          "objectStorage": {
+            "type": "boolean"
+          },
           "path": {
             "type": "string"
           },
           "seriesCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "storageId": {
             "format": "int64",
             "type": "integer"
           }
@@ -11383,6 +11444,7 @@
           "accessible",
           "freeSpace",
           "seriesCount",
+          "objectStorage",
           "id",
           "path",
           "language",
@@ -11399,6 +11461,10 @@
           "path": {
             "minLength": 1,
             "type": "string"
+          },
+          "storageId": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -11429,6 +11495,10 @@
           "path": {
             "minLength": 1,
             "type": "string"
+          },
+          "storageId": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -14175,6 +14245,67 @@
         ],
         "type": "object"
       },
+      "StorageResource": {
+        "additionalProperties": false,
+        "properties": {
+          "accessKey": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "env": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "pathStyle": {
+            "type": "boolean"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "publicEndpoint": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "rootFolders": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "endpoint",
+          "publicEndpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "accessKey",
+          "pathStyle",
+          "env",
+          "rootFolders",
+          "ok"
+        ],
+        "type": "object"
+      },
       "StorageRoot": {
         "additionalProperties": false,
         "properties": {
@@ -14351,6 +14482,21 @@
           "recycleDays",
           "imageBytes",
           "imageMaxBytes"
+        ],
+        "type": "object"
+      },
+      "StorageTest": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
         ],
         "type": "object"
       },
@@ -30056,6 +30202,266 @@
         "summary": "Search Spotify for playlists, albums and tracks (with your account)",
         "tags": [
           "Soundtracks"
+        ]
+      }
+    },
+    "/api/v1/storages": {
+      "get": {
+        "description": "Each is tried (list, write, read) to report whether it works.",
+        "operationId": "storages-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StorageResource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "S3 storages root folders can be kept on",
+        "tags": [
+          "Storage"
+        ]
+      },
+      "post": {
+        "description": "The bucket is tried first; the secret key is stored encrypted.",
+        "operationId": "storages-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save an S3 storage",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/test": {
+      "post": {
+        "description": "With id, an empty secret key means the stored one.",
+        "operationId": "storages-test",
+        "parameters": [
+          {
+            "description": "The saved storage being edited, whose secret key fills an empty one",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "The saved storage being edited, whose secret key fills an empty one",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Try an S3 storage before saving it",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/{id}": {
+      "delete": {
+        "description": "Refused while root folders are kept on it. The bucket itself is left alone.",
+        "operationId": "storages-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove an S3 storage",
+        "tags": [
+          "Storage"
+        ]
+      },
+      "put": {
+        "description": "An empty secret key keeps the stored one. The bucket is tried first.",
+        "operationId": "storages-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change an S3 storage",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/{id}/test": {
+      "post": {
+        "description": "0 is the storage from the environment.",
+        "operationId": "storages-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Try a saved S3 storage",
+        "tags": [
+          "Storage"
         ]
       }
     },

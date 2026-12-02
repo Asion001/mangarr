@@ -87,9 +87,9 @@ type DirectResult struct {
 	Seconds        float64 `json:"seconds,omitempty"`
 }
 
-// DirectOK reports whether a download should be packaged by the worker:
-// the library is on object storage.
-func DirectOK() bool { return libfs.Remote() != nil }
+// DirectOK reports whether a download into the root folder at root should
+// be packaged by the worker: the folder is on object storage.
+func DirectOK(root string) bool { return !libfs.IsLocal(root) }
 
 // stagingPath is where a worker uploads a job's archive: a hidden folder in
 // the series' root folder, so it sits in the same bucket as its target.

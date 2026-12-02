@@ -34,6 +34,9 @@ type RootFolderResource struct {
 	FreeSpace  uint64 `json:"freeSpace"`
 	Error      string `json:"error,omitempty"`
 	SeriesCnt  int    `json:"seriesCount"`
+	// ObjectStorage: the folder is on S3, where there is no free space to
+	// measure.
+	ObjectStorage bool `json:"objectStorage"`
 }
 
 // settingsDoc registers GET/PUT for one settings document.
@@ -162,6 +165,7 @@ func (s *Server) registerSettings() {
 		return nil
 	})
 	s.registerReadSyncSettings()
+	s.registerStorages()
 
 	// ---- root folders
 	rtags := []string{"Root folders"}
@@ -180,6 +184,7 @@ func (s *Server) registerSettings() {
 					res.Accessible = true
 					res.FreeSpace, _ = fsutil.FreeSpace(r.Path)
 				}
+				res.ObjectStorage = !libfs.IsLocal(r.Path)
 				n, _ := s.app.DB.NewSelect().Model((*model.Series)(nil)).Where("root_folder_id = ? AND preview = ?", r.ID, false).Count(ctx)
 				res.SeriesCnt = int(n)
 				out = append(out, res)
@@ -191,15 +196,29 @@ func (s *Server) registerSettings() {
 			Body struct {
 				Path     string `json:"path" minLength:"1"`
 				Language string `json:"language"`
+				// StorageID is the saved S3 storage to keep the folder on;
+				// empty (or 0) is the default storage.
+				StorageID int64 `json:"storageId,omitempty"`
 			}
 		}) (*struct{ Body model.RootFolder }, error) {
 			p := filepath.Clean(in.Body.Path)
 			if !filepath.IsAbs(p) {
 				return nil, huma.Error400BadRequest("path must be absolute")
 			}
-			libfs.Mount(p) // with the library on object storage, so is a new root folder
-			if err := fsutil.Writable(p); err != nil {
-				return nil, huma.Error400BadRequest("folder is not writable: " + err.Error())
+			var storageID *int64
+			if in.Body.StorageID != 0 {
+				storageID = &in.Body.StorageID
+			}
+			backend, err := s.app.Storages.Backend(ctx, storageID)
+			if err != nil {
+				return nil, storageError(err)
+			}
+			if backend.Local() {
+				if err := fsutil.Writable(p); err != nil {
+					return nil, huma.Error400BadRequest("folder is not writable: " + err.Error())
+				}
+			} else if err := libfs.WritableOn(backend, p); err != nil {
+				return nil, huma.Error400BadRequest("the storage can't be written: " + err.Error())
 			}
 			lang := library.NormalizeLanguage(in.Body.Language)
 			if lang == "" {
@@ -208,10 +227,11 @@ func (s *Server) registerSettings() {
 			if err := s.languageFree(ctx, lang, 0); err != nil {
 				return nil, err
 			}
-			rf := model.RootFolder{Path: p, Language: lang, CreatedAt: time.Now().UTC()}
+			rf := model.RootFolder{Path: p, Language: lang, StorageID: storageID, CreatedAt: time.Now().UTC()}
 			if _, err := s.app.DB.NewInsert().Model(&rf).Exec(ctx); err != nil {
 				return nil, huma.Error409Conflict("root folder already exists")
 			}
+			libfs.MountOn(p, backend)
 			s.app.Bus.Changed("rootfolder", "created", rf.ID)
 			return &struct{ Body model.RootFolder }{rf}, nil
 		})

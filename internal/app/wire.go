@@ -3,15 +3,18 @@ package app
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/jobs"
+	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/refresh"
 	"github.com/Asion001/mangarr/internal/series"
+	"github.com/Asion001/mangarr/internal/storage"
 	"github.com/Asion001/mangarr/internal/worktasks"
 )
 
@@ -32,7 +35,10 @@ func (a *App) wire(ctx context.Context) error {
 	if err := a.useStorage(ctx); err != nil {
 		return err
 	}
+	a.Storages = storage.New(a.DB, a.Settings, filepath.Join(a.Cfg.DataDir, "tmp", "uploads"))
+	a.Storages.Default, _ = libfs.Remote().(*libfs.S3)
 	a.Library = library.New(a.DB, a.Settings, a.HTTP, a.Cfg.DataDir, log.With("component", "library"))
+	a.Library.Mount = a.Storages.Mount
 	if err := a.Library.MountAll(ctx); err != nil {
 		return fmt.Errorf("mount the library: %w", err)
 	}

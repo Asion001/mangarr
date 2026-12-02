@@ -4050,6 +4050,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * S3 storages root folders can be kept on
+         * @description Each is tried (list, write, read) to report whether it works.
+         */
+        get: operations["storages-list"];
+        put?: never;
+        /**
+         * Save an S3 storage
+         * @description The bucket is tried first; the secret key is stored encrypted.
+         */
+        post: operations["storages-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storages/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an S3 storage before saving it
+         * @description With id, an empty secret key means the stored one.
+         */
+        post: operations["storages-test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change an S3 storage
+         * @description An empty secret key keeps the stored one. The bucket is tried first.
+         */
+        put: operations["storages-update"];
+        post?: never;
+        /**
+         * Remove an S3 storage
+         * @description Refused while root folders are kept on it. The bucket itself is left alone.
+         */
+        delete: operations["storages-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storages/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a saved S3 storage
+         * @description 0 is the storage from the environment.
+         */
+        post: operations["storages-check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/attention": {
         parameters: {
             query?: never;
@@ -6681,6 +6769,20 @@ export interface components {
         "Imports-remapRequest": {
             ids?: number[];
         };
+        Input: {
+            accessKey: string;
+            bucket: string;
+            /** @description Service URL; empty for AWS */
+            endpoint: string;
+            name: string;
+            pathStyle: boolean;
+            prefix: string;
+            /** @description The service's URL as reading apps reach it (Endpoint when empty) */
+            publicEndpoint: string;
+            region: string;
+            /** @description Write-only; empty keeps the stored one */
+            secretKey?: string;
+        };
         "Invite-redeemRequest": {
             displayName?: string;
             password: string;
@@ -8438,6 +8540,8 @@ export interface components {
             language: string;
             managedBy?: string;
             path: string;
+            /** Format: int64 */
+            storageId?: number;
         };
         RootFolderResource: {
             accessible: boolean;
@@ -8450,13 +8554,18 @@ export interface components {
             id: number;
             language: string;
             managedBy?: string;
+            objectStorage: boolean;
             path: string;
             /** Format: int64 */
             seriesCount: number;
+            /** Format: int64 */
+            storageId?: number;
         };
         "Rootfolders-createRequest": {
             language: string;
             path: string;
+            /** Format: int64 */
+            storageId?: number;
         };
         "Rootfolders-languageRequest": {
             language: string;
@@ -8464,6 +8573,8 @@ export interface components {
         "Rootfolders-moveRequest": {
             moveFiles: boolean;
             path: string;
+            /** Format: int64 */
+            storageId?: number;
         };
         SSO: {
             buttonLabel: string;
@@ -9259,6 +9370,23 @@ export interface components {
             /** Format: int64 */
             series: number;
         };
+        StorageResource: {
+            accessKey: string;
+            bucket: string;
+            endpoint: string;
+            env: boolean;
+            error?: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            ok: boolean;
+            pathStyle: boolean;
+            prefix: string;
+            publicEndpoint: string;
+            region: string;
+            /** Format: int64 */
+            rootFolders: number;
+        };
         StorageRoot: {
             /** Format: int64 */
             bytes: number;
@@ -9314,6 +9442,10 @@ export interface components {
             /** Format: int64 */
             recycleFiles: number;
             roots: components["schemas"]["StorageRoot"][];
+        };
+        StorageTest: {
+            error?: string;
+            ok: boolean;
         };
         "Stores-addRequest": {
             url: string;
@@ -19526,6 +19658,199 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SoundtrackSearchItem"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResource"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Input"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-test": {
+        parameters: {
+            query?: {
+                /** @description The saved storage being edited, whose secret key fills an empty one */
+                id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Input"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageTest"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Input"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageTest"];
                 };
             };
             /** @description Error */

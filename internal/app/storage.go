@@ -57,14 +57,20 @@ func (a *App) checkStorage(ctx context.Context) {
 }
 
 // ReaderCORS reports whether the web reader on origin may read pages
-// straight from the bucket. For the server's own address (General →
-// public URL) it adds the bucket's CORS rule when that is missing, so
-// nobody has to; other origins are only checked. An empty origin means the
-// server's own. It is false unless the library is on object storage and
-// downloads from the bucket are switched on.
-func (a *App) ReaderCORS(ctx context.Context, origin string) bool {
-	s3, ok := libfs.Remote().(*libfs.S3)
-	if !ok {
+// straight from the bucket that holds path. For the server's own address
+// (General → public URL) it adds the bucket's CORS rule when that is
+// missing, so nobody has to; other origins are only checked. An empty
+// origin means the server's own; an empty path sets the rule on every
+// bucket a root folder is on. It is false unless path is on object
+// storage and downloads from the bucket are switched on.
+func (a *App) ReaderCORS(ctx context.Context, origin, path string) bool {
+	var buckets []*libfs.S3
+	if path == "" {
+		buckets = libfs.Buckets()
+	} else if s3, ok := libfs.For(path).(*libfs.S3); ok {
+		buckets = []*libfs.S3{s3}
+	}
+	if len(buckets) == 0 {
 		return false
 	}
 	if rs, err := a.Settings.Reading(ctx); err != nil || !rs.DirectFromStorage {
@@ -78,12 +84,17 @@ func (a *App) ReaderCORS(ctx context.Context, origin string) bool {
 	if origin == "" {
 		return false
 	}
-	if origin != own {
-		return s3.CORSAllows(ctx, origin)
-	}
-	allowed, err := s3.EnsureCORS(ctx, origin)
-	if err != nil {
-		a.Log.Warn("could not let the web reader read the bucket (CORS); its pages come through the server", "origin", origin, "err", err)
+	allowed := true
+	for _, s3 := range buckets {
+		if origin != own {
+			allowed = allowed && s3.CORSAllows(ctx, origin)
+			continue
+		}
+		ok, err := s3.EnsureCORS(ctx, origin)
+		if err != nil {
+			a.Log.Warn("could not let the web reader read the bucket (CORS); its pages come through the server", "origin", origin, "storage", s3.Identity(), "err", err)
+		}
+		allowed = allowed && ok
 	}
 	return allowed
 }

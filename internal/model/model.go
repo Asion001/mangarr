@@ -176,8 +176,28 @@ type RootFolder struct {
 	Path          string `bun:"path,notnull" json:"path"`
 	Language      string `bun:"language,notnull" json:"language"`
 	// ManagedBy is "env" when the folder comes from MANGARR_ROOT_FOLDERS.
-	ManagedBy string    `bun:"managed_by,notnull" json:"managedBy,omitempty"`
+	ManagedBy string `bun:"managed_by,notnull" json:"managedBy,omitempty"`
+	// StorageID is the saved storage that keeps the folder (nil: the
+	// default, the local disk or the MANGARR_S3_* bucket).
+	StorageID *int64    `bun:"storage_id" json:"storageId,omitempty"`
 	CreatedAt time.Time `bun:"created_at,notnull" json:"createdAt"`
+}
+
+// Storage is a saved S3-compatible bucket root folders can be kept on.
+type Storage struct {
+	bun.BaseModel  `bun:"table:storages"`
+	ID             int64     `bun:"id,pk,autoincrement" json:"id"`
+	Name           string    `bun:"name,notnull" json:"name"`
+	Endpoint       string    `bun:"endpoint,notnull" json:"endpoint"`
+	PublicEndpoint string    `bun:"public_endpoint,notnull" json:"publicEndpoint"`
+	Region         string    `bun:"region,notnull" json:"region"`
+	Bucket         string    `bun:"bucket,notnull" json:"bucket"`
+	Prefix         string    `bun:"prefix,notnull" json:"prefix"`
+	AccessKey      string    `bun:"access_key,notnull" json:"accessKey"`
+	SecretKeyEnc   string    `bun:"secret_key_enc,notnull" json:"-"`
+	PathStyle      bool      `bun:"path_style,notnull" json:"pathStyle"`
+	CreatedAt      time.Time `bun:"created_at,notnull" json:"createdAt"`
+	UpdatedAt      time.Time `bun:"updated_at,notnull" json:"updatedAt"`
 }
 
 // ---- Profiles ---------------------------------------------------------------

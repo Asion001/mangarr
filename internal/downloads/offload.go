@@ -87,7 +87,7 @@ func (m *Manager) offload(ctx context.Context, job model.DownloadJob) (bool, err
 		"chapter":  jc.chapter.NumberKey,
 		"rate":     m.workerBudget(jc, dl.MaxPerSource),
 	}
-	if DirectOK() {
+	if rf, err := m.lib.RootFolder(ctx, jc.series.RootFolderID); err == nil && DirectOK(rf.Path) {
 		spec[SpecDirect] = true // a worker that can packages the chapter itself
 	}
 	task := &model.WorkerTask{JobID: job.ID, Kind: model.TaskDownload, Spec: spec, PagesTotal: len(specs)}

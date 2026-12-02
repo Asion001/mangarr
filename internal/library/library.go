@@ -34,6 +34,9 @@ type Library struct {
 	dataDir   string
 	log       *slog.Logger
 	recycleMu sync.Mutex
+	// Mount puts a root folder on its storage (see storage.Service); nil
+	// keeps every folder on the default storage.
+	Mount func(ctx context.Context, rf *model.RootFolder) error
 }
 
 func New(d *db.DB, s *settings.Store, hc *http.Client, dataDir string, log *slog.Logger) *Library {
@@ -46,23 +49,27 @@ func (l *Library) RootFolder(ctx context.Context, id int64) (*model.RootFolder, 
 	if err := l.db.NewSelect().Model(&rf).Where("id = ?", id).Scan(ctx); err != nil {
 		return nil, fmt.Errorf("root folder %d: %w", id, err)
 	}
-	libfs.Mount(rf.Path)
+	if rf.StorageID == nil {
+		libfs.Mount(rf.Path)
+	}
 	return &rf, nil
 }
 
-// MountAll puts the root folders and the recycle bin on the object storage
-// when the library is kept there (see libfs); otherwise it does nothing.
-// Folders added later are mounted when they are first used.
+// MountAll puts each root folder on its storage, and the recycle bin on
+// the default one (see libfs).
 func (l *Library) MountAll(ctx context.Context) error {
-	if libfs.Remote() == nil {
-		return nil
-	}
 	var roots []model.RootFolder
 	if err := l.db.NewSelect().Model(&roots).Scan(ctx); err != nil {
 		return err
 	}
-	for _, rf := range roots {
-		libfs.Mount(rf.Path)
+	for i := range roots {
+		if l.Mount == nil {
+			libfs.Mount(roots[i].Path)
+			continue
+		}
+		if err := l.Mount(ctx, &roots[i]); err != nil {
+			l.log.Warn("a root folder's storage can't be used; its files can't be read until it can", "path", roots[i].Path, "err", err)
+		}
 	}
 	l.RecycleDir(ctx)
 	return nil

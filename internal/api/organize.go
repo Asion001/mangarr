@@ -155,6 +155,10 @@ func (s *Server) registerOrganize() {
 			Body struct {
 				Path      string `json:"path" minLength:"1"`
 				MoveFiles bool   `json:"moveFiles"`
+				// StorageID moves the folder to another storage: a saved S3
+				// storage, or 0 for the default one. Left out, it stays where
+				// it is.
+				StorageID *int64 `json:"storageId,omitempty"`
 			}
 		}) (*struct{ Body *model.Command }, error) {
 			rf, err := s.app.Library.RootFolder(ctx, in.ID)
@@ -168,7 +172,16 @@ func (s *Server) registerOrganize() {
 			if n, _ := s.app.DB.NewSelect().Model((*model.RootFolder)(nil)).Where("path = ? AND id <> ?", path, in.ID).Count(ctx); n > 0 {
 				return nil, huma.Error409Conflict("another root folder already uses this path")
 			}
-			c, err := s.app.Queue.Push(ctx, "MoveRootFolder", map[string]any{"rootFolderId": in.ID, "path": path, "moveFiles": in.Body.MoveFiles}, "manual")
+			body := map[string]any{"rootFolderId": in.ID, "path": path, "moveFiles": in.Body.MoveFiles}
+			if id := in.Body.StorageID; id != nil {
+				if *id != 0 {
+					if _, err := s.app.Storages.Get(ctx, *id); err != nil {
+						return nil, storageError(err)
+					}
+				}
+				body["storageId"] = *id
+			}
+			c, err := s.app.Queue.Push(ctx, "MoveRootFolder", body, "manual")
 			return &struct{ Body *model.Command }{c}, toHTTPError(err)
 		})
 }

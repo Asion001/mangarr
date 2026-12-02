@@ -33,6 +33,7 @@ import (
 	"github.com/Asion001/mangarr/internal/sourcecache"
 	"github.com/Asion001/mangarr/internal/sourcepriority"
 	"github.com/Asion001/mangarr/internal/sourcesearch"
+	"github.com/Asion001/mangarr/internal/storage"
 	"github.com/Asion001/mangarr/internal/worktasks"
 )
 
@@ -42,6 +43,8 @@ type App struct {
 	LogRing  *logging.Ring
 	DB       *db.DB
 	Settings *settings.Store
+	// Storages are the saved S3 storages root folders can be kept on.
+	Storages *storage.Service
 	Bus      *events.Bus
 	Auth     *auth.Service
 	Modules  *modules.Manager
@@ -173,7 +176,7 @@ func (a *App) Start(ctx context.Context) error {
 	go a.sampleMetrics(ctx)
 	go a.measureNewFiles(ctx)
 	go a.Catalogs.RunStats(ctx)
-	go a.ReaderCORS(ctx, "") // the bucket lets the web reader in
+	go a.ReaderCORS(ctx, "", "") // the buckets let the web reader in
 	if err := a.Queue.Start(ctx); err != nil {
 		return err
 	}

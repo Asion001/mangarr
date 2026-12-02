@@ -444,7 +444,7 @@ func (s *Server) registerRead() {
 			if err != nil {
 				return nil, err
 			}
-			if b.File == nil || b.Path == "" || libfs.IsLocal(b.Path) || !s.app.ReaderCORS(ctx, in.Origin) {
+			if b.File == nil || b.Path == "" || libfs.IsLocal(b.Path) || !s.app.ReaderCORS(ctx, in.Origin, b.Path) {
 				return nil, notHere
 			}
 			entries, err := cbz.Entries(b.Path)
