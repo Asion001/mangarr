@@ -39,6 +39,9 @@ type RootFolderResource struct {
 	ObjectStorage bool `json:"objectStorage"`
 	// RelativePath is the folder's path within its storage.
 	RelativePath string `json:"relativePath"`
+	// UsedBytes is what its chapter files take, from the database (shown
+	// for a bucket, which has no free space to measure).
+	UsedBytes int64 `json:"usedBytes"`
 }
 
 // settingsDoc registers GET/PUT for one settings document.
@@ -192,6 +195,8 @@ func (s *Server) registerSettings() {
 				res.ObjectStorage = !libfs.IsLocal(r.Path)
 				n, _ := s.app.DB.NewSelect().Model((*model.Series)(nil)).Where("root_folder_id = ? AND preview = ?", r.ID, false).Count(ctx)
 				res.SeriesCnt = int(n)
+				_ = s.app.DB.NewSelect().TableExpr("chapter_files AS f").Join("JOIN series AS s ON s.id = f.series_id").
+					ColumnExpr("COALESCE(SUM(f.size), 0)").Where("s.root_folder_id = ?", r.ID).Scan(ctx, &res.UsedBytes)
 				out = append(out, res)
 			}
 			return &struct{ Body []RootFolderResource }{out}, nil

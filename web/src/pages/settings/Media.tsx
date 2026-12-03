@@ -5,7 +5,7 @@ import { FolderInput, FolderPlus, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useRootFolders } from "../../api/queries";
 import { Badge, Button, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Select, Switch, Table, Td, Th } from "../../components/ui";
-import { S3Storages, StorageDialog, storageName, useStorages, type StorageRow } from "./Storages";
+import { Storages, StorageDialog, storageName, storagePrefix, useStorageSettings, useStorages, type StorageRow } from "./Storages";
 import { bytes, languageName } from "../../lib/format";
 import { AUTO, LanguageSelect } from "../../components/LanguageSelect";
 import { useToast } from "../../lib/toast";
@@ -91,6 +91,8 @@ export function MediaPage() {
 function RootFolders() {
   const { data, isLoading } = useRootFolders();
   const { data: storageList } = useStorages();
+  const { data: storageSettings } = useStorageSettings();
+  const locked = !!storageSettings?.locked;
   const qc = useQueryClient();
   const toast = useToast();
   const [path, setPath] = useState("");
@@ -118,6 +120,7 @@ function RootFolders() {
     }
   };
   const [relocating, setRelocating] = useState<{ id: number; path: string; moveFiles: boolean; storage: string; was: string } | null>(null);
+  const storageOf = (id: string) => (id ? (storageList ?? []).find((s) => String(s.id) === id) : primary);
   const relocate = async () => {
     if (!relocating) return;
     const storageId = relocating.storage !== relocating.was ? Number(relocating.storage || 0) : undefined;
@@ -160,16 +163,28 @@ function RootFolders() {
   }
   const actions = (r: (typeof rows)[number], seriesCount: number) => (
     <Td className="text-right">
-      <IconButton title={t("Change location")} disabled={!!r.managedBy} onClick={() => setRelocating({ id: r.id, path: r.path, moveFiles: true, storage: String(r.storageId ?? ""), was: String(r.storageId ?? "") })}>
-        <FolderInput className="size-4" />
-      </IconButton>
-      <IconButton title={r.managedBy ? tr("Set by MANGARR_ROOT_FOLDERS") : tr("Remove")} onClick={() => remove(r.id)} disabled={seriesCount > 0 || !!r.managedBy}>
+      {!locked && (
+        <IconButton title={t("Change location")} disabled={!!r.managedBy} onClick={() => setRelocating({ id: r.id, path: r.relativePath, moveFiles: true, storage: String(r.storageId ?? ""), was: String(r.storageId ?? "") })}>
+          <FolderInput className="size-4" />
+        </IconButton>
+      )}
+      <IconButton title={r.managedBy ? tr("Set by MANGARR_ROOT_FOLDERS or storage.json") : tr("Remove")} onClick={() => remove(r.id)} disabled={seriesCount > 0 || !!r.managedBy}>
         <Trash2 className="size-4" />
       </IconButton>
     </Td>
   );
   const space = (r: (typeof rows)[number]) => (
-    <Td>{r.accessible ? r.objectStorage ? <span className="text-muted">{t("Not measured")}</span> : r.freeSpace > 0 ? bytes(r.freeSpace) : "—" : <Badge tone="err">{r.error}</Badge>}</Td>
+    <Td className="whitespace-nowrap">
+      {!r.accessible ? (
+        <Badge tone="err">{r.error}</Badge>
+      ) : r.objectStorage ? (
+        <span title={tr("A bucket has no free space to measure: this is what its files take.")}>{t("{size} used", { size: bytes(r.usedBytes) })}</span>
+      ) : r.freeSpace > 0 ? (
+        t("{size} free", { size: bytes(r.freeSpace) })
+      ) : (
+        "—"
+      )}
+    </Td>
   );
   const defaultName = primary ? storageName(primary) : tr("This server's disk");
   const storageCell = (r: (typeof rows)[number]) => {
@@ -187,17 +202,18 @@ function RootFolders() {
         else onChange(e.target.value);
       }}
     >
-      <option value="">{defaultName}</option>
+      <option value="">{tr("{name} (primary)", { name: defaultName })}</option>
       {saved.map((s) => (
         <option key={s.id} value={String(s.id)}>
           {storageName(s)}
         </option>
       ))}
-      <option value="new">{tr("Add an S3 storage…")}</option>
+      <option value="new">{tr("Add a storage…")}</option>
     </Select>
   );
   return (
     <>
+    <Storages onEdit={(s) => setEditing({ storage: s })} />
     <Card title={t("Root folders")} className="mb-6">
       {relocating && (
         <Modal
@@ -213,8 +229,8 @@ function RootFolders() {
             </>
           }
         >
-          <Field label={t("New path")}>
-            <Input value={relocating.path} onChange={(e) => setRelocating({ ...relocating, path: e.target.value })} />
+          <Field label={t("Path inside the storage")}>
+            <PrefixedInput prefix={storagePrefix(storageOf(relocating.storage))} value={relocating.path} onChange={(v) => setRelocating({ ...relocating, path: v })} />
           </Field>
           <Field className="mt-3" label={t("Storage")} help={relocating.storage !== relocating.was ? t("The series are copied to the new storage, then removed from the old one.") : undefined}>
             {storagePicker(relocating.storage, (v) => setRelocating((cur) => (cur ? { ...cur, storage: v } : cur)))}
@@ -234,21 +250,22 @@ function RootFolders() {
         <Table className="mb-4">
           <thead>
             <tr>
-              <Th>{t("Folder")}</Th>
-              <Th>{t("Language")}</Th>
               <Th>{t("Storage")}</Th>
+              <Th>{t("Path")}</Th>
+              <Th>{t("Language")}</Th>
               <Th>{t("Series")}</Th>
-              <Th>{t("Free space")}</Th>
+              <Th>{t("Space")}</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
             {auto && (
               <tr className="bg-accent/5">
+                {storageCell(auto)}
                 <Td>
                   <span className="flex flex-col gap-1">
                     <span className="font-mono text-xs">
-                      {auto.path.replace(/\/+$/, "")}/<span className="text-accent-2">{"{language}"}</span> {auto.managedBy && <EnvLock env="MANGARR_ROOT_FOLDERS" />}
+                      {auto.relativePath.replace(/\/+$/, "")}/<span className="text-accent-2">{"{language}"}</span> {auto.managedBy && <EnvLock env={auto.managedBy === "file" ? "storage.json" : "MANGARR_ROOT_FOLDERS"} />}
                     </span>
                     {made.length > 0 && <span className="text-xs text-muted">{t("Made so far: {list}", { list: made.map((r) => languageName(r.language)).join(" · ") })}</span>}
                   </span>
@@ -259,7 +276,6 @@ function RootFolders() {
                     <Badge tone="accent">{t("automatic")}</Badge>
                   </span>
                 </Td>
-                {storageCell(auto)}
                 <Td>{made.reduce((n, r) => n + r.seriesCount, auto.seriesCount)}</Td>
                 {space(auto)}
                 {actions(auto, auto.seriesCount + made.length)}
@@ -267,8 +283,9 @@ function RootFolders() {
             )}
             {overrides.map((r) => (
               <tr key={r.id}>
+                {storageCell(r)}
                 <Td className="font-mono text-xs">
-                  {r.path} {r.managedBy && <EnvLock env="MANGARR_ROOT_FOLDERS" />}
+                  {r.relativePath} {r.managedBy && <EnvLock env={r.managedBy === "file" ? "storage.json" : "MANGARR_ROOT_FOLDERS"} />}
                 </Td>
                 <Td>
                   {r.language ? (
@@ -280,7 +297,6 @@ function RootFolders() {
                     <LanguagePicker onSet={(l) => void setLanguage(r.id, l)} />
                   )}
                 </Td>
-                {storageCell(r)}
                 <Td>{r.seriesCount}</Td>
                 {space(r)}
                 {actions(r, r.seriesCount)}
@@ -289,22 +305,23 @@ function RootFolders() {
           </tbody>
         </Table>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Input className="max-w-md flex-1" aria-label={t("Path")} value={path} onChange={(e) => setPath(e.target.value)} placeholder={"/data/manga"} />
-        <LanguageSelect aria-label={t("Language")} className="w-56" value={lang} onChange={setLang} auto={!auto} placeholder={tr("Language…")} />
-        {storagePicker(storage, setStorage, "w-56")}
-        <Button icon={<FolderPlus className="size-4" />} disabled={!path || !lang} onClick={add}>{t("Add folder")}</Button>
-      </div>
+      {!locked && (
+        <div className="flex flex-wrap gap-2">
+          {storagePicker(storage, setStorage, "w-56")}
+          <PrefixedInput className="max-w-md flex-1" prefix={storagePrefix(storageOf(storage))} value={path} onChange={setPath} placeholder={"manga/en"} />
+          <LanguageSelect aria-label={t("Language")} className="w-56" value={lang} onChange={setLang} auto={!auto} placeholder={tr("Language…")} />
+          <Button icon={<FolderPlus className="size-4" />} disabled={!path || !lang} onClick={add}>{t("Add root folder")}</Button>
+        </div>
+      )}
       <p className="mt-2 text-xs text-muted">
         {auto
           ? t("The automatic folder gets a subfolder for each language the first time you add a title in it. A folder set for one language takes that language instead.")
           : t("Add an automatic folder to get a subfolder for each language, or add a folder for each language yourself. A title in a language without a folder can't be added.")}
       </p>
       <p className="mt-2 text-xs text-muted">
-        {t("On S3 the path is only where the folder sits in the bucket (under its prefix). Nothing is kept on this server's disk except while a chapter is being packaged. To put a folder on other storage, change its location: its series are copied over, then removed from the old storage.")}
+        {t("A root folder's path is inside its storage: a folder under the storage's folder on disk, or a key prefix in a bucket. To put a folder on other storage, change its location: its series are copied over, then removed from the old storage.")}
       </p>
     </Card>
-    <S3Storages onEdit={(s) => setEditing({ storage: s })} />
     {editing && (
       <StorageDialog
         storage={editing.storage}
@@ -316,6 +333,16 @@ function RootFolders() {
       />
     )}
     </>
+  );
+}
+
+/** PrefixedInput is a path field that shows where the path starts (a storage's folder or bucket). */
+function PrefixedInput({ prefix, value, onChange, placeholder, className }: { prefix: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
+  return (
+    <span className={`flex h-9 items-stretch overflow-hidden rounded-md border border-border bg-bg ${className ?? ""}`}>
+      {prefix && <span className="flex items-center border-r border-border bg-panel-2 px-2 font-mono text-xs text-muted">{prefix}</span>}
+      <input aria-label={tr("Path")} className="min-w-0 flex-1 bg-transparent px-2 font-mono text-sm text-fg outline-none" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+    </span>
   );
 }
 

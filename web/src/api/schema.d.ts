@@ -8599,6 +8599,8 @@ export interface components {
             seriesCount: number;
             /** Format: int64 */
             storageId?: number;
+            /** Format: int64 */
+            usedBytes: number;
         };
         "Rootfolders-createRequest": {
             language: string;

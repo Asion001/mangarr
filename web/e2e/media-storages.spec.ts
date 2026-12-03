@@ -9,8 +9,8 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
   {id:2,name:'Offsite',kind:'s3',root:'/.storage/2',primary:false,locked:false,endpoint:'',publicEndpoint:'',region:'eu-central-1',bucket:'archive',prefix:'',accessKey:'AK2',pathStyle:false,rootFolders:0,ok:false,error:'403 Forbidden'},
  ];
  const roots=[
-  {id:1,path:'/data/manga',language:'en',storageId:9,accessible:true,freeSpace:200*GB,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
-  {id:2,path:'/library/webtoons',language:'ko',storageId:1,accessible:true,freeSpace:0,seriesCount:3,objectStorage:true,createdAt:'2026-01-01T00:00:00Z'},
+  {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,language:'en',storageId:9,accessible:true,freeSpace:200*GB,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
+  {id:2,path:'/.storage/1/webtoons',relativePath:'webtoons',usedBytes:96*GB,language:'ko',storageId:1,accessible:true,freeSpace:0,seriesCount:3,objectStorage:true,createdAt:'2026-01-01T00:00:00Z'},
  ];
  const posted:Record<string,any[]>={};
  await page.route('**/api/v1/**',async route=>{
@@ -21,6 +21,7 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
   if(p.endsWith('/rootfolders')&&req.method()==='GET')return route.fulfill({json:roots});
   if(p.endsWith('/rootfolders'))return route.fulfill({json:{id:3,...req.postDataJSON(),createdAt:'2026-01-01T00:00:00Z'}});
   if(p.endsWith('/storages/test'))return route.fulfill({json:{ok:true}});
+  if(p.endsWith('/storages/settings'))return route.fulfill({json:{locked:false,file:'/config/storage.json'}});
   if(p.endsWith('/storages')&&req.method()==='POST'){
    const s={id:3,kind:'s3',...req.postDataJSON(),primary:false,locked:false,rootFolders:0,ok:true};
    delete s.secretKey;
@@ -31,25 +32,28 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
   return route.fulfill({status:503,json:{detail:'Not part of this fixture'}});
  });
  await page.goto('/settings/media');
- const folders=page.locator('table').first();
+ const folders=page.locator('table').nth(1); // the storages table comes first
  await expect(folders.getByText("This server's disk").filter({visible:true})).toBeVisible();
- await expect(folders.getByText('S3 · Home bucket').filter({visible:true})).toBeVisible();
- await expect(folders.getByText('Not measured',{exact:true}).filter({visible:true})).toBeVisible();
+ await expect(folders.getByText('Home bucket',{exact:true}).filter({visible:true})).toBeVisible();
+ await expect(folders.getByText(/ used$/).filter({visible:true})).toBeVisible();
+ await expect(folders.getByText('webtoons',{exact:true}).filter({visible:true})).toBeVisible();
  await expect(page.getByText('Not working').filter({visible:true})).toBeVisible();
- await expect(page.getByText('AWS · eu-central-1').filter({visible:true})).toBeVisible();
+ await expect(page.getByText('archive · AWS eu-central-1').filter({visible:true})).toBeVisible();
+ await expect(page.getByText('Primary',{exact:true}).filter({visible:true})).toBeVisible();
 
- await page.getByLabel('Path').fill('/library/new');
- await page.getByRole('combobox',{name:'Storage'}).selectOption({label:'Add an S3 storage…'});
+ await page.getByLabel('Path').fill('library/new');
+ await page.getByRole('combobox',{name:'Storage'}).selectOption({label:'Add a storage…'});
  const dialog=page.getByRole('dialog');
- await expect(dialog.getByText('Add an S3 storage')).toBeVisible();
+ await expect(dialog.getByText('Add a storage',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'S3-compatible bucket'}).click();
  await dialog.getByLabel('Name',{exact:true}).fill('New bucket');
  await dialog.getByLabel('Bucket').fill('fresh');
  await dialog.getByLabel('Access key').fill('KEY');
  await dialog.getByLabel('Secret key',{exact:true}).fill('SECRET');
- await dialog.getByRole('button',{name:'Test connection'}).click();
+ await dialog.getByRole('button',{name:'Test',exact:true}).click();
  await expect(dialog.getByText('Connected: listed, wrote and removed a test file.')).toBeVisible();
  await dialog.getByRole('button',{name:'Save'}).click();
  await expect(dialog).toHaveCount(0);
- expect(posted['/api/v1/storages'][0]).toMatchObject({name:'New bucket',bucket:'fresh',accessKey:'KEY',secretKey:'SECRET',pathStyle:true});
+ expect(posted['/api/v1/storages'][0]).toMatchObject({name:'New bucket',kind:'s3',bucket:'fresh',accessKey:'KEY',secretKey:'SECRET',pathStyle:true});
  await expect(page.getByRole('combobox',{name:'Storage'})).toHaveValue('3');
 });

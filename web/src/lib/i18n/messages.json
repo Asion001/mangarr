@@ -12930,5 +12930,101 @@
   "Connected: listed, wrote and removed a test file.": {
     "ru": "Подключено: список получен, тестовый файл записан и удалён.",
     "uk": "Підключено: список отримано, тестовий файл записано й видалено."
+  },
+  "A bucket has no free space to measure: this is what its files take.": {
+    "ru": "У бакета нет свободного места, которое можно измерить: это сколько занимают его файлы.",
+    "uk": "У бакета немає вільного місця, яке можна виміряти: це скільки займають його файли."
+  },
+  "A folder on this server": {
+    "ru": "Папка на этом сервере",
+    "uk": "Тека на цьому сервері"
+  },
+  "A root folder's path is inside its storage: a folder under the storage's folder on disk, or a key prefix in a bucket. To put a folder on other storage, change its location: its series are copied over, then removed from the old storage.": {
+    "ru": "Путь корневой папки указывается внутри её хранилища: папка внутри папки хранилища на диске или префикс ключей в бакете. Чтобы перенести папку в другое хранилище, измените её расположение: серии скопируются туда, а затем удалятся из старого хранилища.",
+    "uk": "Шлях кореневої теки вказується всередині її сховища: тека всередині теки сховища на диску або префікс ключів у бакеті. Щоб перенести теку в інше сховище, змініть її розташування: серії скопіюються туди, а потім видаляться зі старого сховища."
+  },
+  "Add a storage": {
+    "ru": "Добавить хранилище",
+    "uk": "Додати сховище"
+  },
+  "Add a storage…": {
+    "ru": "Добавить хранилище…",
+    "uk": "Додати сховище…"
+  },
+  "Add storage": {
+    "ru": "Добавить хранилище",
+    "uk": "Додати сховище"
+  },
+  "An absolute path the server can write, e.g. a disk mounted into the container.": {
+    "ru": "Абсолютный путь, куда сервер может писать, например диск, подключённый в контейнер.",
+    "uk": "Абсолютний шлях, куди сервер може писати, наприклад диск, підключений у контейнер."
+  },
+  "Bucket keys are stored encrypted and never shown again. Workers don't need these: they upload through short-lived links from this server.": {
+    "ru": "Ключи бакетов хранятся зашифрованными и больше не показываются. Воркерам они не нужны: они загружают файлы по краткоживущим ссылкам от этого сервера.",
+    "uk": "Ключі бакетів зберігаються зашифрованими й більше не показуються. Воркерам вони не потрібні: вони завантажують файли за короткочасними посиланнями від цього сервера."
+  },
+  "Can't write": {
+    "ru": "Нет записи",
+    "uk": "Немає запису"
+  },
+  "Disk": {
+    "ru": "Диск",
+    "uk": "Диск"
+  },
+  "Make another storage the primary first": {
+    "ru": "Сначала сделайте основным другое хранилище",
+    "uk": "Спочатку зробіть основним інше сховище"
+  },
+  "Make it the primary storage": {
+    "ru": "Сделать основным хранилищем",
+    "uk": "Зробити основним сховищем"
+  },
+  "Path inside the storage": {
+    "ru": "Путь внутри хранилища",
+    "uk": "Шлях усередині сховища"
+  },
+  "S3-compatible bucket": {
+    "ru": "S3-совместимый бакет",
+    "uk": "S3-сумісний бакет"
+  },
+  "Set by MANGARR_ROOT_FOLDERS or storage.json": {
+    "ru": "Задано в MANGARR_ROOT_FOLDERS или storage.json",
+    "uk": "Задано в MANGARR_ROOT_FOLDERS або storage.json"
+  },
+  "Space": {
+    "ru": "Место",
+    "uk": "Місце"
+  },
+  "Storages": {
+    "ru": "Хранилища",
+    "uk": "Сховища"
+  },
+  "Storages and root folders' storages are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.": {
+    "ru": "Хранилища и хранилища корневых папок задаются в {file} и MANGARR_STORAGE_LOCKED. Меняйте их там; они применяются при запуске mangarr.",
+    "uk": "Сховища та сховища кореневих тек задаються в {file} і MANGARR_STORAGE_LOCKED. Змінюйте їх там; вони застосовуються під час запуску mangarr."
+  },
+  "Where": {
+    "ru": "Где",
+    "uk": "Де"
+  },
+  "Where root folders are kept. New root folders go on the primary unless you pick another.": {
+    "ru": "Где хранятся корневые папки. Новые корневые папки попадают в основное хранилище, если не выбрать другое.",
+    "uk": "Де зберігаються кореневі теки. Нові кореневі теки потрапляють в основне сховище, якщо не вибрати інше."
+  },
+  "Works": {
+    "ru": "Работает",
+    "uk": "Працює"
+  },
+  "Works: the folder exists and a test file was written and removed.": {
+    "ru": "Работает: папка существует, тестовый файл записан и удалён.",
+    "uk": "Працює: тека існує, тестовий файл записано й видалено."
+  },
+  "{name} (primary)": {
+    "ru": "{name} (основное)",
+    "uk": "{name} (основне)"
+  },
+  "{name}: works": {
+    "ru": "{name}: работает",
+    "uk": "{name}: працює"
   }
 }

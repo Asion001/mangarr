@@ -11444,6 +11444,10 @@
           "storageId": {
             "format": "int64",
             "type": "integer"
+          },
+          "usedBytes": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -11452,6 +11456,7 @@
           "seriesCount",
           "objectStorage",
           "relativePath",
+          "usedBytes",
           "id",
           "path",
           "language",
