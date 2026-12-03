@@ -11,9 +11,9 @@ type StorageInput = S["Input"];
 
 export const useStorages = () => useQuery({ queryKey: ["storages"], queryFn: () => unwrap(api.GET("/api/v1/storages")) });
 
-/** storageName is how a storage reads in lists: its name, or the one from the environment. */
+/** storageName is how a storage reads in lists: its kind and name. */
 export function storageName(s: StorageRow): string {
-  return s.env ? tr("From the environment") : s.name;
+  return s.kind === "s3" ? `S3 · ${s.name}` : s.name;
 }
 
 /** S3Storages lists the saved S3 storages root folders can be kept on. */
@@ -69,14 +69,14 @@ export function S3Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void 
           </thead>
           <tbody>
             {rows.map((s) => (
-              <tr key={s.env ? "env" : s.id}>
+              <tr key={s.id}>
                 <Td className="font-medium">
                   <span className="flex flex-wrap items-center gap-2">
-                    {storageName(s)} {s.env && <EnvLock env="MANGARR_S3_*" />}
+                    {storageName(s)} {s.primary && <Badge tone="info">{t("Primary")}</Badge>} {s.locked && <EnvLock env={s.managedBy === "file" ? "storage.json" : "MANGARR_STORAGE_LOCKED"} />}
                   </span>
                 </Td>
-                <Td className="font-mono text-xs">{s.prefix ? `${s.bucket} / ${s.prefix}` : s.bucket}</Td>
-                <Td className="font-mono text-xs">{s.endpoint || `AWS · ${s.region}`}</Td>
+                <Td className="font-mono text-xs">{s.kind === "local" ? s.root : s.prefix ? `${s.bucket} / ${s.prefix}` : s.bucket}</Td>
+                <Td className="font-mono text-xs">{s.kind === "local" ? "" : s.endpoint || `AWS · ${s.region}`}</Td>
                 <Td>{s.rootFolders}</Td>
                 <Td>
                   {s.ok ? (
@@ -91,7 +91,7 @@ export function S3Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void 
                   <IconButton title={tr("Test")} disabled={testing === s.id} onClick={() => void test(s)}>
                     <Plug className="size-4" />
                   </IconButton>
-                  {!s.env && (
+                  {!s.locked && s.kind === "s3" && (
                     <>
                       <IconButton title={tr("Edit")} onClick={() => onEdit(s)}>
                         <Pencil className="size-4" />

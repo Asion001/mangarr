@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/settings"
+	"github.com/Asion001/mangarr/internal/storage"
 )
 
 // LanguageFolder is where titles in a language go.
@@ -37,6 +37,8 @@ type RootFolderResource struct {
 	// ObjectStorage: the folder is on S3, where there is no free space to
 	// measure.
 	ObjectStorage bool `json:"objectStorage"`
+	// RelativePath is the folder's path within its storage.
+	RelativePath string `json:"relativePath"`
 }
 
 // settingsDoc registers GET/PUT for one settings document.
@@ -177,7 +179,10 @@ func (s *Server) registerSettings() {
 			}
 			out := make([]RootFolderResource, 0, len(rows))
 			for _, r := range rows {
-				res := RootFolderResource{RootFolder: r}
+				res := RootFolderResource{RootFolder: r, RelativePath: r.Path}
+				if st, err := s.app.Storages.Of(ctx, r.StorageID); err == nil {
+					res.RelativePath = storage.Relative(st, r.Path)
+				}
 				if err := fsutil.Writable(r.Path); err != nil {
 					res.Error = err.Error()
 				} else {
@@ -194,26 +199,33 @@ func (s *Server) registerSettings() {
 	huma.Register(s.api, huma.Operation{OperationID: "rootfolders-create", Method: http.MethodPost, Path: "/api/v1/rootfolders", Tags: rtags},
 		func(ctx context.Context, in *struct {
 			Body struct {
+				// Path is relative to the storage's root (an absolute path
+				// must be inside it).
 				Path     string `json:"path" minLength:"1"`
 				Language string `json:"language"`
-				// StorageID is the saved S3 storage to keep the folder on;
-				// empty (or 0) is the default storage.
+				// StorageID is the storage to keep the folder on; empty (or 0)
+				// is the primary.
 				StorageID int64 `json:"storageId,omitempty"`
 			}
 		}) (*struct{ Body model.RootFolder }, error) {
-			p := filepath.Clean(in.Body.Path)
-			if !filepath.IsAbs(p) {
-				return nil, huma.Error400BadRequest("path must be absolute")
+			if s.app.Storages.Locked {
+				return nil, storageError(storage.ErrLocked)
 			}
 			var storageID *int64
 			if in.Body.StorageID != 0 {
 				storageID = &in.Body.StorageID
 			}
+			p, st, err := s.app.Storages.Resolve(ctx, storageID, in.Body.Path)
+			if err != nil {
+				return nil, storageError(err)
+			}
+			storageID = &st.ID
 			backend, err := s.app.Storages.Backend(ctx, storageID)
 			if err != nil {
 				return nil, storageError(err)
 			}
 			if backend.Local() {
+				_ = libfs.MkdirAll(p, 0o775) // a new folder inside the storage's
 				if err := fsutil.Writable(p); err != nil {
 					return nil, huma.Error400BadRequest("folder is not writable: " + err.Error())
 				}

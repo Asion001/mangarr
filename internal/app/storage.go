@@ -6,39 +6,51 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
-	"time"
 
+	"github.com/Asion001/mangarr/internal/envcfg"
 	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
-// useStorage connects to the object storage configured for the library,
-// if any, and refuses to start when it can't be read and written.
-func (a *App) useStorage(ctx context.Context) error {
-	if a.Cfg.Storage == nil {
-		libfs.Use(nil)
-		return nil
+// setUpStorages brings the storages up to date at start: the local disk
+// storage, the bucket from the old MANGARR_S3_* variables saved as a
+// storage, storage.json applied, every root folder on a storage.
+func (a *App) setUpStorages(ctx context.Context) error {
+	if err := a.Storages.Ensure(ctx, a.Cfg.Storage, a.Log); err != nil {
+		return fmt.Errorf("storages: %w", err)
 	}
-	s3, err := libfs.NewS3(*a.Cfg.Storage)
+	if err := a.Storages.ApplyFile(ctx, a.Cfg.StorageFile, a.Log); err != nil {
+		return fmt.Errorf("storages: %w", err)
+	}
+	resolve := func(ctx context.Context, name, path string) (string, int64, error) {
+		st, err := a.Storages.ByName(ctx, name)
+		if err != nil {
+			return "", 0, err
+		}
+		abs, _, err := a.Storages.Resolve(ctx, &st.ID, path)
+		return abs, st.ID, err
+	}
+	if err := envcfg.SyncRootFolders(ctx, a.DB, a.Cfg.Env, resolve); err != nil {
+		return fmt.Errorf("environment: %w", err)
+	}
+	// folders from MANGARR_ROOT_FOLDERS without a storage go on the primary
+	return a.Storages.Ensure(ctx, nil, a.Log)
+}
+
+// mountRecycle keeps the recycle bin on the primary storage: in a bucket
+// when the primary is one, else on this server's disk.
+func (a *App) mountRecycle(ctx context.Context, dir string) {
+	fs, err := a.Storages.Backend(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("object storage: %w", err)
+		a.Log.Warn("the recycle bin stays on this server's disk", "err", err)
+		fs = nil
 	}
-	pctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	if err := s3.Probe(pctx); err != nil {
-		return fmt.Errorf("object storage %s: %w", s3.Identity(), err)
-	}
-	libfs.Use(s3)
-	a.Log.Info("the library is kept on object storage", "storage", s3.Identity())
-	return nil
+	libfs.MountOn(dir, fs)
 }
 
 // checkStorage warns when the library on object storage looks empty while
 // the database knows files: most likely the files were never copied over.
 func (a *App) checkStorage(ctx context.Context) {
-	if libfs.Remote() == nil {
-		return
-	}
 	var f model.ChapterFile
 	if err := a.DB.NewSelect().Model(&f).Order("id DESC").Limit(1).Scan(ctx); err != nil {
 		return
@@ -52,7 +64,7 @@ func (a *App) checkStorage(ctx context.Context) {
 		return
 	}
 	if p := filepath.Join(dir, f.RelativePath); !libfs.Exists(p) {
-		a.Log.Warn("a library file the database knows is not on the object storage; copy the library over with `mangarr storage migrate` if it isn't yet", "path", p)
+		a.Log.Warn("a library file the database knows is not on its storage; if the library was moved to a bucket, copy it over with `mangarr storage migrate`", "path", p)
 	}
 }
 

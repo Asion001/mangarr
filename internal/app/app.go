@@ -103,9 +103,6 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, ring *loggin
 	if err := envcfg.ApplySettings(cfg.Env, st); err != nil {
 		return nil, fmt.Errorf("environment: %w", err)
 	}
-	if err := envcfg.SyncRootFolders(ctx, d, cfg.Env); err != nil {
-		return nil, fmt.Errorf("environment: %w", err)
-	}
 	if unknown := envcfg.Unknown(cfg.Env); len(unknown) > 0 {
 		log.Warn("ignoring unknown MANGARR_ variables", "vars", unknown)
 	}

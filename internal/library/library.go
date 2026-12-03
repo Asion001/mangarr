@@ -37,6 +37,8 @@ type Library struct {
 	// Mount puts a root folder on its storage (see storage.Service); nil
 	// keeps every folder on the default storage.
 	Mount func(ctx context.Context, rf *model.RootFolder) error
+	// MountRecycle (optional) puts the recycle bin on a storage.
+	MountRecycle func(ctx context.Context, dir string)
 }
 
 func New(d *db.DB, s *settings.Store, hc *http.Client, dataDir string, log *slog.Logger) *Library {
@@ -50,7 +52,12 @@ func (l *Library) RootFolder(ctx context.Context, id int64) (*model.RootFolder, 
 		return nil, fmt.Errorf("root folder %d: %w", id, err)
 	}
 	if rf.StorageID == nil {
-		libfs.Mount(rf.Path)
+		// on the primary, until the server gives it a storage
+		if l.Mount != nil {
+			_ = l.Mount(ctx, &rf)
+		} else {
+			libfs.Mount(rf.Path)
+		}
 	}
 	return &rf, nil
 }
@@ -253,7 +260,11 @@ func (l *Library) RecycleDir(ctx context.Context) string {
 	if dir == "" {
 		dir = filepath.Join(l.dataDir, "recycle")
 	}
-	libfs.Mount(dir)
+	if l.MountRecycle != nil {
+		l.MountRecycle(ctx, dir)
+	} else {
+		libfs.Mount(dir)
+	}
 	return dir
 }
 

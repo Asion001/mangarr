@@ -5593,15 +5593,21 @@
         "additionalProperties": false,
         "properties": {
           "accessKey": {
-            "minLength": 1,
             "type": "string"
           },
           "bucket": {
-            "minLength": 1,
             "type": "string"
           },
           "endpoint": {
             "description": "Service URL; empty for AWS",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "",
+              "local",
+              "s3"
+            ],
             "type": "string"
           },
           "name": {
@@ -5622,20 +5628,17 @@
           "region": {
             "type": "string"
           },
+          "root": {
+            "description": "A local storage's folder, e.g. /mnt/hdd",
+            "type": "string"
+          },
           "secretKey": {
             "description": "Write-only; empty keeps the stored one",
             "type": "string"
           }
         },
         "required": [
-          "name",
-          "endpoint",
-          "publicEndpoint",
-          "region",
-          "bucket",
-          "prefix",
-          "accessKey",
-          "pathStyle"
+          "name"
         ],
         "type": "object"
       },
@@ -11431,6 +11434,9 @@
           "path": {
             "type": "string"
           },
+          "relativePath": {
+            "type": "string"
+          },
           "seriesCount": {
             "format": "int64",
             "type": "integer"
@@ -11445,6 +11451,7 @@
           "freeSpace",
           "seriesCount",
           "objectStorage",
+          "relativePath",
           "id",
           "path",
           "language",
@@ -14257,15 +14264,21 @@
           "endpoint": {
             "type": "string"
           },
-          "env": {
-            "type": "boolean"
-          },
           "error": {
             "type": "string"
           },
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "managedBy": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -14279,10 +14292,16 @@
           "prefix": {
             "type": "string"
           },
+          "primary": {
+            "type": "boolean"
+          },
           "publicEndpoint": {
             "type": "string"
           },
           "region": {
+            "type": "string"
+          },
+          "root": {
             "type": "string"
           },
           "rootFolders": {
@@ -14293,6 +14312,10 @@
         "required": [
           "id",
           "name",
+          "kind",
+          "root",
+          "primary",
+          "locked",
           "endpoint",
           "publicEndpoint",
           "region",
@@ -14300,7 +14323,6 @@
           "prefix",
           "accessKey",
           "pathStyle",
-          "env",
           "rootFolders",
           "ok"
         ],
@@ -14392,6 +14414,22 @@
           "language",
           "files",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "StorageSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "locked",
+          "file"
         ],
         "type": "object"
       },
@@ -30207,7 +30245,7 @@
     },
     "/api/v1/storages": {
       "get": {
-        "description": "Each is tried (list, write, read) to report whether it works.",
+        "description": "Each is tried (a folder written; a bucket listed, written and read) to report whether it works.",
         "operationId": "storages-list",
         "responses": {
           "200": {
@@ -30234,13 +30272,13 @@
             "description": "Error"
           }
         },
-        "summary": "S3 storages root folders can be kept on",
+        "summary": "Storages root folders can be kept on",
         "tags": [
           "Storage"
         ]
       },
       "post": {
-        "description": "The bucket is tried first; the secret key is stored encrypted.",
+        "description": "A local folder or an S3 bucket; it is tried first. A bucket's secret key is stored encrypted. The first storage becomes the primary.",
         "operationId": "storages-create",
         "requestBody": {
           "content": {
@@ -30274,7 +30312,38 @@
             "description": "Error"
           }
         },
-        "summary": "Save an S3 storage",
+        "summary": "Save a storage",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/settings": {
+      "get": {
+        "operationId": "storages-settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether storages can be changed here, and where storage.json is read from",
         "tags": [
           "Storage"
         ]
@@ -30329,7 +30398,7 @@
             "description": "Error"
           }
         },
-        "summary": "Try an S3 storage before saving it",
+        "summary": "Try a storage before saving it",
         "tags": [
           "Storage"
         ]
@@ -30337,7 +30406,7 @@
     },
     "/api/v1/storages/{id}": {
       "delete": {
-        "description": "Refused while root folders are kept on it. The bucket itself is left alone.",
+        "description": "Refused while root folders are kept on it, and for the primary. The folder or bucket itself is left alone.",
         "operationId": "storages-delete",
         "parameters": [
           {
@@ -30365,13 +30434,13 @@
             "description": "Error"
           }
         },
-        "summary": "Remove an S3 storage",
+        "summary": "Remove a storage",
         "tags": [
           "Storage"
         ]
       },
       "put": {
-        "description": "An empty secret key keeps the stored one. The bucket is tried first.",
+        "description": "An empty secret key keeps the stored one. It is tried first; the kind can't change, nor a local folder that root folders use.",
         "operationId": "storages-update",
         "parameters": [
           {
@@ -30416,7 +30485,43 @@
             "description": "Error"
           }
         },
-        "summary": "Change an S3 storage",
+        "summary": "Change a storage",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/{id}/primary": {
+      "post": {
+        "description": "New root folders go on it unless another is picked; nothing moves.",
+        "operationId": "storages-primary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a storage the primary",
         "tags": [
           "Storage"
         ]
@@ -30424,7 +30529,6 @@
     },
     "/api/v1/storages/{id}/test": {
       "post": {
-        "description": "0 is the storage from the environment.",
         "operationId": "storages-check",
         "parameters": [
           {
@@ -30459,7 +30563,7 @@
             "description": "Error"
           }
         },
-        "summary": "Try a saved S3 storage",
+        "summary": "Try a saved storage",
         "tags": [
           "Storage"
         ]

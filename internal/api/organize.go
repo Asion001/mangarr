@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/organize"
+	"github.com/Asion001/mangarr/internal/storage"
 )
 
 func init() { register((*Server).registerOrganize) }
@@ -153,11 +153,12 @@ func (s *Server) registerOrganize() {
 		func(ctx context.Context, in *struct {
 			ID   int64 `path:"id"`
 			Body struct {
+				// Path is relative to the storage's root (an absolute path
+				// must be inside it).
 				Path      string `json:"path" minLength:"1"`
 				MoveFiles bool   `json:"moveFiles"`
-				// StorageID moves the folder to another storage: a saved S3
-				// storage, or 0 for the default one. Left out, it stays where
-				// it is.
+				// StorageID moves the folder to another storage (0: the
+				// primary). Left out, it stays on its storage.
 				StorageID *int64 `json:"storageId,omitempty"`
 			}
 		}) (*struct{ Body *model.Command }, error) {
@@ -166,21 +167,26 @@ func (s *Server) registerOrganize() {
 				return nil, huma.Error404NotFound("root folder not found")
 			}
 			if rf.ManagedBy != "" {
-				return nil, huma.Error409Conflict("this root folder is set by MANGARR_ROOT_FOLDERS")
+				return nil, huma.Error409Conflict("this root folder is set by MANGARR_ROOT_FOLDERS or storage.json")
 			}
-			path := strings.TrimSpace(in.Body.Path)
+			if s.app.Storages.Locked {
+				return nil, storageError(storage.ErrLocked)
+			}
+			target := rf.StorageID
+			if id := in.Body.StorageID; id != nil {
+				target = id
+				if *id == 0 {
+					target = nil // the primary
+				}
+			}
+			path, st, err := s.app.Storages.Resolve(ctx, target, in.Body.Path)
+			if err != nil {
+				return nil, storageError(err)
+			}
 			if n, _ := s.app.DB.NewSelect().Model((*model.RootFolder)(nil)).Where("path = ? AND id <> ?", path, in.ID).Count(ctx); n > 0 {
 				return nil, huma.Error409Conflict("another root folder already uses this path")
 			}
-			body := map[string]any{"rootFolderId": in.ID, "path": path, "moveFiles": in.Body.MoveFiles}
-			if id := in.Body.StorageID; id != nil {
-				if *id != 0 {
-					if _, err := s.app.Storages.Get(ctx, *id); err != nil {
-						return nil, storageError(err)
-					}
-				}
-				body["storageId"] = *id
-			}
+			body := map[string]any{"rootFolderId": in.ID, "path": path, "moveFiles": in.Body.MoveFiles, "storageId": st.ID}
 			c, err := s.app.Queue.Push(ctx, "MoveRootFolder", body, "manual")
 			return &struct{ Body *model.Command }{c}, toHTTPError(err)
 		})

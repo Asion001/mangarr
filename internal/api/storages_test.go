@@ -56,31 +56,40 @@ func TestSavedStorages(t *testing.T) {
 		t.Fatalf("an unreachable storage: %d %+v", code, test)
 	}
 
-	root := filepath.Join(t.TempDir(), "webtoons") // never made on the disk
+	// a root folder's path is relative to its storage
 	var rf model.RootFolder
-	if code := c.do("POST", "/api/v1/rootfolders", fmt.Sprintf(`{"path":%q,"language":"ko","storageId":%d}`, root, st.ID), &rf); code != 200 {
+	if code := c.do("POST", "/api/v1/rootfolders", fmt.Sprintf(`{"path":"webtoons","language":"ko","storageId":%d}`, st.ID), &rf); code != 200 {
 		t.Fatalf("root folder on the storage: %d", code)
 	}
 	if rf.StorageID == nil || *rf.StorageID != st.ID {
 		t.Fatalf("root folder storage: %v", rf.StorageID)
 	}
+	root := rf.Path
 	if err := libfs.WriteFile(filepath.Join(root, "a.txt"), []byte("x"), 0o664); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("the folder landed on the disk")
 	}
-	if keys := fake.Keys(); len(keys) != 1 || !strings.HasPrefix(keys[0], "lib/") {
+	if keys := fake.Keys(); len(keys) != 1 || keys[0] != "lib/webtoons/a.txt" {
 		t.Fatalf("bucket keys: %v", keys)
 	}
 	var list []api.StorageResource
-	if code := c.do("GET", "/api/v1/storages", "", &list); code != 200 || len(list) != 1 || !list[0].OK || list[0].RootFolders != 1 {
+	if code := c.do("GET", "/api/v1/storages", "", &list); code != 200 || len(list) != 2 {
 		t.Fatalf("list: %d %+v", code, list)
+	}
+	for _, s := range list {
+		if s.ID == st.ID && (!s.OK || s.RootFolders != 1 || s.Kind != "s3" || s.Primary) {
+			t.Fatalf("the bucket in the list: %+v", s)
+		}
+		if s.ID != st.ID && (s.Kind != "local" || !s.Primary || s.Root != "/") {
+			t.Fatalf("the disk in the list: %+v", s)
+		}
 	}
 	var folders []api.RootFolderResource
 	c.do("GET", "/api/v1/rootfolders", "", &folders)
 	for _, f := range folders {
-		if f.ID == rf.ID && (!f.ObjectStorage || !f.Accessible) {
+		if f.ID == rf.ID && (!f.ObjectStorage || !f.Accessible || f.RelativePath != "webtoons") {
 			t.Fatalf("folder on S3: %+v", f)
 		}
 	}

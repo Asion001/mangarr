@@ -25,7 +25,9 @@ Lists are comma-separated (`a,b,c`) or JSON; key/value settings use `key=value,k
 | `MANGARR_TRUSTED_PROXIES` | `private` | Reverse proxies whose X-Forwarded-For/-Proto/-Host headers are believed: addresses or CIDR ranges, comma-separated; private = loopback and private networks; none = no proxy. |
 | `MANGARR_FRAME_ANCESTORS` | `'self'` | Sites that may show the UI in a frame (e.g. a dashboard): origins separated by spaces, or * for any (Content-Security-Policy frame-ancestors). |
 | `MANGARR_KOMGA_LISTEN` | `:25600` | Listen address of the Komga-compatible API for reading apps (when enabled in Settings → Reading apps). |
-| `MANGARR_STORAGE` | `local` | Where the library (root folders and recycle bin) is kept: local (the disk) or s3 (an S3-compatible bucket, set with the MANGARR_S3_* variables). The database, caches and download staging stay in the data dir either way. Copy an existing library over with `mangarr storage migrate`. |
+| `MANGARR_STORAGE_FILE` | `$MANGARR_DATA_DIR/storage.json` | storage.json: storages (local folders, S3 buckets), the primary one and root folders, applied at every start and locked in the UI. ${VAR} in it is replaced by that variable, for secrets. |
+| `MANGARR_STORAGE_LOCKED` | `false` | true: storages, the primary storage and which storage a root folder is on can only be set with storage.json and variables (Kubernetes and similar deployments); the UI and API show them read-only. |
+| `MANGARR_STORAGE` | `local` | Deprecated (storages are set in Settings → Media or storage.json): s3 saves the bucket from the MANGARR_S3_* variables once as a storage, made the primary, holding the root folders that had no storage. |
 | `MANGARR_S3_ENDPOINT` | `` | S3 service URL, e.g. https://s3.example.com (empty: AWS in MANGARR_S3_REGION). |
 | `MANGARR_S3_BUCKET` | `` | Bucket that holds the library. |
 | `MANGARR_S3_REGION` | `us-east-1` | Region the requests are signed for (some services want auto). |

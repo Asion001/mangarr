@@ -175,19 +175,30 @@ type RootFolder struct {
 	ID            int64  `bun:"id,pk,autoincrement" json:"id"`
 	Path          string `bun:"path,notnull" json:"path"`
 	Language      string `bun:"language,notnull" json:"language"`
-	// ManagedBy is "env" when the folder comes from MANGARR_ROOT_FOLDERS.
+	// ManagedBy is "env" when the folder comes from MANGARR_ROOT_FOLDERS,
+	// "file" from storage.json.
 	ManagedBy string `bun:"managed_by,notnull" json:"managedBy,omitempty"`
-	// StorageID is the saved storage that keeps the folder (nil: the
-	// default, the local disk or the MANGARR_S3_* bucket).
+	// StorageID is the storage that keeps the folder (nil only until the
+	// server has given every folder one; then it means the primary).
 	StorageID *int64    `bun:"storage_id" json:"storageId,omitempty"`
 	CreatedAt time.Time `bun:"created_at,notnull" json:"createdAt"`
 }
 
-// Storage is a saved S3-compatible bucket root folders can be kept on.
+// Storage keeps root folders: a folder on this server (kind "local") or an
+// S3-compatible bucket (kind "s3").
 type Storage struct {
-	bun.BaseModel  `bun:"table:storages"`
-	ID             int64     `bun:"id,pk,autoincrement" json:"id"`
-	Name           string    `bun:"name,notnull" json:"name"`
+	bun.BaseModel `bun:"table:storages"`
+	ID            int64  `bun:"id,pk,autoincrement" json:"id"`
+	Name          string `bun:"name,notnull" json:"name"`
+	Kind          string `bun:"kind,notnull" json:"kind" enum:"local,s3"`
+	// Root is where its root folders' paths start: the folder on disk for a
+	// local storage; for a bucket the path its keys are counted from ("/":
+	// a key is the whole path, as buckets set up before storages had kinds).
+	Root string `bun:"root,notnull" json:"root"`
+	// Primary is the storage new root folders go on unless another is picked.
+	Primary bool `bun:"is_primary,notnull" json:"primary"`
+	// ManagedBy is "file" for a storage from storage.json.
+	ManagedBy      string    `bun:"managed_by,notnull" json:"managedBy,omitempty"`
 	Endpoint       string    `bun:"endpoint,notnull" json:"endpoint"`
 	PublicEndpoint string    `bun:"public_endpoint,notnull" json:"publicEndpoint"`
 	Region         string    `bun:"region,notnull" json:"region"`
@@ -1063,3 +1074,9 @@ type UpdateSeenItem struct {
 	ItemID        int64     `bun:"item_id,pk"`
 	At            time.Time `bun:"at,notnull"`
 }
+
+// Storage kinds.
+const (
+	StorageLocal = "local"
+	StorageS3    = "s3"
+)

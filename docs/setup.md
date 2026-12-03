@@ -937,54 +937,78 @@ and retry. Previews on the profile page still run on the server.
   writes it back once the server has scanned the new files (readers need linked
   accounts, see section 10). It never lowers progress on the server.
 
-### The library on S3-compatible object storage
+### Storages: disks and S3-compatible buckets
 
-The library (every root folder and the recycle bin) can live in an
-S3-compatible bucket instead of on a disk, so the server can run on a small
-machine and keep only its data folder (database, caches, download staging)
-locally:
+Every root folder is kept on a **storage**: a folder on this server (for
+example an HDD at `/mnt/hdd` and an SSD at `/mnt/ssd`) or an S3-compatible
+bucket. Settings → Media lists them; one is the **primary**, where new root
+folders go unless you pick another. A root folder's path is relative to its
+storage: `manga/en` on the storage `hdd` is `/mnt/hdd/manga/en`, and in a
+bucket it is the key prefix `manga/en`. The database, caches and download
+staging stay in the data folder; the recycle bin follows the primary
+storage. Pages are read from a bucket with ranged requests, so opening a
+page doesn't fetch the whole chapter. Change location on a root folder
+moves it to another storage (its series are copied, checked, then removed
+from the old one).
 
-```yaml
-environment:
-  MANGARR_STORAGE: s3
-  MANGARR_S3_ENDPOINT: https://s3.example.com
-  MANGARR_S3_BUCKET: manga
-  MANGARR_S3_REGION: us-east-1        # some services want auto
-  MANGARR_S3_ACCESS_KEY_ID: …
-  MANGARR_S3_SECRET_ACCESS_KEY: …
-  # MANGARR_S3_PREFIX: mangarr        # to share the bucket
-  # MANGARR_S3_PATH_STYLE: "false"    # for <bucket>.<endpoint> addressing
+**storage.json.** Storages, the primary and root folders can be declared in
+`<data folder>/storage.json` (`/config/storage.json` in Docker), or a file
+`MANGARR_STORAGE_FILE` points at, e.g. a Kubernetes ConfigMap. It is applied
+at every start; what it declares shows locked in the UI. `${VAR}` is
+replaced by that variable, so secrets can stay in the environment:
+
+```json
+{
+  "primary": "bucket",
+  "storages": [
+    { "name": "hdd", "type": "local", "path": "/mnt/hdd" },
+    { "name": "bucket", "type": "s3", "endpoint": "https://s3.example.com",
+      "region": "auto", "bucket": "manga", "prefix": "mangarr",
+      "accessKeyId": "…", "secretAccessKey": "${S3_SECRET}",
+      "publicEndpoint": "", "pathStyle": true }
+  ],
+  "rootFolders": [
+    { "storage": "hdd", "path": "manga", "language": "*" },
+    { "storage": "bucket", "path": "manga/ja", "language": "ja" }
+  ]
+}
 ```
 
-Paths keep their names: a chapter at `/data/manga/Title/Title Ch.0001.cbz`
-is stored under the key `data/manga/Title/Title Ch.0001.cbz`, so the
-database doesn't change. The server checks at start that it can list, write
-and read the bucket, and refuses to start when it can't. Pages are read with
-ranged requests, so opening a page doesn't fetch the whole chapter.
+`MANGARR_ROOT_FOLDERS` takes a storage too: `hdd:manga|*`. With
+`MANGARR_STORAGE_LOCKED=true` storages, the primary and which storage a root
+folder is on can only be set this way; the UI and API show them read-only.
 
-To move an existing library over:
+The older `MANGARR_STORAGE=s3` and `MANGARR_S3_*` variables still work for
+one upgrade: at start the bucket they name is saved as a storage ("Primary
+bucket"), made the primary, and given the root folders that relied on it;
+the variables can then be removed.
 
-1. With the bucket made, run the migration where the files are, with the
-   same `MANGARR_STORAGE`/`MANGARR_S3_*` variables and the server's database
+To move an existing library into a bucket:
+
+1. Add the bucket as a storage (or point the old variables at it), then run
+   the migration where the files are, with the `MANGARR_STORAGE=s3` and
+   `MANGARR_S3_*` variables for that bucket and the server's database
    (`MANGARR_DB` or its data folder), e.g. inside the running container:
    `docker exec -e MANGARR_STORAGE=s3 -e MANGARR_S3_… mangarr mangarr storage migrate`
    (`/mangarr storage migrate` in the slim image).
    `--dry-run` lists what it would copy; `--from /data/manga=/mnt/manga`
    reads a root folder from another place on this machine. It copies every
-   root folder and the recycle bin (`--skip-recycle` leaves the bin behind), skips files already there with the same
-   size, never deletes anything, and ends by checking that every chapter
-   file the database knows is in the bucket.
+   root folder and the recycle bin (`--skip-recycle` leaves the bin behind),
+   skips files already there with the same size, never deletes anything, and
+   ends by checking that every chapter file the database knows is in the
+   bucket. Keys are the whole paths, as the "Primary bucket" import expects.
 2. Stop mangarr, run the migration again (it only copies what changed since),
-   then start it with the `MANGARR_STORAGE`/`MANGARR_S3_*` variables (on the
-   new machine, with the database moved there too). Keep the old files until
-   you're happy; mangarr doesn't touch them.
+   then start it with those variables once: the bucket becomes the primary
+   storage holding those root folders. Keep the old files until you're
+   happy; mangarr doesn't touch them. A single root folder can also be moved
+   to a bucket from Settings → Media with Change location, while mangarr runs.
 
 With the library in a bucket:
 
 - **Whole-chapter downloads** (a reading app's offline download, the web
   reader's *Download*) are sent straight to the bucket with a signed link
   that works for 15 minutes, so they don't pass through the server. Reading
-  devices must reach the bucket: set `MANGARR_S3_PUBLIC_ENDPOINT` when they
+  devices must reach the bucket: set the storage's public endpoint when they
   reach it at another address than the server does, or turn off *Send
   downloads straight from the S3 bucket* (Settings → Reading apps) to keep
   downloads going through the server. The same switch lets the **web reader** read pages straight
@@ -1007,7 +1031,7 @@ With the library in a bucket:
   the encode role, send the pages to the server as before. Uploads that
   never got moved into place are deleted from `<root folder>/.mangarr-staging`
   after a day. Workers must reach the bucket at the address in
-  `MANGARR_S3_PUBLIC_ENDPOINT` (or `MANGARR_S3_ENDPOINT`).
+  the storage's public endpoint (or its endpoint).
 - Other worker tasks fetch and upload over HTTP. Turn off
   `MANGARR_WORKER_SHARED_STORAGE` on workers that used to share the server's
   folders.

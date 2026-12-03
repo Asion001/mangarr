@@ -4058,16 +4058,33 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * S3 storages root folders can be kept on
-         * @description Each is tried (list, write, read) to report whether it works.
+         * Storages root folders can be kept on
+         * @description Each is tried (a folder written; a bucket listed, written and read) to report whether it works.
          */
         get: operations["storages-list"];
         put?: never;
         /**
-         * Save an S3 storage
-         * @description The bucket is tried first; the secret key is stored encrypted.
+         * Save a storage
+         * @description A local folder or an S3 bucket; it is tried first. A bucket's secret key is stored encrypted. The first storage becomes the primary.
          */
         post: operations["storages-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storages/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether storages can be changed here, and where storage.json is read from */
+        get: operations["storages-settings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4084,7 +4101,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Try an S3 storage before saving it
+         * Try a storage before saving it
          * @description With id, an empty secret key means the stored one.
          */
         post: operations["storages-test"];
@@ -4103,16 +4120,36 @@ export interface paths {
         };
         get?: never;
         /**
-         * Change an S3 storage
-         * @description An empty secret key keeps the stored one. The bucket is tried first.
+         * Change a storage
+         * @description An empty secret key keeps the stored one. It is tried first; the kind can't change, nor a local folder that root folders use.
          */
         put: operations["storages-update"];
         post?: never;
         /**
-         * Remove an S3 storage
-         * @description Refused while root folders are kept on it. The bucket itself is left alone.
+         * Remove a storage
+         * @description Refused while root folders are kept on it, and for the primary. The folder or bucket itself is left alone.
          */
         delete: operations["storages-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storages/{id}/primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a storage the primary
+         * @description New root folders go on it unless another is picked; nothing moves.
+         */
+        post: operations["storages-primary"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4127,10 +4164,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Try a saved S3 storage
-         * @description 0 is the storage from the environment.
-         */
+        /** Try a saved storage */
         post: operations["storages-check"];
         delete?: never;
         options?: never;
@@ -6770,16 +6804,20 @@ export interface components {
             ids?: number[];
         };
         Input: {
-            accessKey: string;
-            bucket: string;
+            accessKey?: string;
+            bucket?: string;
             /** @description Service URL; empty for AWS */
-            endpoint: string;
+            endpoint?: string;
+            /** @enum {string} */
+            kind?: "" | "local" | "s3";
             name: string;
-            pathStyle: boolean;
-            prefix: string;
+            pathStyle?: boolean;
+            prefix?: string;
             /** @description The service's URL as reading apps reach it (Endpoint when empty) */
-            publicEndpoint: string;
-            region: string;
+            publicEndpoint?: string;
+            region?: string;
+            /** @description A local storage's folder, e.g. /mnt/hdd */
+            root?: string;
             /** @description Write-only; empty keeps the stored one */
             secretKey?: string;
         };
@@ -8556,6 +8594,7 @@ export interface components {
             managedBy?: string;
             objectStorage: boolean;
             path: string;
+            relativePath: string;
             /** Format: int64 */
             seriesCount: number;
             /** Format: int64 */
@@ -9374,16 +9413,20 @@ export interface components {
             accessKey: string;
             bucket: string;
             endpoint: string;
-            env: boolean;
             error?: string;
             /** Format: int64 */
             id: number;
+            kind: string;
+            locked: boolean;
+            managedBy?: string;
             name: string;
             ok: boolean;
             pathStyle: boolean;
             prefix: string;
+            primary: boolean;
             publicEndpoint: string;
             region: string;
+            root: string;
             /** Format: int64 */
             rootFolders: number;
         };
@@ -9415,6 +9458,10 @@ export interface components {
             id: number;
             language: string;
             title: string;
+        };
+        StorageSettings: {
+            file: string;
+            locked: boolean;
         };
         StorageStatus: {
             /** Format: int64 */
@@ -19733,6 +19780,35 @@ export interface operations {
             };
         };
     };
+    "storages-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "storages-test": {
         parameters: {
             query?: {
@@ -19805,6 +19881,35 @@ export interface operations {
         };
     };
     "storages-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "storages-primary": {
         parameters: {
             query?: never;
             header?: never;

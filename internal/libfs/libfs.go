@@ -462,7 +462,7 @@ func UploadURL(path string, ttl time.Duration) (url string, ok bool) {
 // changed (see UploadURL).
 func Forget(path string) {
 	if s, ok := For(path).(*S3); ok {
-		s.forget(Key(path))
+		s.forget(s.key(path))
 	}
 }
 

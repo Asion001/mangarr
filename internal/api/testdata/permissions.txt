@@ -305,6 +305,8 @@ storages-check POST /api/v1/storages/{id}/test -> admin
 storages-create POST /api/v1/storages -> admin
 storages-delete DELETE /api/v1/storages/{id} -> admin
 storages-list GET /api/v1/storages -> admin
+storages-primary POST /api/v1/storages/{id}/primary -> admin
+storages-settings GET /api/v1/storages/settings -> admin
 storages-test POST /api/v1/storages/test -> admin
 storages-update PUT /api/v1/storages/{id} -> admin
 stores-add POST /api/v1/modules/{id}/stores -> admin

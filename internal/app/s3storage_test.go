@@ -336,3 +336,30 @@ func TestMigrateStorage(t *testing.T) {
 		t.Fatalf("the second run uploaded again: %d PUTs\n%s", srv.Requests("PUT")-puts, out.String())
 	}
 }
+
+// TestUpgradeImportsTheBucket: a server that kept its library in the
+// MANGARR_S3_* bucket (root folders without a storage) gets that bucket as a
+// saved storage, made the primary, holding those folders, once.
+func TestUpgradeImportsTheBucket(t *testing.T) {
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	if _, err := e.App.DB.NewUpdate().Model((*model.RootFolder)(nil)).Set("storage_id = NULL").Where("id = ?", e.RFID).Exec(e.Ctx); err != nil {
+		t.Fatal(err)
+	}
+	srv := libfstest.NewServer(t)
+	cfg := srv.Config(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for range 2 { // again: nothing new
+		if err := e.App.Storages.Ensure(e.Ctx, &cfg, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := e.App.Storages.List(e.Ctx)
+	if len(list) != 2 || list[0].Kind != model.StorageS3 || !list[0].Primary || list[0].Root != "/" || list[0].Name != "Primary bucket" {
+		t.Fatalf("storages after the upgrade: %+v", list)
+	}
+	var rf model.RootFolder
+	_ = e.App.DB.NewSelect().Model(&rf).Where("id = ?", e.RFID).Scan(e.Ctx)
+	if rf.StorageID == nil || *rf.StorageID != list[0].ID {
+		t.Fatalf("the root folder's storage: %v", rf.StorageID)
+	}
+}

@@ -32,6 +32,9 @@ type S3Config struct {
 	// PathStyle addresses the bucket as <endpoint>/<bucket> instead of
 	// <bucket>.<endpoint>; most self-hosted services need it.
 	PathStyle bool
+	// Root is the path keys are counted from: a file at Root/a/b is kept as
+	// <Prefix>/a/b. Empty or "/": the key is the whole path.
+	Root string
 	// TempDir holds files being uploaded (os.TempDir when empty).
 	TempDir string
 	// PublicEndpoint is the service's URL as readers' devices reach it, for

@@ -24,8 +24,9 @@ import (
 // key prefixes: they exist while something is in them, and MkdirAll does
 // nothing.
 type S3 struct {
-	c   *s3Client
-	tmp string
+	c    *s3Client
+	tmp  string
+	root string
 
 	mu    sync.Mutex
 	stats map[string]statEntry
@@ -55,7 +56,21 @@ func NewS3(cfg S3Config) (*S3, error) {
 	if tmp == "" {
 		tmp = os.TempDir()
 	}
-	return &S3{c: c, tmp: tmp, stats: map[string]statEntry{}}, nil
+	root := "/"
+	if cfg.Root != "" {
+		root = clean(cfg.Root)
+	}
+	return &S3{c: c, tmp: tmp, root: root, stats: map[string]statEntry{}}, nil
+}
+
+// key is the object key of a path: the path below the storage's root (see
+// S3Config.Root), with forward slashes and no leading slash.
+func (s *S3) key(name string) string {
+	p := clean(name)
+	if s.root != "/" && within(p, s.root) {
+		p = string(filepath.Separator) + strings.TrimPrefix(strings.TrimPrefix(p, s.root), string(filepath.Separator))
+	}
+	return Key(p)
 }
 
 // Identity names the bucket and prefix, without credentials.
@@ -175,16 +190,16 @@ func (s *S3) statRemote(key string) (objectInfo, bool, error) {
 	if len(page.Objects) > 0 || len(page.Prefixes) > 0 {
 		return objectInfo{Key: key}, true, nil
 	}
-	if isMountRoot(key) {
+	if s.isMountRoot(key) {
 		// an empty root folder still exists
 		return objectInfo{Key: key}, true, nil
 	}
 	return objectInfo{}, false, fs.ErrNotExist
 }
 
-func isMountRoot(key string) bool {
+func (s *S3) isMountRoot(key string) bool {
 	for _, m := range Mounts() {
-		if Key(m) == key {
+		if s.key(m) == key {
 			return true
 		}
 	}
@@ -192,7 +207,7 @@ func isMountRoot(key string) bool {
 }
 
 func (s *S3) Stat(name string) (fs.FileInfo, error) {
-	key := Key(name)
+	key := s.key(name)
 	info, dir, err := s.stat(key)
 	if err != nil {
 		return nil, pathErr("stat", name, err)
@@ -201,7 +216,7 @@ func (s *S3) Stat(name string) (fs.FileInfo, error) {
 }
 
 func (s *S3) Open(name string) (File, error) {
-	key := Key(name)
+	key := s.key(name)
 	info, dir, err := s.stat(key)
 	if err != nil {
 		return nil, pathErr("open", name, err)
@@ -213,7 +228,7 @@ func (s *S3) Open(name string) (File, error) {
 }
 
 func (s *S3) OpenRange(name string, off, n int64) (io.ReadCloser, error) {
-	rc, err := s.c.get(context.Background(), Key(name), off, n)
+	rc, err := s.c.get(context.Background(), s.key(name), off, n)
 	if err != nil {
 		return nil, pathErr("open", name, err)
 	}
@@ -223,7 +238,7 @@ func (s *S3) OpenRange(name string, off, n int64) (io.ReadCloser, error) {
 func (s *S3) MkdirAll(string, fs.FileMode) error { return nil }
 
 func (s *S3) ReadDir(name string) ([]fs.DirEntry, error) {
-	key := Key(name)
+	key := s.key(name)
 	prefix := key + "/"
 	if key == "" {
 		prefix = ""
@@ -267,7 +282,7 @@ func (s *S3) ReadDir(name string) ([]fs.DirEntry, error) {
 }
 
 func (s *S3) Remove(name string) error {
-	key := Key(name)
+	key := s.key(name)
 	_, dir, err := s.stat(key)
 	if err != nil {
 		return pathErr("remove", name, err)
@@ -291,7 +306,7 @@ func (s *S3) Remove(name string) error {
 }
 
 func (s *S3) RemoveAll(name string) error {
-	key := Key(name)
+	key := s.key(name)
 	if key == "" {
 		return pathErr("removeall", name, errors.New("refusing to empty the whole bucket"))
 	}
@@ -319,7 +334,7 @@ func (s *S3) RemoveAll(name string) error {
 }
 
 func (s *S3) Rename(from, to string) error {
-	src, dst := Key(from), Key(to)
+	src, dst := s.key(from), s.key(to)
 	if src == dst {
 		return nil
 	}
@@ -376,21 +391,21 @@ func (s *S3) SignedURL(name string, ttl time.Duration, download string) string {
 	if download != "" {
 		extra.Set("response-content-disposition", mime.FormatMediaType("attachment", map[string]string{"filename": download}))
 	}
-	return s.c.presign(http.MethodGet, Key(name), ttl, extra, time.Now())
+	return s.c.presign(http.MethodGet, s.key(name), ttl, extra, time.Now())
 }
 
 // SignedPutURL is a link that uploads name (one PUT of the whole file)
 // without credentials for ttl.
 func (s *S3) SignedPutURL(name string, ttl time.Duration) string {
-	s.forget(Key(name))
-	return s.c.presign(http.MethodPut, Key(name), ttl, nil, time.Now())
+	s.forget(s.key(name))
+	return s.c.presign(http.MethodPut, s.key(name), ttl, nil, time.Now())
 }
 
 // Copy copies a file within the bucket.
 func (s *S3) Copy(from, to string) error {
-	dst := Key(to)
+	dst := s.key(to)
 	defer s.forget(dst)
-	if err := s.c.copyObject(context.Background(), Key(from), dst); err != nil {
+	if err := s.c.copyObject(context.Background(), s.key(from), dst); err != nil {
 		return pathErr("copy", from, err)
 	}
 	return nil
@@ -406,7 +421,7 @@ func (s *S3) Create(name string, _ fs.FileMode) (Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &s3Writer{s: s, key: Key(name), name: name, f: f}, nil
+	return &s3Writer{s: s, key: s.key(name), name: name, f: f}, nil
 }
 
 // Upload sends a local file as name, keeping its modification time.
@@ -415,7 +430,7 @@ func (s *S3) Upload(ctx context.Context, local, name string) error {
 	if err != nil {
 		return err
 	}
-	key := Key(name)
+	key := s.key(name)
 	defer s.forget(key)
 	return s.c.put(ctx, key, func() (io.ReadCloser, int64, error) {
 		f, err := os.Open(local)
@@ -425,7 +440,7 @@ func (s *S3) Upload(ctx context.Context, local, name string) error {
 
 // Head reports the size of the object at name.
 func (s *S3) Head(ctx context.Context, name string) (int64, error) {
-	info, err := s.c.head(ctx, Key(name))
+	info, err := s.c.head(ctx, s.key(name))
 	return info.Size, err
 }
 

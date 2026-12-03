@@ -236,10 +236,10 @@ func TestSyncModules(t *testing.T) {
 func TestSyncRootFolders(t *testing.T) {
 	d := dbtest.SQLite(t)
 	ctx := context.Background()
-	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "/data/manga/en, /data/manga/ja|ja"}); err != nil {
+	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "/data/manga/en, /data/manga/ja|ja"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "/data/manga/en"}); err != nil {
+	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "/data/manga/en"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var rows []model.RootFolder
@@ -247,7 +247,7 @@ func TestSyncRootFolders(t *testing.T) {
 	if len(rows) != 2 || rows[0].ManagedBy != ManagedEnv || rows[1].ManagedBy != "" || rows[1].Language != "ja" {
 		t.Fatalf("root folders: %+v", rows)
 	}
-	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "relative/path"}); err == nil {
+	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "relative/path"}, nil); err == nil {
 		t.Fatal("expected error for relative path")
 	}
 }

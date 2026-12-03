@@ -8,7 +8,6 @@ import (
 
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/jobs"
-	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
@@ -32,13 +31,14 @@ type Services struct {
 // wire constructs domain services and registers commands/tasks.
 func (a *App) wire(ctx context.Context) error {
 	log := a.Log
-	if err := a.useStorage(ctx); err != nil {
+	a.Storages = storage.New(a.DB, a.Settings, filepath.Join(a.Cfg.DataDir, "tmp", "uploads"))
+	a.Storages.Locked = a.Cfg.StorageLocked
+	if err := a.setUpStorages(ctx); err != nil {
 		return err
 	}
-	a.Storages = storage.New(a.DB, a.Settings, filepath.Join(a.Cfg.DataDir, "tmp", "uploads"))
-	a.Storages.Default, _ = libfs.Remote().(*libfs.S3)
 	a.Library = library.New(a.DB, a.Settings, a.HTTP, a.Cfg.DataDir, log.With("component", "library"))
 	a.Library.Mount = a.Storages.Mount
+	a.Library.MountRecycle = a.mountRecycle
 	if err := a.Library.MountAll(ctx); err != nil {
 		return fmt.Errorf("mount the library: %w", err)
 	}

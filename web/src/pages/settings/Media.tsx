@@ -95,13 +95,13 @@ function RootFolders() {
   const toast = useToast();
   const [path, setPath] = useState("");
   const [lang, setLang] = useState("");
-  // "" is the default storage, a number a saved S3 storage
+  // "" is the primary storage, a number another storage
   const [storage, setStorage] = useState("");
   // the storage dialog: null closed, "new" adding one, a row editing it; then is
   // where a new storage goes once saved (the add row or the move dialog)
   const [editing, setEditing] = useState<{ storage: StorageRow | null; then?: (id: number) => void } | null>(null);
-  const saved = (storageList ?? []).filter((s) => !s.env);
-  const envStorage = (storageList ?? []).find((s) => s.env);
+  const saved = (storageList ?? []).filter((s) => !s.primary);
+  const primary = (storageList ?? []).find((s) => s.primary);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["rootfolders"] });
     qc.invalidateQueries({ queryKey: ["storages"] });
@@ -171,14 +171,10 @@ function RootFolders() {
   const space = (r: (typeof rows)[number]) => (
     <Td>{r.accessible ? r.objectStorage ? <span className="text-muted">{t("Not measured")}</span> : r.freeSpace > 0 ? bytes(r.freeSpace) : "—" : <Badge tone="err">{r.error}</Badge>}</Td>
   );
-  const defaultName = envStorage ? `S3 · ${storageName(envStorage)}` : tr("This server's disk");
+  const defaultName = primary ? storageName(primary) : tr("This server's disk");
   const storageCell = (r: (typeof rows)[number]) => {
-    const s = r.storageId ? saved.find((x) => x.id === r.storageId) : undefined;
-    return (
-      <Td>
-        {r.storageId ? <Badge tone="info">{`S3 · ${s?.name ?? r.storageId}`}</Badge> : r.objectStorage ? <Badge tone="info">{defaultName}</Badge> : <Badge>{defaultName}</Badge>}
-      </Td>
-    );
+    const s = (storageList ?? []).find((x) => x.id === r.storageId);
+    return <Td>{s ? <Badge tone={s.kind === "s3" ? "info" : undefined}>{storageName(s)}</Badge> : <Badge>{defaultName}</Badge>}</Td>;
   };
   /** storagePicker picks a storage; its last entry opens the dialog to add one. */
   const storagePicker = (value: string, onChange: (v: string) => void, className?: string) => (
@@ -194,7 +190,7 @@ function RootFolders() {
       <option value="">{defaultName}</option>
       {saved.map((s) => (
         <option key={s.id} value={String(s.id)}>
-          {`S3 · ${s.name}`}
+          {storageName(s)}
         </option>
       ))}
       <option value="new">{tr("Add an S3 storage…")}</option>

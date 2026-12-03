@@ -1,7 +1,7 @@
-// Package storage keeps the S3-compatible storages that root folders can
-// be kept on, and mounts each root folder on its own (see libfs). A root
-// folder without a storage stays on the default: the local disk, or the
-// bucket set with the MANGARR_S3_* variables.
+// Package storage keeps the storages root folders are kept on: folders on
+// this server ("local", each with its own root, e.g. an HDD or SSD mount)
+// and S3-compatible buckets, one of them the primary. It mounts each root
+// folder on its storage (see libfs).
 package storage
 
 import (
@@ -13,11 +13,15 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/Asion001/mangarr/internal/db"
+	"github.com/Asion001/mangarr/internal/fsutil"
 	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/settings"
@@ -29,29 +33,44 @@ var ErrInUse = errors.New("root folders are kept on this storage; move them firs
 // ErrNotFound is returned for a storage that doesn't exist.
 var ErrNotFound = errors.New("storage not found")
 
+// ErrLocked is returned for a change to storages while they are set by
+// MANGARR_STORAGE_LOCKED or storage.json.
+var ErrLocked = errors.New("storage settings are locked: they come from storage.json and the environment")
+
+// ErrPrimary is returned when removing the primary storage.
+var ErrPrimary = errors.New("this is the primary storage: make another storage the primary first")
+
+// DiskName is the name of the local storage made for the folders that were
+// on this server's disk before storages had kinds.
+const DiskName = "This server's disk"
+
 // Input is what an admin enters for a storage. An empty SecretKey on an
 // update keeps the stored one.
 type Input struct {
-	Name           string `json:"name" minLength:"1" maxLength:"100"`
-	Endpoint       string `json:"endpoint" doc:"Service URL; empty for AWS"`
-	PublicEndpoint string `json:"publicEndpoint" doc:"The service's URL as reading apps reach it (Endpoint when empty)"`
-	Region         string `json:"region"`
-	Bucket         string `json:"bucket" minLength:"1"`
-	Prefix         string `json:"prefix"`
-	AccessKey      string `json:"accessKey" minLength:"1"`
+	Name string `json:"name" minLength:"1" maxLength:"100"`
+	// Kind is "local" or "s3" (empty: s3). It can't change once saved.
+	Kind string `json:"kind,omitempty" enum:",local,s3"`
+	// Root is a local storage's folder on this server.
+	Root           string `json:"root,omitempty" doc:"A local storage's folder, e.g. /mnt/hdd"`
+	Endpoint       string `json:"endpoint,omitempty" doc:"Service URL; empty for AWS"`
+	PublicEndpoint string `json:"publicEndpoint,omitempty" doc:"The service's URL as reading apps reach it (Endpoint when empty)"`
+	Region         string `json:"region,omitempty"`
+	Bucket         string `json:"bucket,omitempty"`
+	Prefix         string `json:"prefix,omitempty"`
+	AccessKey      string `json:"accessKey,omitempty"`
 	SecretKey      string `json:"secretKey,omitempty" doc:"Write-only; empty keeps the stored one"`
-	PathStyle      bool   `json:"pathStyle"`
+	PathStyle      bool   `json:"pathStyle,omitempty"`
 }
 
-// Service keeps the saved storages and the connections to them.
+// Service keeps the storages and the connections to them.
 type Service struct {
 	db       *db.DB
 	settings *settings.Store
 	// TempDir holds files being uploaded.
 	TempDir string
-	// Default is the bucket from the MANGARR_S3_* variables (nil: none),
-	// which holds the root folders without a storage of their own.
-	Default *libfs.S3
+	// Locked refuses every change to storages and to which storage a root
+	// folder is on (MANGARR_STORAGE_LOCKED).
+	Locked bool
 
 	mu    sync.Mutex
 	conns map[int64]*libfs.S3
@@ -61,10 +80,10 @@ func New(d *db.DB, st *settings.Store, tempDir string) *Service {
 	return &Service{db: d, settings: st, TempDir: tempDir, conns: map[int64]*libfs.S3{}}
 }
 
-// List returns the saved storages by name.
+// List returns the storages, the primary first, then by name.
 func (s *Service) List(ctx context.Context) ([]model.Storage, error) {
 	out := []model.Storage{}
-	err := s.db.NewSelect().Model(&out).Order("name").Scan(ctx)
+	err := s.db.NewSelect().Model(&out).OrderExpr("is_primary DESC, name").Scan(ctx)
 	return out, err
 }
 
@@ -75,6 +94,32 @@ func (s *Service) Get(ctx context.Context, id int64) (*model.Storage, error) {
 		return nil, fmt.Errorf("%w: %d", ErrNotFound, id)
 	}
 	return &st, nil
+}
+
+// ByName loads a storage by its name.
+func (s *Service) ByName(ctx context.Context, name string) (*model.Storage, error) {
+	var st model.Storage
+	if err := s.db.NewSelect().Model(&st).Where("name = ?", name).Limit(1).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("%w: %q", ErrNotFound, name)
+	}
+	return &st, nil
+}
+
+// Primary is the primary storage.
+func (s *Service) Primary(ctx context.Context) (*model.Storage, error) {
+	var st model.Storage
+	if err := s.db.NewSelect().Model(&st).Where("is_primary = ?", true).OrderExpr("id").Limit(1).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("%w: no primary storage", ErrNotFound)
+	}
+	return &st, nil
+}
+
+// Of is the storage a root folder is on (nil id: the primary).
+func (s *Service) Of(ctx context.Context, id *int64) (*model.Storage, error) {
+	if id == nil {
+		return s.Primary(ctx)
+	}
+	return s.Get(ctx, *id)
 }
 
 // UsedBy counts the root folders on each storage.
@@ -94,6 +139,25 @@ func (s *Service) UsedBy(ctx context.Context) (map[int64]int, error) {
 
 func (in *Input) clean() error {
 	in.Name = strings.TrimSpace(in.Name)
+	in.Kind = strings.ToLower(strings.TrimSpace(in.Kind))
+	if in.Kind == "" {
+		in.Kind = model.StorageS3
+	}
+	if in.Name == "" {
+		return errors.New("a storage needs a name")
+	}
+	switch in.Kind {
+	case model.StorageLocal:
+		in.Root = strings.TrimSpace(in.Root)
+		if in.Root == "" || !filepath.IsAbs(in.Root) {
+			return errors.New("a local storage needs its folder as an absolute path, e.g. /mnt/hdd")
+		}
+		in.Root = filepath.Clean(in.Root)
+		return nil
+	case model.StorageS3:
+	default:
+		return fmt.Errorf("unknown storage kind %q (local or s3)", in.Kind)
+	}
 	in.Endpoint = strings.TrimRight(strings.TrimSpace(in.Endpoint), "/")
 	in.PublicEndpoint = strings.TrimRight(strings.TrimSpace(in.PublicEndpoint), "/")
 	in.Region = strings.TrimSpace(in.Region)
@@ -104,8 +168,6 @@ func (in *Input) clean() error {
 		in.Region = "us-east-1"
 	}
 	switch {
-	case in.Name == "":
-		return errors.New("a storage needs a name")
 	case in.Bucket == "":
 		return errors.New("a storage needs a bucket")
 	case in.AccessKey == "":
@@ -119,20 +181,39 @@ func (in *Input) clean() error {
 	return nil
 }
 
-// Config is how to reach a bucket from what was entered.
-func (s *Service) Config(in Input) libfs.S3Config {
+// Config is how to reach a bucket from what was entered; root is the path
+// its keys are counted from.
+func (s *Service) Config(in Input, root string) libfs.S3Config {
 	return libfs.S3Config{Endpoint: in.Endpoint, Bucket: in.Bucket, Region: in.Region, Prefix: in.Prefix,
 		AccessKey: in.AccessKey, SecretKey: in.SecretKey, PathStyle: in.PathStyle, TempDir: s.TempDir,
-		PublicEndpoint: in.PublicEndpoint}
+		PublicEndpoint: in.PublicEndpoint, Root: root}
 }
 
-// Test connects to the bucket in (filling an empty secret from the stored
-// storage id, when given) and checks it can be listed, written and read.
+// inputOf is what a saved storage was entered as (without its secret).
+func inputOf(st *model.Storage) Input {
+	return Input{Name: st.Name, Kind: st.Kind, Root: st.Root, Endpoint: st.Endpoint, PublicEndpoint: st.PublicEndpoint, Region: st.Region,
+		Bucket: st.Bucket, Prefix: st.Prefix, AccessKey: st.AccessKey, PathStyle: st.PathStyle}
+}
+
+// try checks that a storage can be used: its folder written, or its
+// bucket listed, written and read.
+func (s *Service) try(ctx context.Context, in Input) error {
+	if in.Kind == model.StorageLocal {
+		return fsutil.Writable(in.Root)
+	}
+	if in.SecretKey == "" {
+		return errors.New("a storage needs a secret key")
+	}
+	return probe(ctx, s.Config(in, "/"))
+}
+
+// Test checks what was entered for a storage (filling an empty secret
+// from the stored storage id, when given).
 func (s *Service) Test(ctx context.Context, id int64, in Input) error {
 	if err := in.clean(); err != nil {
 		return err
 	}
-	if in.SecretKey == "" && id != 0 {
+	if in.Kind == model.StorageS3 && in.SecretKey == "" && id != 0 {
 		st, err := s.Get(ctx, id)
 		if err != nil {
 			return err
@@ -141,10 +222,7 @@ func (s *Service) Test(ctx context.Context, id int64, in Input) error {
 			return err
 		}
 	}
-	if in.SecretKey == "" {
-		return errors.New("a storage needs a secret key")
-	}
-	return probe(ctx, s.Config(in))
+	return s.try(ctx, in)
 }
 
 func probe(ctx context.Context, cfg libfs.S3Config) error {
@@ -157,104 +235,199 @@ func probe(ctx context.Context, cfg libfs.S3Config) error {
 	return fs.Probe(ctx)
 }
 
-// Check probes a saved storage (0: the default bucket).
+// Check tries a saved storage.
 func (s *Service) Check(ctx context.Context, id int64) error {
-	var fs *libfs.S3
-	if id == 0 {
-		if fs = s.Default; fs == nil {
-			return ErrNotFound
-		}
-	} else {
-		var err error
-		if fs, err = s.backend(ctx, id); err != nil {
-			return err
-		}
+	st, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if st.Kind == model.StorageLocal {
+		return fsutil.Writable(st.Root)
+	}
+	fs, err := s.backend(ctx, id)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	return fs.Probe(ctx)
 }
 
-// Create saves a new storage after checking that it works.
+// Create saves a new storage after checking that it works. A bucket's keys
+// start at its own root (/.storage/<id>), so two buckets never mix.
 func (s *Service) Create(ctx context.Context, in Input) (*model.Storage, error) {
+	if s.Locked {
+		return nil, ErrLocked
+	}
+	return s.create(ctx, in, "", "")
+}
+
+func (s *Service) create(ctx context.Context, in Input, root, managedBy string) (*model.Storage, error) {
 	if err := in.clean(); err != nil {
 		return nil, err
 	}
-	if in.SecretKey == "" {
-		return nil, errors.New("a storage needs a secret key")
+	if err := s.try(ctx, in); err != nil {
+		return nil, fmt.Errorf("can't use the storage: %w", err)
 	}
-	if err := probe(ctx, s.Config(in)); err != nil {
-		return nil, fmt.Errorf("can't use the bucket: %w", err)
+	sealed := ""
+	if in.Kind == model.StorageS3 {
+		var err error
+		if sealed, err = s.seal(ctx, in.SecretKey); err != nil {
+			return nil, err
+		}
 	}
-	sealed, err := s.seal(ctx, in.SecretKey)
+	now := time.Now().UTC()
+	st := &model.Storage{CreatedAt: now, ManagedBy: managedBy}
+	fill(st, in, sealed, now)
+	if in.Kind == model.StorageS3 {
+		st.Root = root
+	}
+	if st.Root == "" {
+		st.Root = "/"
+	}
+	n, err := s.db.NewSelect().Model((*model.Storage)(nil)).Where("is_primary = ?", true).Count(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	st := &model.Storage{CreatedAt: now}
-	fill(st, in, sealed, now)
+	st.Primary = n == 0
 	if _, err := s.db.NewInsert().Model(st).Exec(ctx); err != nil {
 		return nil, fmt.Errorf("a storage named %q already exists", in.Name)
+	}
+	if in.Kind == model.StorageS3 && root == "" {
+		st.Root = fmt.Sprintf("/.storage/%d", st.ID)
+		if _, err := s.db.NewUpdate().Model(st).Column("root").WherePK().Exec(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return st, nil
 }
 
 func fill(st *model.Storage, in Input, sealed string, now time.Time) {
-	st.Name, st.Endpoint, st.PublicEndpoint, st.Region = in.Name, in.Endpoint, in.PublicEndpoint, in.Region
+	st.Name, st.Kind, st.Endpoint, st.PublicEndpoint, st.Region = in.Name, in.Kind, in.Endpoint, in.PublicEndpoint, in.Region
 	st.Bucket, st.Prefix, st.AccessKey, st.PathStyle = in.Bucket, in.Prefix, in.AccessKey, in.PathStyle
 	st.SecretKeyEnc, st.UpdatedAt = sealed, now
+	if in.Kind == model.StorageLocal {
+		st.Root = in.Root
+	}
 }
 
-// Update changes a storage after checking that it works, and moves the
-// root folders on it to the new connection.
+// Update changes a storage after checking that it works, and remounts the
+// root folders on it.
 func (s *Service) Update(ctx context.Context, id int64, in Input) (*model.Storage, error) {
+	if s.Locked {
+		return nil, ErrLocked
+	}
 	st, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	if st.ManagedBy != "" {
+		return nil, ErrLocked
+	}
+	return s.update(ctx, st, in)
+}
+
+func (s *Service) update(ctx context.Context, st *model.Storage, in Input) (*model.Storage, error) {
+	if in.Kind == "" {
+		in.Kind = st.Kind
+	}
 	if err := in.clean(); err != nil {
 		return nil, err
 	}
-	sealed := st.SecretKeyEnc
-	if in.SecretKey == "" {
-		if in.SecretKey, err = s.open(ctx, st.SecretKeyEnc); err != nil {
+	if in.Kind != st.Kind {
+		return nil, errors.New("a storage's kind can't change")
+	}
+	if in.Kind == model.StorageLocal && in.Root != st.Root {
+		n, err := s.db.NewSelect().Model((*model.RootFolder)(nil)).Where("storage_id = ?", st.ID).Count(ctx)
+		if err != nil {
 			return nil, err
 		}
-	} else if sealed, err = s.seal(ctx, in.SecretKey); err != nil {
-		return nil, err
+		if n > 0 {
+			return nil, errors.New("root folders are on this storage: its folder can't change; move them first")
+		}
 	}
-	if err := probe(ctx, s.Config(in)); err != nil {
-		return nil, fmt.Errorf("can't use the bucket: %w", err)
+	sealed := st.SecretKeyEnc
+	if in.Kind == model.StorageS3 {
+		var err error
+		if in.SecretKey == "" {
+			if in.SecretKey, err = s.open(ctx, st.SecretKeyEnc); err != nil {
+				return nil, err
+			}
+		} else if sealed, err = s.seal(ctx, in.SecretKey); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.try(ctx, in); err != nil {
+		return nil, fmt.Errorf("can't use the storage: %w", err)
 	}
 	fill(st, in, sealed, time.Now().UTC())
 	if _, err := s.db.NewUpdate().Model(st).WherePK().Exec(ctx); err != nil {
 		return nil, fmt.Errorf("a storage named %q already exists", in.Name)
 	}
 	s.mu.Lock()
-	delete(s.conns, id)
+	delete(s.conns, st.ID)
 	s.mu.Unlock()
 	return st, s.MountAll(ctx)
 }
 
-// Delete removes a storage no root folder uses.
+// SetPrimary makes a storage the primary. Nothing moves.
+func (s *Service) SetPrimary(ctx context.Context, id int64) error {
+	if s.Locked {
+		return ErrLocked
+	}
+	return s.setPrimary(ctx, id)
+}
+
+func (s *Service) setPrimary(ctx context.Context, id int64) error {
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewUpdate().Model((*model.Storage)(nil)).Set("is_primary = ?", false).Where("id <> ?", id).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewUpdate().Model((*model.Storage)(nil)).Set("is_primary = ?", true).Where("id = ?", id).Exec(ctx)
+		return err
+	})
+}
+
+// Delete removes a storage no root folder uses. A bucket's objects are
+// left alone.
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	n, err := s.db.NewSelect().Model((*model.RootFolder)(nil)).Where("storage_id = ?", id).Count(ctx)
+	if s.Locked {
+		return ErrLocked
+	}
+	st, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if st.ManagedBy != "" {
+		return ErrLocked
+	}
+	return s.delete(ctx, st)
+}
+
+func (s *Service) delete(ctx context.Context, st *model.Storage) error {
+	if st.Primary {
+		return ErrPrimary
+	}
+	n, err := s.db.NewSelect().Model((*model.RootFolder)(nil)).Where("storage_id = ?", st.ID).Count(ctx)
 	if err != nil {
 		return err
 	}
 	if n > 0 {
 		return ErrInUse
 	}
-	if _, err := s.db.NewDelete().Model((*model.Storage)(nil)).Where("id = ?", id).Exec(ctx); err != nil {
+	if _, err := s.db.NewDelete().Model((*model.Storage)(nil)).Where("id = ?", st.ID).Exec(ctx); err != nil {
 		return err
 	}
 	s.mu.Lock()
-	delete(s.conns, id)
+	delete(s.conns, st.ID)
 	s.mu.Unlock()
 	return nil
 }
 
-// backend is the connection to a saved storage.
+// backend is the connection to a bucket.
 func (s *Service) backend(ctx context.Context, id int64) (*libfs.S3, error) {
 	s.mu.Lock()
 	fs, ok := s.conns[id]
@@ -266,12 +439,16 @@ func (s *Service) backend(ctx context.Context, id int64) (*libfs.S3, error) {
 	if err != nil {
 		return nil, err
 	}
+	if st.Kind != model.StorageS3 {
+		return nil, fmt.Errorf("storage %s is not a bucket", st.Name)
+	}
 	secret, err := s.open(ctx, st.SecretKeyEnc)
 	if err != nil {
 		return nil, fmt.Errorf("storage %s: the secret key can't be read: %w", st.Name, err)
 	}
-	fs, err = libfs.NewS3(s.Config(Input{Endpoint: st.Endpoint, PublicEndpoint: st.PublicEndpoint, Region: st.Region, Bucket: st.Bucket,
-		Prefix: st.Prefix, AccessKey: st.AccessKey, SecretKey: secret, PathStyle: st.PathStyle}))
+	in := inputOf(st)
+	in.SecretKey = secret
+	fs, err = libfs.NewS3(s.Config(in, st.Root))
 	if err != nil {
 		return nil, err
 	}
@@ -285,16 +462,65 @@ func (s *Service) backend(ctx context.Context, id int64) (*libfs.S3, error) {
 	return fs, nil
 }
 
-// Backend is what keeps the files of a storage: a saved one, or for nil
-// the default (the MANGARR_S3_* bucket, else the local disk).
+// Backend is what keeps the files of a storage (nil: the primary).
 func (s *Service) Backend(ctx context.Context, id *int64) (libfs.FS, error) {
-	if id == nil {
-		if s.Default != nil {
-			return s.Default, nil
+	st, err := s.Of(ctx, id)
+	if err != nil {
+		if id == nil {
+			return libfs.Local{}, nil // no storages yet (before Ensure)
 		}
+		return nil, err
+	}
+	if st.Kind == model.StorageLocal {
 		return libfs.Local{}, nil
 	}
-	return s.backend(ctx, *id)
+	return s.backend(ctx, st.ID)
+}
+
+// Resolve turns a root folder's path on a storage (nil: the primary) into
+// the path the server keeps it at: relative paths start at the storage's
+// root; an absolute one must be inside it. It also returns the storage.
+func (s *Service) Resolve(ctx context.Context, id *int64, path string) (string, *model.Storage, error) {
+	st, err := s.Of(ctx, id)
+	if err != nil {
+		return "", nil, err
+	}
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", nil, errors.New("a root folder needs a path")
+	}
+	root := filepath.Clean(st.Root)
+	var abs string
+	switch {
+	case filepath.IsAbs(path) && within(filepath.Clean(path), root):
+		abs = filepath.Clean(path)
+	case filepath.IsAbs(path) && st.Kind == model.StorageLocal:
+		return "", nil, fmt.Errorf("%s is not inside the storage's folder %s", path, root)
+	default:
+		abs = filepath.Join(root, strings.TrimLeft(path, "/"))
+	}
+	if abs == root && root != "/" && st.Kind == model.StorageS3 {
+		return "", nil, errors.New("give the root folder a path inside the bucket, e.g. manga")
+	}
+	return abs, st, nil
+}
+
+// Relative is a root folder's path within its storage.
+func Relative(st *model.Storage, path string) string {
+	root := filepath.Clean(st.Root)
+	p := filepath.Clean(path)
+	if !within(p, root) {
+		return p
+	}
+	rel := strings.TrimPrefix(strings.TrimPrefix(p, root), "/")
+	if rel == "" {
+		return "."
+	}
+	return rel
+}
+
+func within(p, dir string) bool {
+	return p == dir || dir == "/" || strings.HasPrefix(p, dir+"/")
 }
 
 // Mount puts a root folder on its storage.
