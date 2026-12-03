@@ -69,7 +69,7 @@ func seed(t *testing.T, d *db.DB) (*model.Series, time.Time) {
 	// accounts, a request and a follow (JSON columns, a NULL series, a
 	// composite key)
 	g := &model.Group{Name: "Friends", Builtin: "", Permissions: []string{"requests.create", "apps"}, IncludeTags: []int64{tag.ID},
-		ExcludeTags: []int64{}, RootFolders: []int64{}, AutoApproveRequests: true, CreatedAt: now}
+		ExcludeTags: []int64{}, AutoApproveRequests: true, CreatedAt: now}
 	if _, err := d.NewInsert().Model(g).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

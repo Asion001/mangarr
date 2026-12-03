@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -708,6 +709,70 @@ func TestScenesBecomeMoods(t *testing.T) {
 				if got := count(q); got != want {
 					t.Errorf("%s: %d, want %d", q, got, want)
 				}
+			}
+		})
+	}
+}
+
+// TestGroupFoldersBecomeLibraryAccess: a folder some group was limited to
+// becomes restricted, open to the groups that listed it and to those that
+// listed none; the admins need no entry and other folders stay open.
+func TestGroupFoldersBecomeLibraryAccess(t *testing.T) {
+	for _, dialect := range []Dialect{SQLite, Postgres} {
+		t.Run(string(dialect), func(t *testing.T) {
+			d := migrationTestDB(t, dialect)
+			p := migrationProvider(t, d)
+			ctx := t.Context()
+			if _, err := p.UpTo(ctx, 59); err != nil {
+				t.Fatal(err)
+			}
+			const at = "'2024-01-02T03:04:05Z'"
+			for _, q := range []string{
+				`INSERT INTO root_folders (id, path, language, created_at) VALUES (1, '/manga', 'en', ` + at + `), (2, '/adult', 'en', ` + at + `), (3, '/webtoons', 'ko', ` + at + `)`,
+				`INSERT INTO groups (id, name, builtin, root_folders, created_at) VALUES
+					(1, 'Admins', 'admins', '[2]', ` + at + `),
+					(2, 'Users', 'users', '[]', ` + at + `),
+					(3, 'Kids', '', '[1]', ` + at + `),
+					(4, 'Grown', '', '[1,2]', ` + at + `)`,
+			} {
+				if _, err := d.ExecContext(ctx, q); err != nil {
+					t.Fatalf("seed: %v\n%s", err, q)
+				}
+			}
+			if err := d.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			rows, err := d.QueryContext(ctx, `SELECT a.root_folder_id, a.group_id FROM library_access AS a ORDER BY a.root_folder_id, a.group_id`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var f, g int64
+				if err := rows.Scan(&f, &g); err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, fmt.Sprint(f, ":", g))
+			}
+			_ = rows.Close()
+			if want := []string{"1:2", "1:3", "1:4", "2:2", "2:4"}; !slices.Equal(got, want) {
+				t.Fatalf("entries %v, want %v", got, want)
+			}
+			var restricted []int64
+			rows, err = d.QueryContext(ctx, `SELECT id FROM root_folders WHERE restricted ORDER BY id`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var id int64
+				if err := rows.Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				restricted = append(restricted, id)
+			}
+			_ = rows.Close()
+			if !slices.Equal(restricted, []int64{1, 2}) {
+				t.Fatalf("restricted %v", restricted)
 			}
 		})
 	}

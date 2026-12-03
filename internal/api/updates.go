@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -188,8 +189,11 @@ func (s *Server) applyUpdateVisibility(ctx context.Context, q *bun.SelectQuery, 
 		}
 		q = q.Where(alias+".id IN (?)", bun.List(ids))
 	}
-	if len(viewer.Scope.RootFolders) > 0 {
-		q = q.Where(alias+".root_folder_id IN (?)", bun.List(viewer.Scope.RootFolders))
+	if hidden := viewer.Scope.HiddenLibraries; len(hidden) > 0 {
+		q = q.Where(alias+".root_folder_id NOT IN (?)", bun.List(hidden))
+	}
+	for id, langs := range viewer.Scope.LibraryLanguages {
+		q = q.Where("NOT ("+alias+".root_folder_id = ? AND LOWER("+alias+".language) NOT IN (?))", id, bun.List(lowered(langs)))
 	}
 	if len(viewer.Scope.ExcludeTags) > 0 {
 		if s.app.DB.Kind == db.Postgres {
@@ -490,4 +494,12 @@ func (s *Server) listUpdates(ctx context.Context, viewer *access.Principal, f up
 		result.NextCursor = encodeUpdateCursor(updateCursor{At: last.At, Kind: updateRank(last.Kind), ID: last.SortID})
 	}
 	return result, nil
+}
+
+func lowered(in []string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = strings.ToLower(v)
+	}
+	return out
 }

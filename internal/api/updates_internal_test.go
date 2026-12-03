@@ -62,7 +62,7 @@ func TestUpdatesSQLCursorAndVisibility(t *testing.T) {
 		}
 
 		server := &Server{app: &app.App{DB: database}}
-		viewer := &access.Principal{Perms: map[string]bool{}, Scope: access.Scope{IncludeTags: []int64{7}, ExcludeTags: []int64{8}, RootFolders: []int64{visibleRoot.ID}}}
+		viewer := &access.Principal{Perms: map[string]bool{}, Scope: access.Scope{IncludeTags: []int64{7}, ExcludeTags: []int64{8}, HiddenLibraries: []int64{hiddenRoot.ID}}}
 		seriesPage, err := server.listUpdates(ctx, viewer, updateFilter{Days: 7, Kind: "series"}, 1, 20, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -70,6 +70,11 @@ func TestUpdatesSQLCursorAndVisibility(t *testing.T) {
 		if seriesPage.Total != 1 || len(seriesPage.Items) != 1 || seriesPage.Items[0].SeriesTitle != "Visible" {
 			t.Fatalf("database visibility was not applied to series updates: %+v", seriesPage)
 		}
+		viewer.Scope.LibraryLanguages = map[int64][]string{visibleRoot.ID: {"JA"}}
+		if other, err := server.listUpdates(ctx, viewer, updateFilter{Days: 7, Kind: "series"}, 1, 20, nil); err != nil || other.Total != 0 {
+			t.Fatalf("library languages not applied: %+v %v", other, err)
+		}
+		viewer.Scope.LibraryLanguages = nil
 		tieSeries := &model.Series{Title: "Tie title", SortTitle: "tie title", Status: model.StatusOngoing, Monitored: true, MonitorNew: model.MonitorAll,
 			RootFolderID: visibleRoot.ID, Path: "tie-title", ProfileID: profile.ID, Tags: []int64{7}, AddedAt: seenAt, UpdatedAt: now}
 		if _, err := database.NewInsert().Model(tieSeries).Exec(ctx); err != nil {

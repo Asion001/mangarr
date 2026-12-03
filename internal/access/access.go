@@ -70,11 +70,14 @@ func Valid(p string) bool {
 // UsersDefault are the permissions of the built-in Users group.
 var UsersDefault = []string{RequestsCreate, Apps, Download}
 
-// Scope limits the series a group sees (empty fields: no limit).
+// Scope limits the series a user sees (empty fields: no limit).
 type Scope struct {
 	IncludeTags []int64 `json:"includeTags,omitempty"`
 	ExcludeTags []int64 `json:"excludeTags,omitempty"`
-	RootFolders []int64 `json:"rootFolders,omitempty"`
+	// HiddenLibraries are restricted root folders the user has no entry on.
+	HiddenLibraries []int64 `json:"hiddenLibraries,omitempty"`
+	// LibraryLanguages limit root folders to some edition languages.
+	LibraryLanguages map[int64][]string `json:"libraryLanguages,omitempty"`
 	// BlockedGenres hides titles with these genres or tags, wherever they show.
 	BlockedGenres []string `json:"blockedGenres,omitempty"`
 }
@@ -95,17 +98,56 @@ func (s Scope) ContentLimited() bool {
 	return len(s.BlockedGenres) > 0
 }
 
-// ScopeOf is a group's scope.
+// ScopeOf is a group's scope, without its libraries (LibraryScope).
 func ScopeOf(g *model.Group) Scope {
 	if g == nil {
 		return Scope{}
 	}
-	return Scope{IncludeTags: g.IncludeTags, ExcludeTags: g.ExcludeTags, RootFolders: g.RootFolders, BlockedGenres: g.BlockedGenres}
+	return Scope{IncludeTags: g.IncludeTags, ExcludeTags: g.ExcludeTags, BlockedGenres: g.BlockedGenres}
+}
+
+// LibraryScope fills in the libraries a user of a group sees: all of a
+// folder that isn't restricted, nothing of a restricted one without an
+// entry, and only an entry's languages where it lists some. The user's own
+// entry replaces their group's. A folder made later isn't restricted, so
+// it shows without rebuilding the scope.
+func (s *Scope) LibraryScope(folders []model.RootFolder, entries []model.LibraryAccess, userID, groupID int64) {
+	s.HiddenLibraries, s.LibraryLanguages = nil, nil
+	for _, rf := range folders {
+		var mine, group *model.LibraryAccess
+		for i := range entries {
+			e := &entries[i]
+			switch {
+			case e.RootFolderID != rf.ID:
+			case userID != 0 && e.UserID == userID:
+				mine = e
+			case groupID != 0 && e.GroupID == groupID:
+				group = e
+			}
+		}
+		if mine == nil {
+			mine = group
+		}
+		switch {
+		case mine == nil && rf.Restricted:
+			s.HiddenLibraries = append(s.HiddenLibraries, rf.ID)
+		case mine != nil && len(mine.Languages) > 0:
+			if s.LibraryLanguages == nil {
+				s.LibraryLanguages = map[int64][]string{}
+			}
+			s.LibraryLanguages[rf.ID] = slices.Clone(mine.Languages)
+		}
+	}
+}
+
+// SeesLibrary reports whether the scope shows anything in a root folder.
+func (s Scope) SeesLibrary(id int64) bool {
+	return !slices.Contains(s.HiddenLibraries, id)
 }
 
 // Limited reports whether the scope hides anything.
 func (s Scope) Limited() bool {
-	return len(s.IncludeTags) > 0 || len(s.ExcludeTags) > 0 || len(s.RootFolders) > 0 || s.ContentLimited()
+	return len(s.IncludeTags) > 0 || len(s.ExcludeTags) > 0 || len(s.HiddenLibraries) > 0 || len(s.LibraryLanguages) > 0 || s.ContentLimited()
 }
 
 // Allows reports whether a series is in the scope.
@@ -113,7 +155,10 @@ func (s Scope) Allows(ser *model.Series) bool {
 	if ser == nil {
 		return false
 	}
-	if len(s.RootFolders) > 0 && !slices.Contains(s.RootFolders, ser.RootFolderID) {
+	if !s.SeesLibrary(ser.RootFolderID) {
+		return false
+	}
+	if langs := s.LibraryLanguages[ser.RootFolderID]; len(langs) > 0 && !slices.ContainsFunc(langs, func(l string) bool { return strings.EqualFold(l, ser.Language) }) {
 		return false
 	}
 	if s.ContentLimited() {

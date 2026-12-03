@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"time"
 
@@ -142,9 +141,9 @@ func (h *libraryHandlers) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]libraryDTO, 0, len(roots))
-	limit := PrincipalFrom(r.Context()).User.Scope.RootFolders
+	scope := PrincipalFrom(r.Context()).User.Scope
 	for _, rf := range roots {
-		if len(limit) == 0 || slices.Contains(limit, rf.ID) {
+		if scope.SeesLibrary(rf.ID) {
 			out = append(out, libraryFrom(rf))
 		}
 	}
@@ -153,7 +152,8 @@ func (h *libraryHandlers) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *libraryHandlers) get(w http.ResponseWriter, r *http.Request) {
 	var rf model.RootFolder
-	if err := h.s.deps.DB.NewSelect().Model(&rf).Where("id = ?", chi.URLParam(r, "id")).Scan(r.Context()); err != nil {
+	if err := h.s.deps.DB.NewSelect().Model(&rf).Where("id = ?", chi.URLParam(r, "id")).Scan(r.Context()); err != nil ||
+		!PrincipalFrom(r.Context()).User.Scope.SeesLibrary(rf.ID) {
 		writeError(w, r, http.StatusNotFound, "library not found")
 		return
 	}

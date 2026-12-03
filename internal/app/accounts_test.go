@@ -30,7 +30,7 @@ func TestAccountsShareTheLibrary(t *testing.T) {
 			}
 			// ann's group can't see series tagged "favourites"
 			g := &model.Group{Name: "No favourites", Permissions: []string{"apps"}, IncludeTags: []int64{}, ExcludeTags: []int64{f.tag.ID},
-				RootFolders: []int64{}, CreatedAt: time.Now().UTC()}
+				CreatedAt: time.Now().UTC()}
 			if _, err := a.DB.NewInsert().Model(g).Exec(ctx); err != nil {
 				t.Fatal(err)
 			}

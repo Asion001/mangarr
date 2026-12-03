@@ -82,7 +82,7 @@ func TestStatsScopesAndAggregates(t *testing.T) {
 		}
 
 		viewer := &access.Principal{Kind: access.KindUser, UserID: reader.ID, Perms: map[string]bool{},
-			Scope: access.Scope{RootFolders: []int64{visibleRoot.ID}}}
+			Scope: access.Scope{HiddenLibraries: []int64{hiddenRoot.ID}}}
 		stats, err := (&Service{DB: database}).Stats(access.With(ctx, viewer), reader.ID)
 		if err != nil {
 			t.Fatal(err)

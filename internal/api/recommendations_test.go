@@ -76,7 +76,7 @@ func TestSeriesRecommendations(t *testing.T) {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
 		t.Fatal(err)
 	}
-	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{},
+	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{},
 		BlockedGenres: []string{"gore"}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(kids).Exec(ctx); err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestSeriesRecommendations(t *testing.T) {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "kid", Password: "kid-pass-1", GroupID: kids.ID}); err != nil {
 		t.Fatal(err)
 	}
-	readers := &model.Group{Name: "Readers", Permissions: []string{}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{}, CreatedAt: now}
+	readers := &model.Group{Name: "Readers", Permissions: []string{}, IncludeTags: []int64{}, ExcludeTags: []int64{}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(readers).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

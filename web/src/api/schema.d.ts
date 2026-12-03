@@ -2789,6 +2789,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rootfolders/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who sees a library */
+        get: operations["rootfolders-access"];
+        /**
+         * Set who sees a library
+         * @description Replaces the library's access list.
+         */
+        put: operations["rootfolders-access-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rootfolders/{id}/language": {
         parameters: {
             query?: never;
@@ -6533,7 +6554,6 @@ export interface components {
             includeTags: number[];
             name: string;
             permissions: string[];
-            rootFolders: number[];
         };
         GroupInput: {
             autoApproveRequests?: boolean;
@@ -6545,8 +6565,6 @@ export interface components {
             includeTags?: number[];
             name: string;
             permissions?: string[];
-            /** @description Only series in these root folders (empty = all) */
-            rootFolders?: number[];
         };
         GroupView: {
             autoApproveRequests: boolean;
@@ -6562,7 +6580,6 @@ export interface components {
             members: number;
             name: string;
             permissions: string[];
-            rootFolders: number[];
         };
         HealthCheck: {
             action?: string;
@@ -6924,6 +6941,17 @@ export interface components {
             exists: boolean;
             language: string;
             path?: string;
+        };
+        LibraryAccess: {
+            entries: components["schemas"]["LibraryAccessEntry"][];
+            restricted: boolean;
+        };
+        LibraryAccessEntry: {
+            /** Format: int64 */
+            groupId?: number;
+            languages: string[];
+            /** Format: int64 */
+            userId?: number;
         };
         LinkedAccount: {
             externalUser: string;
@@ -8564,6 +8592,7 @@ export interface components {
             language: string;
             managedBy?: string;
             path: string;
+            restricted: boolean;
             /** Format: int64 */
             storageId?: number;
         };
@@ -8581,6 +8610,7 @@ export interface components {
             objectStorage: boolean;
             path: string;
             relativePath: string;
+            restricted: boolean;
             /** Format: int64 */
             seriesCount: number;
             /** Format: int64 */
@@ -16439,6 +16469,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "rootfolders-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAccess"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "rootfolders-access-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryAccess"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAccess"];
+                };
             };
             /** @description Error */
             default: {

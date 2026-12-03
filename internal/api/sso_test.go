@@ -168,8 +168,8 @@ func TestSSO(t *testing.T) {
 	if err := a.Settings.Set(ctx, settings.KeyGeneral, g); err != nil {
 		t.Fatal(err)
 	}
-	friends := &model.Group{Name: "Friends", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{}, CreatedAt: time.Now().UTC()}
-	kids := &model.Group{Name: "Kids", Permissions: []string{}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{}, CreatedAt: time.Now().UTC()}
+	friends := &model.Group{Name: "Friends", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, CreatedAt: time.Now().UTC()}
+	kids := &model.Group{Name: "Kids", Permissions: []string{}, IncludeTags: []int64{}, ExcludeTags: []int64{}, CreatedAt: time.Now().UTC()}
 	for _, x := range []*model.Group{friends, kids} {
 		if _, err := a.DB.NewInsert().Model(x).Exec(ctx); err != nil {
 			t.Fatal(err)

@@ -45,7 +45,7 @@ func TestActivityViewIsReadOnly(t *testing.T) {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
 		t.Fatal(err)
 	}
-	watchers := &model.Group{Name: "Watchers", Permissions: []string{"activity.view"}, IncludeTags: []int64{}, ExcludeTags: []int64{tag.ID}, RootFolders: []int64{}, CreatedAt: now}
+	watchers := &model.Group{Name: "Watchers", Permissions: []string{"activity.view"}, IncludeTags: []int64{}, ExcludeTags: []int64{tag.ID}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(watchers).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -31,7 +31,7 @@ func TestReadingLists(t *testing.T) {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
 		t.Fatal(err)
 	}
-	curators := &model.Group{Name: "Curators", Permissions: []string{"library.manage"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{}, CreatedAt: now}
+	curators := &model.Group{Name: "Curators", Permissions: []string{"library.manage"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(curators).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

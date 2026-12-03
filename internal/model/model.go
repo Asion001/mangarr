@@ -42,10 +42,10 @@ type Group struct {
 	Builtin     string   `bun:"builtin,notnull" json:"builtin,omitempty"`
 	Permissions []string `bun:"permissions,notnull" json:"permissions"`
 	// IncludeTags (any of them) and ExcludeTags limit the series members
-	// see by tag, RootFolders by root folder; empty means no limit.
+	// see by tag; empty means no limit. Which libraries they see is set
+	// on each library (LibraryAccess).
 	IncludeTags []int64 `bun:"include_tags,notnull" json:"includeTags"`
 	ExcludeTags []int64 `bun:"exclude_tags,notnull" json:"excludeTags"`
-	RootFolders []int64 `bun:"root_folders,notnull" json:"rootFolders"`
 	// BlockedGenres are genres or tags members never see.
 	BlockedGenres []string `bun:"blocked_genres,notnull" json:"blockedGenres"`
 	// AutoApproveRequests adds members' requests without a manager.
@@ -178,7 +178,25 @@ type RootFolder struct {
 	ManagedBy string `bun:"managed_by,notnull" json:"managedBy,omitempty"`
 	// StorageID is the storage that keeps the folder (nil only until the
 	// server has given every folder one; then it means the primary).
-	StorageID *int64    `bun:"storage_id" json:"storageId,omitempty"`
+	StorageID *int64 `bun:"storage_id" json:"storageId,omitempty"`
+	// Restricted: only the groups and users in its LibraryAccess entries
+	// see the folder's titles (false: everyone does).
+	Restricted bool      `bun:"restricted,notnull" json:"restricted"`
+	CreatedAt  time.Time `bun:"created_at,notnull" json:"createdAt"`
+}
+
+// LibraryAccess lets a group or a user (one of the two) see a root folder,
+// optionally only its titles in some languages. On a folder everyone sees,
+// an entry only narrows the languages. A user's entry replaces their
+// group's for that folder.
+type LibraryAccess struct {
+	bun.BaseModel `bun:"table:library_access"`
+	ID            int64 `bun:"id,pk,autoincrement" json:"id"`
+	RootFolderID  int64 `bun:"root_folder_id,notnull" json:"rootFolderId"`
+	GroupID       int64 `bun:"group_id,nullzero" json:"groupId,omitempty"`
+	UserID        int64 `bun:"user_id,nullzero" json:"userId,omitempty"`
+	// Languages are the edition languages seen there (empty: all of them).
+	Languages []string  `bun:"languages,type:jsonb,notnull" json:"languages"`
 	CreatedAt time.Time `bun:"created_at,notnull" json:"createdAt"`
 }
 

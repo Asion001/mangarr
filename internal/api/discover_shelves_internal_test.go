@@ -177,7 +177,7 @@ func TestDiscoverShelfLibraryFiltersSortsAndVisibility(t *testing.T) {
 		if !reflect.DeepEqual(discoverIDs(ranked), []int64{a.ID, c.ID}) || ranked.Library[0].Reason != "matches-genres" {
 			t.Fatalf("ranking: %+v", ranked)
 		}
-		viewer := &access.Principal{Kind: access.KindUser, UserID: e.reader, Perms: map[string]bool{}, Scope: access.Scope{RootFolders: []int64{e.root}, IncludeTags: []int64{7}, ExcludeTags: []int64{8}}}
+		viewer := &access.Principal{Kind: access.KindUser, UserID: e.reader, Perms: map[string]bool{}, Scope: access.Scope{IncludeTags: []int64{7}, ExcludeTags: []int64{8}}}
 		e.ctx = access.With(t.Context(), viewer)
 		b.Tags = []int64{7, 8}
 		e.save(t, b)
@@ -187,7 +187,7 @@ func TestDiscoverShelfLibraryFiltersSortsAndVisibility(t *testing.T) {
 				t.Fatalf("visibility %s: %+v", shelf, got)
 			}
 		}
-		viewer.Scope.RootFolders = []int64{e.root + 999}
+		viewer.Scope.HiddenLibraries = []int64{e.root}
 		if len(e.page(t, DiscoverShelfInput{Shelf: "recently-updated"}).Library) != 0 {
 			t.Fatal("root scope leaked")
 		}

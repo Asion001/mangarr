@@ -4644,13 +4644,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "rootFolders": {
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -4659,7 +4652,6 @@
           "permissions",
           "includeTags",
           "excludeTags",
-          "rootFolders",
           "blockedGenres",
           "autoApproveRequests",
           "createdAt"
@@ -4702,14 +4694,6 @@
           "permissions": {
             "items": {
               "type": "string"
-            },
-            "type": "array"
-          },
-          "rootFolders": {
-            "description": "Only series in these root folders (empty = all)",
-            "items": {
-              "format": "int64",
-              "type": "integer"
             },
             "type": "array"
           }
@@ -4768,13 +4752,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "rootFolders": {
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -4784,7 +4761,6 @@
           "permissions",
           "includeTags",
           "excludeTags",
-          "rootFolders",
           "blockedGenres",
           "autoApproveRequests",
           "createdAt"
@@ -5925,6 +5901,48 @@
         "required": [
           "language",
           "exists"
+        ],
+        "type": "object"
+      },
+      "LibraryAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryAccessEntry"
+            },
+            "type": "array"
+          },
+          "restricted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restricted",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "LibraryAccessEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "userId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "languages"
         ],
         "type": "object"
       },
@@ -11340,6 +11358,9 @@
           "path": {
             "type": "string"
           },
+          "restricted": {
+            "type": "boolean"
+          },
           "storageId": {
             "format": "int64",
             "type": "integer"
@@ -11349,6 +11370,7 @@
           "id",
           "path",
           "language",
+          "restricted",
           "createdAt"
         ],
         "type": "object"
@@ -11390,6 +11412,9 @@
           "relativePath": {
             "type": "string"
           },
+          "restricted": {
+            "type": "boolean"
+          },
           "seriesCount": {
             "format": "int64",
             "type": "integer"
@@ -11413,6 +11438,7 @@
           "id",
           "path",
           "language",
+          "restricted",
           "createdAt"
         ],
         "type": "object"
@@ -25586,6 +25612,99 @@
           }
         },
         "summary": "Change a root folder's location: move its series there, or only update the path (files moved by hand)",
+        "tags": [
+          "Root folders"
+        ]
+      }
+    },
+    "/api/v1/rootfolders/{id}/access": {
+      "get": {
+        "operationId": "rootfolders-access",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Who sees a library",
+        "tags": [
+          "Root folders"
+        ]
+      },
+      "put": {
+        "description": "Replaces the library's access list.",
+        "operationId": "rootfolders-access-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set who sees a library",
         "tags": [
           "Root folders"
         ]

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Link2, LogOut, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import clsx from "clsx";
 import { api, basePath, unwrap, type S } from "../../api/client";
-import { useRootFolders, useTags, useUsers } from "../../api/queries";
+import { useTags, useUsers } from "../../api/queries";
 import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Select, Switch, Table, Tabs, Td, Th } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { dateTime, relative } from "../../lib/format";
@@ -273,11 +273,9 @@ function GroupsTab() {
   const { data, isLoading, error } = useGroups();
   const { data: perms } = usePermissions();
   const { data: tags } = useTags();
-  const { data: roots } = useRootFolders();
   const [editing, setEditing] = useState<Group | "new" | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
   const tagName = (id: number) => tags?.find((t) => t.id === id)?.label ?? `#${id}`;
-  const rootName = (id: number) => roots?.find((r) => r.id === id)?.path ?? `#${id}`;
   const permName = (k: string) => perms?.find((p) => p.key === k)?.label ?? k;
   const remove = async () => {
     if (!deleting) return;
@@ -298,7 +296,7 @@ function GroupsTab() {
       {error && <ErrorBox error={error} />}
       <div className="grid gap-3 md:grid-cols-2">
         {data?.map((g) => {
-          const limited = g.includeTags.length > 0 || g.excludeTags.length > 0 || g.rootFolders.length > 0;
+          const limited = g.includeTags.length > 0 || g.excludeTags.length > 0;
           return (
             <Card
               key={g.id}
@@ -335,7 +333,6 @@ function GroupsTab() {
                     : [
                         g.includeTags.length > 0 && `only tagged ${g.includeTags.map(tagName).join(" or ")}`,
                         g.excludeTags.length > 0 && `never tagged ${g.excludeTags.map(tagName).join(", ")}`,
-                        g.rootFolders.length > 0 && `only in ${g.rootFolders.map(rootName).join(", ")}`,
                       ]
                         .filter(Boolean)
                         .join("; ")}
@@ -410,7 +407,6 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
   const qc = useQueryClient();
   const { data: perms } = usePermissions();
   const { data: tags } = useTags();
-  const { data: roots } = useRootFolders();
   const [name, setName] = useState(group?.name ?? "");
   const [permissions, setPermissions] = useState<string[]>(expandPermissions(group?.permissions ?? ["requests.create", "apps", "download"]));
   const preset = presets.find((p) => sameSet(p.permissions, permissions))?.name ?? "";
@@ -423,7 +419,6 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
   };
   const [includeTags, setInclude] = useState<number[]>(group?.includeTags ?? []);
   const [excludeTags, setExclude] = useState<number[]>(group?.excludeTags ?? []);
-  const [rootFolders, setRoots] = useState<number[]>(group?.rootFolders ?? []);
   const [autoApprove, setAutoApprove] = useState(group?.autoApproveRequests ?? false);
   const [blocked, setBlocked] = useState<string[]>(group?.blockedGenres ?? []);
   const [genreDraft, setGenreDraft] = useState("");
@@ -439,7 +434,7 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
   const save = async () => {
     setSaving(true);
     setError(null);
-    const body = { name, permissions, includeTags, excludeTags, rootFolders, autoApproveRequests: autoApprove, blockedGenres: blocked };
+    const body = { name, permissions, includeTags, excludeTags, autoApproveRequests: autoApprove, blockedGenres: blocked };
     try {
       if (group) await unwrap(api.PUT("/api/v1/groups/{id}", { params: { path: { id: group.id } }, body }));
       else await unwrap(api.POST("/api/v1/groups", { body }));
@@ -536,9 +531,6 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
             </Field>
             <Field label={t("Never series tagged")} help={t("Hide series with these tags, e.g. an nsfw tag.")}>
               <Chips options={tagOptions} value={excludeTags} onChange={setExclude} />
-            </Field>
-            <Field label={t("Only these root folders")} help={t("None selected: all root folders.")}>
-              <Chips options={(roots ?? []).map((r) => ({ value: r.id, label: r.path }))} value={rootFolders} onChange={setRoots} />
             </Field>
           </>
         )}

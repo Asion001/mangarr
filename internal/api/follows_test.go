@@ -36,7 +36,7 @@ func TestFollowsAndOwnTargets(t *testing.T) {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
 		t.Fatal(err)
 	}
-	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{tag.ID}, RootFolders: []int64{}, CreatedAt: now}
+	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{tag.ID}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(kids).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

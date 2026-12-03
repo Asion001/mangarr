@@ -21,7 +21,6 @@ func TestMessengerDeliveryPersistence(t *testing.T) {
 			Permissions: []string{"series.view"},
 			IncludeTags: []int64{},
 			ExcludeTags: []int64{},
-			RootFolders: []int64{},
 			CreatedAt:   now,
 		}
 		if _, err := d.NewInsert().Model(group).Exec(ctx); err != nil {
