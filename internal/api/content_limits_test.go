@@ -10,8 +10,8 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 )
 
-// TestGroupContentLimits: a group capped at teen titles doesn't see an
-// adult title or a hidden genre in the library, by id or in updates.
+// TestGroupContentLimits: a group with a hidden genre doesn't see titles
+// of that genre in the library, by id or in updates.
 func TestGroupContentLimits(t *testing.T) {
 	srv, a := newServer(t, false)
 	ctx := context.Background()
@@ -28,13 +28,13 @@ func TestGroupContentLimits(t *testing.T) {
 		return s
 	}
 	mk("Plain", model.SeriesMetadata{Genres: []string{"Action"}})
-	adult := mk("Grown", model.SeriesMetadata{AgeRating: "Adults Only 18+"})
-	mk("Splatter", model.SeriesMetadata{Genres: []string{"Gore"}})
+	mk("Grown", model.SeriesMetadata{Tags: []string{"Hentai"}})
+	gore := mk("Splatter", model.SeriesMetadata{Genres: []string{"Gore"}})
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
 		t.Fatal(err)
 	}
 	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{},
-		MaxRating: "teen", BlockedGenres: []string{"gore"}, CreatedAt: now}
+		BlockedGenres: []string{"gore", "hentai"}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(kids).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +50,8 @@ func TestGroupContentLimits(t *testing.T) {
 	if len(list) != 1 || list[0].Title != "Plain" {
 		t.Fatalf("kid sees %+v", list)
 	}
-	if code := kid.do("GET", "/api/v1/series/"+strconv.FormatInt(adult.ID, 10), "", nil); code != 404 {
-		t.Fatalf("adult title by id: %d", code)
+	if code := kid.do("GET", "/api/v1/series/"+strconv.FormatInt(gore.ID, 10), "", nil); code != 404 {
+		t.Fatalf("hidden title by id: %d", code)
 	}
 	boss.do("GET", "/api/v1/series", "", &list)
 	if len(list) != 3 {

@@ -425,7 +425,6 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
   const [excludeTags, setExclude] = useState<number[]>(group?.excludeTags ?? []);
   const [rootFolders, setRoots] = useState<number[]>(group?.rootFolders ?? []);
   const [autoApprove, setAutoApprove] = useState(group?.autoApproveRequests ?? false);
-  const [maxRating, setMaxRating] = useState<string>(group?.maxRating ?? "");
   const [blocked, setBlocked] = useState<string[]>(group?.blockedGenres ?? []);
   const [genreDraft, setGenreDraft] = useState("");
   const addGenre = () => {
@@ -440,7 +439,7 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
   const save = async () => {
     setSaving(true);
     setError(null);
-    const body = { name, permissions, includeTags, excludeTags, rootFolders, autoApproveRequests: autoApprove, maxRating: maxRating as "" | "all" | "teen" | "mature", blockedGenres: blocked };
+    const body = { name, permissions, includeTags, excludeTags, rootFolders, autoApproveRequests: autoApprove, blockedGenres: blocked };
     try {
       if (group) await unwrap(api.PUT("/api/v1/groups/{id}", { params: { path: { id: group.id } }, body }));
       else await unwrap(api.POST("/api/v1/groups", { body }));
@@ -508,16 +507,6 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
                       <Switch checked={autoApprove} onChange={setAutoApprove} label={t("Add members' requests without approval (when a source is found automatically)")} />
                     )}
                   </fieldset>
-                ))}
-              </div>
-            </Field>
-            <Field label={t("Highest rating members see")} help={t("Hidden titles don't show in the library, search, Discover, previews or requests. Titles without a rating count as All ages unless a genre says otherwise.")}>
-              <div role="radiogroup" aria-label={t("Highest rating members see")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {([["all", t("All ages")], ["teen", t("Teen 13+")], ["mature", t("Mature 16+")], ["", t("Adult 18+")]] as const).map(([value, text]) => (
-                  <label key={value || "adult"} className={clsx("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm", maxRating === value ? "border-accent bg-accent/10" : "border-border")}>
-                    <input type="radio" name="group-max-rating" className="accent-accent" checked={maxRating === value} onChange={() => setMaxRating(value)} />
-                    {text}
-                  </label>
                 ))}
               </div>
             </Field>

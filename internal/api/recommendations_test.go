@@ -77,7 +77,7 @@ func TestSeriesRecommendations(t *testing.T) {
 		t.Fatal(err)
 	}
 	kids := &model.Group{Name: "Kids", Permissions: []string{"requests.create"}, IncludeTags: []int64{}, ExcludeTags: []int64{}, RootFolders: []int64{},
-		MaxRating: "teen", BlockedGenres: []string{"gore"}, CreatedAt: now}
+		BlockedGenres: []string{"gore"}, CreatedAt: now}
 	if _, err := a.DB.NewInsert().Model(kids).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestSeriesRecommendations(t *testing.T) {
 	if b := got.Similar[4]; b.ExistingSeriesID == 0 || len(b.SharedGenres) != 2 {
 		t.Fatalf("library title: %+v", b)
 	}
-	expect(caller{t, login(t, srv.URL, "kid", "kid-pass-1"), srv.URL}, []string{"Base Two"}, []string{"Plain on AniList", "Clean"})
+	expect(caller{t, login(t, srv.URL, "kid", "kid-pass-1"), srv.URL}, []string{"Base Two"}, []string{"Plain on AniList", "Grown", "Clean"})
 	expect(caller{t, login(t, srv.URL, "reader", "reader-pass-1"), srv.URL}, []string{}, []string{"Plain on AniList", "Bloody"})
 	if err := a.Settings.Set(ctx, settings.KeySources, settings.Sources{HideNSFW: true}); err != nil {
 		t.Fatal(err)

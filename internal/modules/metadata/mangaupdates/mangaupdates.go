@@ -263,11 +263,7 @@ func (m *Module) convert(s series) metadata.SeriesMetadata {
 		out.Genres = append(out.Genres, g.Genre)
 		switch g.Genre {
 		case "Hentai", "Adult":
-			out.Adult, out.AgeRating = true, metadata.RatingAdult
-		case "Smut", "Mature":
-			if !out.Adult {
-				out.AgeRating = metadata.RatingMature
-			}
+			out.Adult = true
 		}
 	}
 	cats := s.Categories

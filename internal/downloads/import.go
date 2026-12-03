@@ -263,7 +263,7 @@ func (m *Manager) comicInfo(ctx context.Context, jc *jobCtx, pageCount int, writ
 		SeriesTitle: s.Title, ChapterNumberKey: jc.chapter.NumberKey, ChapterTitle: jc.chapter.Title,
 		Summary: s.Metadata.Description, Authors: s.Metadata.Authors, Artists: s.Metadata.Artists, Publisher: s.Metadata.Publisher,
 		Genres: s.Metadata.Genres, Tags: s.Metadata.Tags, PageCount: pageCount, Language: s.Language,
-		ReadingDirection: s.ReadingDirection, AgeRating: s.Metadata.AgeRating, ReleaseDate: jc.chapter.ReleaseDate,
+		ReadingDirection: s.ReadingDirection, ReleaseDate: jc.chapter.ReleaseDate,
 	}
 	if writeVolume {
 		in.Volume = jc.chapter.Volume

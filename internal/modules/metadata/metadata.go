@@ -33,9 +33,6 @@ type SeriesMetadata struct {
 	Links       map[string]string `json:"links,omitempty"`
 	ExternalIDs map[string]string `json:"externalIds,omitempty"` // cross ids: "mal" -> "13", "mangaupdates" -> "..."
 	Adult       bool              `json:"adult,omitempty"`
-	// AgeRating is the provider's age rating, one of the Rating values
-	// (empty when it gives none).
-	AgeRating string `json:"ageRating,omitempty"`
 	// Rating is the provider's community score, nil when it has none.
 	Rating        *model.Rating `json:"rating,omitempty"`
 	TotalChapters int           `json:"totalChapters,omitempty"`
@@ -46,14 +43,6 @@ type SeriesMetadata struct {
 	// Adaptations is nil when the provider did not fetch relations.
 	Adaptations []model.Adaptation `json:"adaptations,omitempty"`
 }
-
-// The age ratings a provider's own rating is told in, as ComicInfo names them.
-const (
-	RatingEveryone = "Everyone"
-	RatingTeen     = "Teen"
-	RatingMature   = "Mature 17+"
-	RatingAdult    = "Adults Only 18+"
-)
 
 // IsNovel reports whether format is a (light) novel: text that no manga
 // source has chapters of, so a title is never matched to one by name.

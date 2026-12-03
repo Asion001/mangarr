@@ -134,8 +134,8 @@ func (s *Server) registerRecommendations() {
 			requested := s.requestedByExternalID(ctx)
 			shown := map[int64]bool{}
 			item := func(md metadata.SeriesMetadata, def model.ProviderDefinition) (RecommendationItem, bool) {
-				if sc != nil && !sc.AllowsContent("", md.Adult, append(append([]string{}, md.Genres...), md.Tags...)) {
-					return RecommendationItem{}, false // past the group's content limits
+				if sc != nil && !sc.AllowsContent(append(append([]string{}, md.Genres...), md.Tags...)) {
+					return RecommendationItem{}, false // past the group's hidden genres
 				}
 				if md.Adult && hideAdult {
 					return RecommendationItem{}, false

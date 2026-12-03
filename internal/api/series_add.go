@@ -142,8 +142,8 @@ func (s *Server) registerSeriesAdd() {
 			requested := s.requestedByExternalID(ctx)
 			sc := access.From(ctx).ContentScope()
 			for _, c := range cands {
-				if sc != nil && !sc.AllowsContent("", c.Adult, append(append([]string{}, c.Genres...), c.Tags...)) {
-					continue // past the group's content limits
+				if sc != nil && !sc.AllowsContent(append(append([]string{}, c.Genres...), c.Tags...)) {
+					continue // past the group's hidden genres
 				}
 				out.Body.Results = append(out.Body.Results, LookupResult{Candidate: c, ExistingSeriesID: existing(lookupIDs(c.SeriesMetadata)),
 					Request: requested(lookupIDs(c.SeriesMetadata))})
@@ -174,7 +174,7 @@ func (s *Server) registerSeriesAdd() {
 			if err != nil {
 				return nil, huma.Error404NotFound(err.Error())
 			}
-			if sc := access.From(ctx).ContentScope(); sc != nil && !sc.AllowsContent("", md.Adult, append(append([]string{}, md.Genres...), md.Tags...)) {
+			if sc := access.From(ctx).ContentScope(); sc != nil && !sc.AllowsContent(append(append([]string{}, md.Genres...), md.Tags...)) {
 				return nil, huma.Error404NotFound("not found")
 			}
 			if md.Adult && s.app.Metadata.AdultHidden(ctx) {

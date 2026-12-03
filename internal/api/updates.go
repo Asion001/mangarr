@@ -181,7 +181,7 @@ func (s *Server) applyUpdateVisibility(ctx context.Context, q *bun.SelectQuery, 
 		return q
 	}
 	if viewer.Scope.ContentLimited() {
-		// ratings and genres live in the metadata: list the titles it lets through
+		// genres live in the metadata: list the titles it lets through
 		ids, err := s.seriesSeenBy(ctx, viewer)
 		if err != nil || len(ids) == 0 {
 			return q.Where("1 = 0")

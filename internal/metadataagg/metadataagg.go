@@ -662,7 +662,6 @@ func Merge(parts []metadata.SeriesMetadata) (metadata.SeriesMetadata, map[string
 		str("description", &out.Description, p.Description, p.Provider)
 		str("status", &out.Status, p.Status, p.Provider)
 		str("publisher", &out.Publisher, p.Publisher, p.Provider)
-		str("ageRating", &out.AgeRating, p.AgeRating, p.Provider)
 		str("coverUrl", &out.CoverURL, p.CoverURL, p.Provider)
 		str("format", &out.Format, p.Format, p.Provider)
 		str("country", &out.Country, p.Country, p.Provider)
@@ -752,9 +751,6 @@ func Apply(s *model.Series, r *Resolved) bool {
 	if !kept("totalChapters") && md.TotalChapters > 0 && cur.TotalChapters != md.TotalChapters {
 		cur.TotalChapters, changed = md.TotalChapters, true
 	}
-	if rating := ageRating(md); rating != "" && !cur.Locked("ageRating") && cur.AgeRating != rating {
-		cur.AgeRating, changed = rating, true
-	}
 	if applyRatings(cur, r) {
 		changed = true
 	}
@@ -832,14 +828,6 @@ func applyRatings(cur *model.SeriesMetadata, r *Resolved) bool {
 	}
 	cur.Ratings = next
 	return true
-}
-
-// ageRating is the merged rating, adult when any provider says so.
-func ageRating(md metadata.SeriesMetadata) string {
-	if md.Adult {
-		return metadata.RatingAdult
-	}
-	return md.AgeRating
 }
 
 func equalStrings(a, b []string) bool {

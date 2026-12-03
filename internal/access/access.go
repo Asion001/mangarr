@@ -75,56 +75,13 @@ type Scope struct {
 	IncludeTags []int64 `json:"includeTags,omitempty"`
 	ExcludeTags []int64 `json:"excludeTags,omitempty"`
 	RootFolders []int64 `json:"rootFolders,omitempty"`
-	// MaxRating ("all", "teen", "mature"; empty: no limit) and BlockedGenres
-	// hide titles by what they are, wherever they show.
-	MaxRating     string   `json:"maxRating,omitempty"`
+	// BlockedGenres hides titles with these genres or tags, wherever they show.
 	BlockedGenres []string `json:"blockedGenres,omitempty"`
 }
 
-// Content ratings, lowest first.
-const (
-	RatingAll = iota
-	RatingTeen
-	RatingMature
-	RatingAdult
-)
-
-var ratingNames = map[string]int{"all": RatingAll, "teen": RatingTeen, "mature": RatingMature}
-
-// RatingOf rates a title from its age rating text, adult flag and genres
-// (titles nothing says anything about are for all ages).
-func RatingOf(ageRating string, adult bool, genres []string) int {
-	r := strings.ToLower(ageRating)
-	has := func(words ...string) bool {
-		for _, w := range words {
-			if strings.Contains(r, w) {
-				return true
-			}
-			for _, g := range genres {
-				if strings.EqualFold(strings.TrimSpace(g), w) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	switch {
-	case adult || has("18", "adult", "hentai", "erotica", "pornographic"):
-		return RatingAdult
-	case has("16", "17", "mature", "ecchi", "smut"):
-		return RatingMature
-	case has("13", "teen"):
-		return RatingTeen
-	}
-	return RatingAll
-}
-
-// AllowsContent reports whether the scope's rating limit and hidden genres
-// let a title with this rating, adult flag and genres or tags through.
-func (s Scope) AllowsContent(ageRating string, adult bool, genres []string) bool {
-	if max, ok := ratingNames[s.MaxRating]; ok && RatingOf(ageRating, adult, genres) > max {
-		return false
-	}
+// AllowsContent reports whether the scope's hidden genres let a title with
+// these genres or tags through.
+func (s Scope) AllowsContent(genres []string) bool {
 	for _, g := range genres {
 		if slices.ContainsFunc(s.BlockedGenres, func(b string) bool { return strings.EqualFold(strings.TrimSpace(b), strings.TrimSpace(g)) }) {
 			return false
@@ -133,10 +90,9 @@ func (s Scope) AllowsContent(ageRating string, adult bool, genres []string) bool
 	return true
 }
 
-// ContentLimited reports whether the scope hides titles by content.
+// ContentLimited reports whether the scope hides titles by genre.
 func (s Scope) ContentLimited() bool {
-	_, ok := ratingNames[s.MaxRating]
-	return ok || len(s.BlockedGenres) > 0
+	return len(s.BlockedGenres) > 0
 }
 
 // ScopeOf is a group's scope.
@@ -144,7 +100,7 @@ func ScopeOf(g *model.Group) Scope {
 	if g == nil {
 		return Scope{}
 	}
-	return Scope{IncludeTags: g.IncludeTags, ExcludeTags: g.ExcludeTags, RootFolders: g.RootFolders, MaxRating: g.MaxRating, BlockedGenres: g.BlockedGenres}
+	return Scope{IncludeTags: g.IncludeTags, ExcludeTags: g.ExcludeTags, RootFolders: g.RootFolders, BlockedGenres: g.BlockedGenres}
 }
 
 // Limited reports whether the scope hides anything.
@@ -162,7 +118,7 @@ func (s Scope) Allows(ser *model.Series) bool {
 	}
 	if s.ContentLimited() {
 		md := ser.Metadata
-		if !s.AllowsContent(md.AgeRating, false, append(append([]string{}, md.Genres...), md.Tags...)) {
+		if !s.AllowsContent(append(append([]string{}, md.Genres...), md.Tags...)) {
 			return false
 		}
 	}
@@ -240,10 +196,10 @@ func (p *Principal) Sees(ser *model.Series) bool {
 	}
 	if ser != nil && ser.Preview {
 		// previews are opened from search, outside any library scope, but
-		// not past the group's content limits
+		// not past the group's hidden genres
 		md := ser.Metadata
 		return (p.Can(RequestsCreate) || p.Can(RequestsManage) || p.Can(LibraryAdd)) &&
-			p.Scope.AllowsContent(md.AgeRating, false, append(append([]string{}, md.Genres...), md.Tags...)) || p.Can(LibraryAdd)
+			p.Scope.AllowsContent(append(append([]string{}, md.Genres...), md.Tags...)) || p.Can(LibraryAdd)
 	}
 	return p.Scope.Allows(ser)
 }

@@ -5826,7 +5826,6 @@ export interface components {
             jobs: number;
         };
         ComicInfo: {
-            AgeRating: string;
             CommunityRating: string;
             /** Format: int64 */
             Count: number;
@@ -6532,8 +6531,6 @@ export interface components {
             /** Format: int64 */
             id: number;
             includeTags: number[];
-            /** @enum {string} */
-            maxRating: "" | "all" | "teen" | "mature";
             name: string;
             permissions: string[];
             rootFolders: number[];
@@ -6546,11 +6543,6 @@ export interface components {
             excludeTags?: number[];
             /** @description Only series with any of these tags (empty = all) */
             includeTags?: number[];
-            /**
-             * @description Highest content rating members see (empty: no limit)
-             * @enum {string}
-             */
-            maxRating?: "" | "all" | "teen" | "mature";
             name: string;
             permissions?: string[];
             /** @description Only series in these root folders (empty = all) */
@@ -6566,8 +6558,6 @@ export interface components {
             /** Format: int64 */
             id: number;
             includeTags: number[];
-            /** @enum {string} */
-            maxRating: "" | "all" | "teen" | "mature";
             /** Format: int64 */
             members: number;
             name: string;
@@ -7017,7 +7007,6 @@ export interface components {
         LookupResult: {
             adaptations?: components["schemas"]["Adaptation"][];
             adult?: boolean;
-            ageRating?: string;
             also?: components["schemas"]["MetadataRef"][];
             altTitles?: string[];
             artists?: string[];
@@ -7187,7 +7176,6 @@ export interface components {
         MetadataOption: {
             adaptations?: components["schemas"]["Adaptation"][];
             adult?: boolean;
-            ageRating?: string;
             altTitles?: string[];
             artists?: string[];
             authors?: string[];
@@ -7224,8 +7212,7 @@ export interface components {
             year?: number;
         };
         MetadataPicks: {
-            ageRating?: string;
-            automatic?: ("title" | "description" | "coverUrl" | "status" | "year" | "ageRating" | "genres" | "tags")[];
+            automatic?: ("title" | "description" | "coverUrl" | "status" | "year" | "genres" | "tags")[];
             coverUrl?: string;
             description?: string;
             from?: {
@@ -8227,7 +8214,6 @@ export interface components {
         RecommendationItem: {
             adaptations?: components["schemas"]["Adaptation"][];
             adult?: boolean;
-            ageRating?: string;
             also?: components["schemas"]["MetadataRef"][];
             altTitles?: string[];
             artists?: string[];
@@ -8764,7 +8750,6 @@ export interface components {
         };
         SeriesMetadata: {
             adaptations?: components["schemas"]["Adaptation"][];
-            ageRating?: string;
             altTitles?: string[];
             artists?: string[];
             authors?: string[];
@@ -9735,8 +9720,6 @@ export interface components {
             kind: "series" | "chapter";
         };
         UpdateRequest: {
-            /** @enum {string} */
-            ageRating?: "" | "Everyone" | "Teen" | "Mature 17+" | "Adults Only 18+";
             blockedScanlators?: string[];
             description?: string;
             language?: string;

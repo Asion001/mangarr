@@ -24,31 +24,26 @@ func TestBundles(t *testing.T) {
 	}
 }
 
-// TestContentLimits: a group's highest rating and hidden genres hide titles.
+// TestContentLimits: a group's hidden genres hide titles.
 func TestContentLimits(t *testing.T) {
-	if RatingOf("Adults Only 18+", false, nil) != RatingAdult || RatingOf("", false, []string{"Ecchi"}) != RatingMature || RatingOf("", false, []string{"Action"}) != RatingAll {
-		t.Fatal("ratings")
-	}
-	teen := Scope{MaxRating: "teen", BlockedGenres: []string{"gore"}}
+	sc := Scope{BlockedGenres: []string{"gore"}}
 	for _, c := range []struct {
-		rating string
 		genres []string
 		ok     bool
 	}{
-		{"", []string{"Action"}, true},
-		{"Teen", nil, true},
-		{"", []string{"Ecchi"}, false},
-		{"Adults Only 18+", nil, false},
-		{"", []string{"Gore"}, false},
+		{[]string{"Action"}, true},
+		{nil, true},
+		{[]string{"Gore"}, false},
+		{[]string{"Drama", " gore "}, false},
 	} {
-		if got := teen.AllowsContent(c.rating, false, c.genres); got != c.ok {
-			t.Errorf("%q %v: %v", c.rating, c.genres, got)
+		if got := sc.AllowsContent(c.genres); got != c.ok {
+			t.Errorf("%v: %v", c.genres, got)
 		}
 	}
-	if !(Scope{}).AllowsContent("Adults Only 18+", true, []string{"Hentai"}) {
+	if !(Scope{}).AllowsContent([]string{"Hentai"}) {
 		t.Error("no limit hides something")
 	}
-	if !teen.Limited() || (Scope{}).Limited() {
+	if !sc.Limited() || (Scope{}).Limited() {
 		t.Error("Limited")
 	}
 }

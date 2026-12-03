@@ -18,7 +18,7 @@ import (
 // an edition (a lock) stays that edition's.
 
 // sharedFields are the metadata lock and provenance names of what editions share.
-var sharedFields = []string{"status", "year", "authors", "artists", "genres", "tags", "publisher", "coverUrl", "ageRating", "format", "adaptations"}
+var sharedFields = []string{"status", "year", "authors", "artists", "genres", "tags", "publisher", "coverUrl", "format", "adaptations"}
 
 // overlayShared copies the shared info of a title's first edition onto
 // another edition and reports whether that changed it.
@@ -48,7 +48,6 @@ func overlayShared(dst, first *model.Series) bool {
 	list("tags", &d.Tags, f.Tags)
 	str("publisher", &d.Publisher, f.Publisher)
 	str("coverUrl", &d.CoverURL, f.CoverURL)
-	str("ageRating", &d.AgeRating, f.AgeRating)
 	str("format", &d.Format, f.Format)
 	if f.TotalChapters > 0 {
 		d.TotalChapters = f.TotalChapters

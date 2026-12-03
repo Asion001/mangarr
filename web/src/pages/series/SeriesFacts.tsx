@@ -41,7 +41,6 @@ export function Facts({ series: s, manage }: { series: Series; manage: boolean }
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-sm">
       {md.altTitles && md.altTitles.length > 0 && row(t("Also known as"), md.altTitles.slice(0, 6).join(" · "))}
       {s.readingDirection && row(t("Direction"), label(directionNames[s.readingDirection] ?? s.readingDirection))}
-      {md.ageRating && row(t("Age rating"), md.ageRating, "text-warn")}
       {sameCredits ? row(t("Story & art"), authors.join(", ")) : (
         <>
           {authors.length > 0 && row(t("Story"), authors.join(", "))}

@@ -46,9 +46,7 @@ type Group struct {
 	IncludeTags []int64 `bun:"include_tags,notnull" json:"includeTags"`
 	ExcludeTags []int64 `bun:"exclude_tags,notnull" json:"excludeTags"`
 	RootFolders []int64 `bun:"root_folders,notnull" json:"rootFolders"`
-	// MaxRating is the highest content rating members see ("all", "teen",
-	// "mature"; empty: no limit) and BlockedGenres genres or tags they never see.
-	MaxRating     string   `bun:"max_rating,notnull" json:"maxRating" enum:",all,teen,mature"`
+	// BlockedGenres are genres or tags members never see.
 	BlockedGenres []string `bun:"blocked_genres,notnull" json:"blockedGenres"`
 	// AutoApproveRequests adds members' requests without a manager.
 	AutoApproveRequests bool      `bun:"auto_approve_requests,notnull" json:"autoApproveRequests"`
@@ -635,7 +633,6 @@ type SeriesMetadata struct {
 	CoverURL    string            `json:"coverUrl,omitempty"`
 	Links       map[string]string `json:"links,omitempty"`       // label -> url
 	ExternalIDs map[string]string `json:"externalIds,omitempty"` // "anilist" -> "30013"
-	AgeRating   string            `json:"ageRating,omitempty"`
 	// Ratings are the community scores of the title, by provider ("anilist").
 	Ratings       map[string]Rating `json:"ratings,omitempty"`
 	Format        string            `json:"format,omitempty"` // manga | manhwa | manhua | comic | oneshot

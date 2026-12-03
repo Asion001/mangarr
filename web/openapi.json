@@ -2343,9 +2343,6 @@
       "ComicInfo": {
         "additionalProperties": false,
         "properties": {
-          "AgeRating": {
-            "type": "string"
-          },
           "CommunityRating": {
             "type": "string"
           },
@@ -2457,7 +2454,6 @@
           "Format",
           "Manga",
           "SeriesGroup",
-          "AgeRating",
           "CommunityRating"
         ],
         "type": "object"
@@ -4640,15 +4636,6 @@
             },
             "type": "array"
           },
-          "maxRating": {
-            "enum": [
-              "",
-              "all",
-              "teen",
-              "mature"
-            ],
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -4673,7 +4660,6 @@
           "includeTags",
           "excludeTags",
           "rootFolders",
-          "maxRating",
           "blockedGenres",
           "autoApproveRequests",
           "createdAt"
@@ -4708,16 +4694,6 @@
               "type": "integer"
             },
             "type": "array"
-          },
-          "maxRating": {
-            "description": "Highest content rating members see (empty: no limit)",
-            "enum": [
-              "",
-              "all",
-              "teen",
-              "mature"
-            ],
-            "type": "string"
           },
           "name": {
             "minLength": 1,
@@ -4780,15 +4756,6 @@
             },
             "type": "array"
           },
-          "maxRating": {
-            "enum": [
-              "",
-              "all",
-              "teen",
-              "mature"
-            ],
-            "type": "string"
-          },
           "members": {
             "format": "int64",
             "type": "integer"
@@ -4818,7 +4785,6 @@
           "includeTags",
           "excludeTags",
           "rootFolders",
-          "maxRating",
           "blockedGenres",
           "autoApproveRequests",
           "createdAt"
@@ -6238,9 +6204,6 @@
           "adult": {
             "type": "boolean"
           },
-          "ageRating": {
-            "type": "string"
-          },
           "also": {
             "items": {
               "$ref": "#/components/schemas/MetadataRef"
@@ -6846,9 +6809,6 @@
           "adult": {
             "type": "boolean"
           },
-          "ageRating": {
-            "type": "string"
-          },
           "altTitles": {
             "items": {
               "type": "string"
@@ -6967,9 +6927,6 @@
       "MetadataPicks": {
         "additionalProperties": false,
         "properties": {
-          "ageRating": {
-            "type": "string"
-          },
           "automatic": {
             "items": {
               "enum": [
@@ -6978,7 +6935,6 @@
                 "coverUrl",
                 "status",
                 "year",
-                "ageRating",
                 "genres",
                 "tags"
               ],
@@ -10283,9 +10239,6 @@
           "adult": {
             "type": "boolean"
           },
-          "ageRating": {
-            "type": "string"
-          },
           "also": {
             "items": {
               "$ref": "#/components/schemas/MetadataRef"
@@ -12101,9 +12054,6 @@
               "$ref": "#/components/schemas/Adaptation"
             },
             "type": "array"
-          },
-          "ageRating": {
-            "type": "string"
           },
           "altTitles": {
             "items": {
@@ -15382,16 +15332,6 @@
       "UpdateRequest": {
         "additionalProperties": false,
         "properties": {
-          "ageRating": {
-            "enum": [
-              "",
-              "Everyone",
-              "Teen",
-              "Mature 17+",
-              "Adults Only 18+"
-            ],
-            "type": "string"
-          },
           "blockedScanlators": {
             "items": {
               "type": "string"

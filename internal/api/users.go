@@ -63,7 +63,6 @@ type groupInput struct {
 	ExcludeTags         []int64  `json:"excludeTags,omitempty" doc:"Never series with these tags"`
 	RootFolders         []int64  `json:"rootFolders,omitempty" doc:"Only series in these root folders (empty = all)"`
 	AutoApproveRequests bool     `json:"autoApproveRequests,omitempty"`
-	MaxRating           string   `json:"maxRating,omitempty" enum:",all,teen,mature" doc:"Highest content rating members see (empty: no limit)"`
 	BlockedGenres       []string `json:"blockedGenres,omitempty" doc:"Genres or tags members never see"`
 }
 
@@ -248,7 +247,7 @@ func (s *Server) registerUsers() {
 			}
 			g := model.Group{Name: strings.TrimSpace(in.Body.Name), Permissions: in.Body.Permissions, IncludeTags: nonNilIDs(in.Body.IncludeTags),
 				ExcludeTags: nonNilIDs(in.Body.ExcludeTags), RootFolders: nonNilIDs(in.Body.RootFolders), AutoApproveRequests: in.Body.AutoApproveRequests,
-				MaxRating: in.Body.MaxRating, BlockedGenres: cleanGenres(in.Body.BlockedGenres), CreatedAt: time.Now().UTC()}
+				BlockedGenres: cleanGenres(in.Body.BlockedGenres), CreatedAt: time.Now().UTC()}
 			if g.Permissions == nil {
 				g.Permissions = []string{}
 			}
@@ -272,14 +271,14 @@ func (s *Server) registerUsers() {
 			}
 			g.Name, g.Permissions, g.AutoApproveRequests = strings.TrimSpace(in.Body.Name), in.Body.Permissions, in.Body.AutoApproveRequests
 			g.IncludeTags, g.ExcludeTags, g.RootFolders = nonNilIDs(in.Body.IncludeTags), nonNilIDs(in.Body.ExcludeTags), nonNilIDs(in.Body.RootFolders)
-			g.MaxRating, g.BlockedGenres = in.Body.MaxRating, cleanGenres(in.Body.BlockedGenres)
+			g.BlockedGenres = cleanGenres(in.Body.BlockedGenres)
 			if g.Permissions == nil {
 				g.Permissions = []string{}
 			}
 			if g.Builtin == model.GroupAdmins {
 				// admins always have everything and see everything
 				g.Permissions, g.IncludeTags, g.ExcludeTags, g.RootFolders = []string{access.Admin}, []int64{}, []int64{}, []int64{}
-				g.MaxRating, g.BlockedGenres = "", []string{}
+				g.BlockedGenres = []string{}
 			}
 			if _, err := db.NewUpdate().Model(&g).WherePK().Exec(ctx); err != nil {
 				return nil, huma.Error409Conflict("a group with that name exists")

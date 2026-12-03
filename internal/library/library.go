@@ -162,8 +162,7 @@ func (l *Library) WriteSidecars(ctx context.Context, s *model.Series, fallbackCo
 		b, err := comicinfo.BuildSeriesJSON(comicinfo.SeriesInput{
 			Title: s.Title, ID: id, Publisher: s.Metadata.Publisher, Year: s.Metadata.Year, Description: s.Metadata.Description,
 			CoverURL: s.Metadata.CoverURL, TotalCount: s.Metadata.TotalChapters,
-			Ended:     s.Status == model.StatusCompleted || s.Status == model.StatusCancelled,
-			AgeRating: s.Metadata.AgeRating,
+			Ended: s.Status == model.StatusCompleted || s.Status == model.StatusCancelled,
 		})
 		if err == nil {
 			err = writeAtomic(filepath.Join(dir, "series.json"), b, fmode)

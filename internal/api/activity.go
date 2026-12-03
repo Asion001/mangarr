@@ -9,7 +9,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Asion001/mangarr/internal/access"
-	"github.com/Asion001/mangarr/internal/catalogs"
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/history"
 	"github.com/Asion001/mangarr/internal/model"
@@ -308,20 +307,4 @@ func (s *Server) registerActivity() {
 			}
 			return &struct{ Body []WantedItem }{items}, toHTTPError(err)
 		})
-}
-
-// withoutAdultCatalogs drops NSFW catalogs for people whose group stops
-// short of adult titles.
-func withoutAdultCatalogs(ctx context.Context, targets []catalogs.Catalog) []catalogs.Catalog {
-	sc := access.From(ctx).ContentScope()
-	if sc == nil || sc.AllowsContent("", true, nil) {
-		return targets
-	}
-	out := targets[:0:0]
-	for _, c := range targets {
-		if !c.NSFW {
-			out = append(out, c)
-		}
-	}
-	return out
 }

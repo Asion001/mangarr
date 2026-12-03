@@ -38,7 +38,6 @@ type ComicInfo struct {
 	Format      string   `xml:"Format,omitempty"`
 	Manga       string   `xml:"Manga,omitempty"`
 	SeriesGroup string   `xml:"SeriesGroup,omitempty"`
-	AgeRating   string   `xml:"AgeRating,omitempty"`
 	// CommunityRating is out of 5, with one decimal.
 	CommunityRating string `xml:"CommunityRating,omitempty"`
 }
@@ -60,7 +59,6 @@ type Input struct {
 	PageCount        int
 	Language         string
 	ReadingDirection string // rtl, ltr, vertical, webtoon
-	AgeRating        string
 	// Score is the community score out of 10 (0: none).
 	Score       float64
 	TotalCount  int // set when the series has ended
@@ -89,7 +87,6 @@ func Build(in Input) ComicInfo {
 		Web:         strings.Join(nonEmpty(in.WebLinks), " "),
 		PageCount:   in.PageCount,
 		LanguageISO: in.Language,
-		AgeRating:   in.AgeRating,
 	}
 	if in.Score > 0 {
 		ci.CommunityRating = strconv.FormatFloat(math.Round(in.Score*5)/10, 'f', 1, 64)
@@ -139,25 +136,6 @@ func nonEmpty(xs []string) []string {
 	return out
 }
 
-// AgeRatingFor maps an adult flag / content rating to a ComicInfo AgeRating
-// value understood by both Komga and Kavita.
-func AgeRatingFor(adult bool, rating string) string {
-	switch strings.ToLower(rating) {
-	case "everyone", "safe", "all":
-		return "Everyone"
-	case "teen", "suggestive":
-		return "Teen"
-	case "mature", "mature 17+", "erotica":
-		return "Mature 17+"
-	case "adult", "adults only 18+", "pornographic":
-		return "Adults Only 18+"
-	}
-	if adult {
-		return "Adults Only 18+"
-	}
-	return ""
-}
-
 // ---- series.json (Mylar schema, read by Komga) --------------------------------
 
 type SeriesJSON struct {
@@ -195,7 +173,6 @@ type SeriesInput struct {
 	TotalCount  int
 	Ended       bool
 	Adult       bool
-	AgeRating   string
 }
 
 // BuildSeriesJSON renders series.json bytes.
@@ -220,22 +197,5 @@ func BuildSeriesJSON(in SeriesInput) ([]byte, error) {
 		Year: in.Year, DescriptionText: in.Description, BookType: "Print",
 		ComicImage: in.CoverURL, TotalIssues: in.TotalCount, PublicationRun: run, Status: status,
 	}
-	if ar := mylarAgeRating(in.Adult, in.AgeRating); ar != "" {
-		md.AgeRating = &ar
-	}
 	return json.MarshalIndent(SeriesJSON{Version: "1.0.2", Metadata: md}, "", "  ")
-}
-
-func mylarAgeRating(adult bool, rating string) string {
-	switch AgeRatingFor(adult, rating) {
-	case "Everyone":
-		return "All"
-	case "Teen":
-		return "12+"
-	case "Mature 17+":
-		return "17+"
-	case "Adults Only 18+":
-		return "Adult"
-	}
-	return ""
 }

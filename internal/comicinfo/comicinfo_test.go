@@ -17,7 +17,7 @@ func sample() Input {
 		Summary: "Pirates & <treasure>", Authors: []string{"Oda Eiichiro", "oda eiichiro"}, Artists: []string{"Oda Eiichiro"},
 		Scanlator: "TCB Scans", Genres: []string{"Action", "Adventure"}, Tags: []string{"Pirates"},
 		WebLinks: []string{"https://mangadex.org/title/x", "https://anilist.co/manga/30013"}, PageCount: 17,
-		Language: "en", ReadingDirection: "rtl", AgeRating: "Teen", Score: 8.47, ReleaseDate: &d,
+		Language: "en", ReadingDirection: "rtl", Score: 8.47, ReleaseDate: &d,
 	}
 }
 
@@ -68,7 +68,7 @@ func TestXSD(t *testing.T) {
 }
 
 func TestSeriesJSONHasRequiredFields(t *testing.T) {
-	b, err := BuildSeriesJSON(SeriesInput{Title: "One Piece", ID: "anilist:30013", Year: 1997, Description: "d", CoverURL: "c", AgeRating: "Teen"})
+	b, err := BuildSeriesJSON(SeriesInput{Title: "One Piece", ID: "anilist:30013", Year: 1997, Description: "d", CoverURL: "c"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestSeriesJSONHasRequiredFields(t *testing.T) {
 			t.Errorf("missing required key %s", k)
 		}
 	}
-	if md["status"] != "Continuing" || md["age_rating"] != "12+" || md["volume"] != nil {
+	if md["status"] != "Continuing" || md["age_rating"] != nil || md["volume"] != nil {
 		t.Errorf("unexpected: %v", md)
 	}
 }

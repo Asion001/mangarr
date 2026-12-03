@@ -258,7 +258,7 @@ func (m *Module) convert(item manga, requestedLanguage string) metadata.SeriesMe
 	}
 	for _, g := range item.Genres {
 		if g.Name == "Hentai" || g.Name == "Erotica" {
-			out.Adult, out.AgeRating = true, metadata.RatingAdult
+			out.Adult = true
 		}
 	}
 	if len(item.Publishers) > 0 {
