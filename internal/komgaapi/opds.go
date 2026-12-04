@@ -11,7 +11,6 @@ import (
 	"image/jpeg"
 	"net/http"
 	"net/url"
-	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,7 +129,8 @@ func (h *opdsHandlers) libraries(w http.ResponseWriter, r *http.Request) {
 		if err := h.s.deps.DB.NewSelect().Model(&folder).Where("id = ?", si.Series.RootFolderID).Scan(r.Context()); err != nil {
 			continue
 		}
-		entries = append(entries, atomEntry{Title: path.Base(folder.Path), ID: fmt.Sprintf("urn:mangarr:library:%d", folder.ID), Updated: time.Now().UTC().Format(time.RFC3339), Links: []atomLink{link("subsection", fmt.Sprintf("/opds/libraries/%d", folder.ID), "application/atom+xml;profile=opds-catalog;kind=acquisition", folder.Path)}})
+		name := libraryFrom(folder).Name
+		entries = append(entries, atomEntry{Title: name, ID: fmt.Sprintf("urn:mangarr:library:%d", folder.ID), Updated: time.Now().UTC().Format(time.RFC3339), Links: []atomLink{link("subsection", fmt.Sprintf("/opds/libraries/%d", folder.ID), "application/atom+xml;profile=opds-catalog;kind=acquisition", name)}})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Title < entries[j].Title })
 	start, end := pageBounds(r, len(entries))

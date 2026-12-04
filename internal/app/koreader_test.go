@@ -128,6 +128,10 @@ func TestKOReaderFeedsAndSync(t *testing.T) {
 				e.App.Komga.Handler().ServeHTTP(rec, req)
 				return rec
 			}
+			// a library is listed by its name, not its folder
+			if _, err := e.App.DB.NewUpdate().Model((*model.RootFolder)(nil)).Set("name = ?", "Manga shelf").Where("id = ?", e.RFID).Exec(e.Ctx); err != nil {
+				t.Fatal(err)
+			}
 			feed := request(http.MethodGet, "/opds/libraries", "", nil)
 			if feed.Code != 200 {
 				t.Fatalf("libraries: %d %s", feed.Code, feed.Body.String())
@@ -141,7 +145,7 @@ func TestKOReaderFeedsAndSync(t *testing.T) {
 			if err := xml.Unmarshal(feed.Body.Bytes(), &parsed); err != nil {
 				t.Fatalf("invalid Atom: %v", err)
 			}
-			if len(parsed.Entries) != 1 || parsed.Entries[0].Title != "manga" {
+			if len(parsed.Entries) != 1 || parsed.Entries[0].Title != "Manga shelf" || strings.Contains(feed.Body.String(), e.Root) {
 				t.Fatalf("visibility leaked or library missing: %+v", parsed.Entries)
 			}
 			library := request(http.MethodGet, "/opds/libraries/"+strconv.FormatInt(e.RFID, 10)+"?_count=100", "", nil)
