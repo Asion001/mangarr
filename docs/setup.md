@@ -6,7 +6,7 @@ reverse proxy in front ([reverse-proxy.md](reverse-proxy.md)).
 
 ## 1. Folders and permissions
 
-Pick one library root per language, e.g. `/data/storage/manga/en`. mangarr
+Pick a folder for the library, e.g. `/data/storage/manga`. mangarr
 writes there (read-write); Komga/Kavita only read it (`:ro`). Run mangarr and
 the reader server with the same UID/GID (`user: "1000:1000"`) and keep the
 default file mode `0664` / dir mode `0775`.
@@ -48,7 +48,7 @@ when it loads pages. mangarr itself speaks HTTP/1.1 and cleartext HTTP/2
 1. Create the admin account in the UI. The Series page then shows a setup
    checklist that does steps 2, 3 and 5 in place; the settings pages below
    do the same with every option.
-2. Settings → Media management → add the root folder(s). Keep the default
+2. Settings → Media management → add a library (see *Libraries* below). Keep the default
    naming `{Series Title} Ch.{Chapter:0000}`; don't put scanlator, source or
    volume in file names.
 3. Settings → Source modules → add *mangarr sources*: the
@@ -110,10 +110,35 @@ links to both.
   answer with 429 or Cloudflare errors are paused on their own, from 5 minutes
   doubling up to 2 hours.
 
+### Libraries
+
+A library is a named folder on a storage (Settings → Media management →
+**Libraries**): for example *Manga* at `manga`, *Webtoons* at `webtoons` and
+*Adult* at `adult`. Each one has:
+
+- **Languages**: *Any language* takes titles in every language; otherwise it
+  takes only the languages listed. *Subfolder per language* keeps each
+  language in its own folder (`manga/en/<Series>`, `manga/ja/<Series>`).
+- **Who sees it**: everyone, or only the groups and users listed, each
+  optionally limited to some languages. There is no adult flag: an adult
+  library is a library only some people see.
+
+When you add a title or a language edition, you pick the library among those
+that take its language; Language defaults (below) choose the one picked
+first. A title may be in several libraries (an English edition in *Manga*,
+a Korean one in *Webtoons*): Library check lists them, to keep, merge or move.
+
+**The languages you read**: My account → *Languages* picks the edition
+languages each person reads, in order, for every library or per library.
+Editions in other languages are hidden for them, within what their access
+allows; the order is also how reading apps choose an edition, unless a
+device sets its own. Administrators and people who manage the library still
+see every language.
+
 ### Priorities per language and library
 
 The catalog order is the global default. On Sources → My catalogs, **Order
-for** picks one language or one root folder to give its own order (the
+for** picks one language or one library to give its own order (the
 library order wins over the language order); catalogs not listed keep their
 global place, and *Use the global order* drops it again. Series added
 afterwards inherit it. Series that already have their own order keep it; the
@@ -122,7 +147,7 @@ shared order, which changes only the order: it links no source and starts no
 download.
 
 Settings → Search & throttling → **Language defaults** sets, per language,
-which catalogs an added series gets, and its root folder, profile and reading
+which catalogs an added series gets, and its library, profile and reading
 direction.
 
 ### One title, several languages
@@ -143,14 +168,16 @@ from every provider it is linked to, with your own edits locked.
 
 - **The Metadata window** on a title page changes the match, or picks the
   cover (MangaDex volume covers too), description, genres and tags, title,
-  status, year or **age rating** from any linked provider. Picks are locked so
+  status or year from any linked provider. Picks are locked so
   a refresh keeps them; *Back to automatic* hands them back.
 - **Ratings**: each provider's community score is kept on the title, and
   Settings → Metadata picks the score the library shows (the providers'
   average, the primary's, or none), optionally written to ComicInfo.
 - **Library check** (in the menu) finds duplicate titles, titles without
-  metadata, and titles linked only to lower providers, with what the primary
-  has for them, to move them over in a batch.
+  metadata, titles linked only to lower providers (with what the primary
+  has for them, to move them over in a batch), and titles kept in several
+  libraries. Those are allowed and never merged by themselves: keep them,
+  keep one copy, or move both into one library.
 - While NSFW is hidden (Settings → Search & throttling), adult titles are
   left out of metadata searches, matches and recommendations too.
 
@@ -302,7 +329,8 @@ devices and their own notifications. The library itself is shared.
    Reading the library they can see, their own progress and their own account
    need no permission. Built-in **Admins** and **Users** can't be deleted.
 3. **What they see**: a group can be limited to series with certain tags,
-   without others, or in certain root folders. Series outside it don't exist
+   without others. Libraries are given to groups and users on the library
+   itself (*Libraries* in §4). Series outside what they see don't exist
    for its members — not in the library, the web reader, the Komga API or the
    search.
 4. **Their own progress**: progress belongs to the account. Progress from
@@ -347,7 +375,7 @@ the run of the library.
   it, tick requests (or select all that match) and **Decline**, change their
   **Language** or **Delete** them together. Administrators also get **Find
   sources and add**: the requests become an import on the **Import** page,
-  where sources are found by title first, then you pick the root folder,
+  where sources are found by title first, then you pick the library,
   profile and what to monitor, check the matches (filter by who asked) and
   add them in one go. Each requester gets one message listing what was added
   instead of one per title. Deleting that import puts the requests back.
@@ -921,13 +949,13 @@ and retry. Previews on the profile page still run on the server.
 
 ## 13. Moving and renaming
 
-- **Move a series** to another root folder or folder name: Edit on the series
+- **Move a series** to another library or folder name: Edit on the series
   page, or select several on the Series page (*Select* → *Move…*). Files move
   in the background (copied, verified and then deleted when the destination is
   on another disk); downloads for that series wait meanwhile. Turn off *Move
   the files* when you already moved them by hand.
-- **Move a whole root folder**: Settings → Media management → the folder icon
-  on a root folder. Update library server path mappings afterwards.
+- **Move a whole library**: Settings → Media management → Edit on a library,
+  then change its path or storage with *Move the files* on. Update library server path mappings afterwards.
 - **Rename files** after changing the naming format: series page → *Rename
   files* (or several at once from the Series page), with a preview. Folders can
   follow title changes (Media management → *Rename a series folder when its
@@ -939,19 +967,19 @@ and retry. Previews on the profile page still run on the server.
 
 ### Storages: disks and S3-compatible buckets
 
-Every root folder is kept on a **storage**: a folder on this server (for
+Every library is kept on a **storage**: a folder on this server (for
 example an HDD at `/mnt/hdd` and an SSD at `/mnt/ssd`) or an S3-compatible
-bucket. Settings → Media lists them; one is the **primary**, where new root
-folders go unless you pick another. A root folder's path is relative to its
+bucket. Settings → Media lists them; one is the **primary**, where new
+libraries go unless you pick another. A library's path is relative to its
 storage: `manga/en` on the storage `hdd` is `/mnt/hdd/manga/en`, and in a
 bucket it is the key prefix `manga/en`. The database, caches and download
 staging stay in the data folder; the recycle bin follows the primary
 storage. Pages are read from a bucket with ranged requests, so opening a
-page doesn't fetch the whole chapter. Change location on a root folder
-moves it to another storage (its series are copied, checked, then removed
+page doesn't fetch the whole chapter. Changing a library's storage
+moves it there (its series are copied, checked, then removed
 from the old one).
 
-**storage.json.** Storages, the primary and root folders can be declared in
+**storage.json.** Storages, the primary and libraries (`rootFolders`) can be declared in
 `<data folder>/storage.json` (`/config/storage.json` in Docker), or a file
 `MANGARR_STORAGE_FILE` points at, e.g. a Kubernetes ConfigMap. It is applied
 at every start; what it declares shows locked in the UI. `${VAR}` is
@@ -968,19 +996,23 @@ replaced by that variable, so secrets can stay in the environment:
       "publicEndpoint": "", "pathStyle": true }
   ],
   "rootFolders": [
-    { "storage": "hdd", "path": "manga", "language": "*" },
-    { "storage": "bucket", "path": "manga/ja", "language": "ja" }
+    { "storage": "hdd", "path": "manga", "name": "Manga", "language": "*" },
+    { "storage": "bucket", "path": "webtoons", "name": "Webtoons", "language": "ko,ja" }
   ]
 }
 ```
 
+`language` is `*` for any language with a subfolder per language, or the
+codes the library takes (`"en"`, `"ko,ja"`); `languages` and
+`languageFolders` say the same in full. Leaving them out takes any
+language. Who sees a library is set in the UI.
 `MANGARR_ROOT_FOLDERS` takes a storage too: `hdd:manga|*`. With
-`MANGARR_STORAGE_LOCKED=true` storages, the primary and which storage a root
-folder is on can only be set this way; the UI and API show them read-only.
+`MANGARR_STORAGE_LOCKED=true` storages, the primary and which storage a
+library is on can only be set this way; the UI and API show them read-only.
 
 The older `MANGARR_STORAGE=s3` and `MANGARR_S3_*` variables still work for
 one upgrade: at start the bucket they name is saved as a storage ("Primary
-bucket"), made the primary, and given the root folders that relied on it;
+bucket"), made the primary, and given the libraries that relied on it;
 the variables can then be removed.
 
 To move an existing library into a bucket:
@@ -1069,7 +1101,7 @@ manga in the background:
   read chapters are merged. Manga that appear twice (the same series at two
   sources) become one series with both sources.
 
-Options (per import): root folder and profile (overridable per category),
+Options (per import): library and profile (overridable per category),
 categories as tags, only library manga (not history), and **monitoring from
 the first unread chapter**, so read chapters aren't downloaded again. Read
 chapters are imported for a reader (a new "Mihon backup" reader by default;

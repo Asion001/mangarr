@@ -25,9 +25,9 @@ Lists are comma-separated (`a,b,c`) or JSON; key/value settings use `key=value,k
 | `MANGARR_TRUSTED_PROXIES` | `private` | Reverse proxies whose X-Forwarded-For/-Proto/-Host headers are believed: addresses or CIDR ranges, comma-separated; private = loopback and private networks; none = no proxy. |
 | `MANGARR_FRAME_ANCESTORS` | `'self'` | Sites that may show the UI in a frame (e.g. a dashboard): origins separated by spaces, or * for any (Content-Security-Policy frame-ancestors). |
 | `MANGARR_KOMGA_LISTEN` | `:25600` | Listen address of the Komga-compatible API for reading apps (when enabled in Settings → Reading apps). |
-| `MANGARR_STORAGE_FILE` | `$MANGARR_DATA_DIR/storage.json` | storage.json: storages (local folders, S3 buckets), the primary one and root folders, applied at every start and locked in the UI. ${VAR} in it is replaced by that variable, for secrets. |
-| `MANGARR_STORAGE_LOCKED` | `false` | true: storages, the primary storage and which storage a root folder is on can only be set with storage.json and variables (Kubernetes and similar deployments); the UI and API show them read-only. |
-| `MANGARR_STORAGE` | `local` | Deprecated (storages are set in Settings → Media or storage.json): s3 saves the bucket from the MANGARR_S3_* variables once as a storage, made the primary, holding the root folders that had no storage. |
+| `MANGARR_STORAGE_FILE` | `$MANGARR_DATA_DIR/storage.json` | storage.json: storages (local folders, S3 buckets), the primary one and libraries, applied at every start and locked in the UI. ${VAR} in it is replaced by that variable, for secrets. |
+| `MANGARR_STORAGE_LOCKED` | `false` | true: storages, the primary storage and which storage a library is on can only be set with storage.json and variables (Kubernetes and similar deployments); the UI and API show them read-only. |
+| `MANGARR_STORAGE` | `local` | Deprecated (storages are set in Settings → Media or storage.json): s3 saves the bucket from the MANGARR_S3_* variables once as a storage, made the primary, holding the libraries that had no storage. |
 | `MANGARR_S3_ENDPOINT` | `` | S3 service URL, e.g. https://s3.example.com (empty: AWS in MANGARR_S3_REGION). |
 | `MANGARR_S3_BUCKET` | `` | Bucket that holds the library. |
 | `MANGARR_S3_REGION` | `us-east-1` | Region the requests are signed for (some services want auto). |
@@ -36,7 +36,7 @@ Lists are comma-separated (`a,b,c`) or JSON; key/value settings use `key=value,k
 | `MANGARR_S3_SECRET_ACCESS_KEY` | `` | Secret key (AWS_SECRET_ACCESS_KEY is used when unset). |
 | `MANGARR_S3_PUBLIC_ENDPOINT` | `` | The S3 service URL as reading devices reach it, for the signed links whole-chapter downloads are sent to (MANGARR_S3_ENDPOINT when empty). |
 | `MANGARR_S3_PATH_STYLE` | `true` | Address the bucket as &lt;endpoint&gt;/&lt;bucket&gt; (most self-hosted services) instead of &lt;bucket&gt;.&lt;endpoint&gt;. |
-| `MANGARR_ROOT_FOLDERS` | `` | Root folders to create and lock, comma-separated; append \|lang to set a language (/data/manga/ja\|ja), or \|* for the automatic folder that gets a subfolder per language (/data/manga\|*). |
+| `MANGARR_ROOT_FOLDERS` | `` | Libraries to create and lock, comma-separated; append \|lang to take only that language (/data/webtoons\|ko), or \|* for any language with a subfolder per language (/data/manga\|*). Without either a library takes any language. |
 
 ## Workers (`MANGARR_MODE=worker`)
 
@@ -87,7 +87,7 @@ Read wherever the engine runs: in the server, or on a worker with the upscale ro
 | `MANGARR_MEDIA_SERIES_FOLDER_FORMAT` | string | `{Series Title}` | Folder name template for new series. |
 | `MANGARR_MEDIA_RECYCLE_BIN_PATH` | string | `` | Where replaced and cleaned files go (empty = &lt;data dir&gt;/recycle). |
 | `MANGARR_MEDIA_RECYCLE_BIN_DAYS` | int | `7` | Purge recycled files older than N days (0 = never). |
-| `MANGARR_MEDIA_MIN_FREE_SPACE_MB` | int | `1024` | Stop downloading when a root folder has less free space (MB). |
+| `MANGARR_MEDIA_MIN_FREE_SPACE_MB` | int | `1024` | Stop downloading when a library has less free space (MB). |
 | `MANGARR_MEDIA_WRITE_SERIES_JSON` | bool | `true` | Write a Mylar series.json (read by Komga). |
 | `MANGARR_MEDIA_WRITE_COVER` | bool | `true` | Write cover.jpg into series folders. |
 | `MANGARR_MEDIA_WRITE_VOLUME` | bool | `false` | Write &lt;Volume&gt; into ComicInfo.xml. |
@@ -154,7 +154,7 @@ Read wherever the engine runs: in the server, or on a worker with the upscale ro
 |---|---|---|---|
 | `MANGARR_SOURCES_HIDE_NSFW` | bool | `true` | Hide NSFW catalogs and adult (18+) titles from the metadata providers in search and browse. |
 | `MANGARR_SOURCES_DEFAULT_LANGUAGES` | list | `` | Catalog languages searched by default (empty = all). |
-| `MANGARR_SOURCES_LANGUAGE_DEFAULTS` | json | `` | Default catalogs, root folder and profile for each edition language. |
+| `MANGARR_SOURCES_LANGUAGE_DEFAULTS` | json | `` | Default catalogs, library and profile for each edition language. |
 | `MANGARR_SOURCES_QUICK_SEARCH_ENABLED` | bool | `true` | Search catalogs one by one and stop at the first confident match. |
 | `MANGARR_SOURCES_QUICK_SEARCH_THRESHOLD` | number | `0.88` | Title similarity (0-1) that counts as a confident match. |
 | `MANGARR_SOURCES_QUICK_SEARCH_DETAILS` | string | `best` | Fetch chapter counts for: none, the best match, or the top N results. |

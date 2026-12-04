@@ -43,12 +43,14 @@ draws them).
   blocklisted and the next source is tried; with upgrades on, a better
   source or preferred scanlator replaces the file **in place** (read
   progress in Komga/Kavita survives). Source order can differ per language
-  and per root folder, and a fallback source can be added to a whole library
+  and per library, and a fallback source can be added to a whole library
   at once.
-- **Several languages** — each language edition is a series of its own, with
-  its own files and sources; editions can be grouped under one title.
-  Per-language defaults pick the catalogs, root folder and profile of a new
-  series.
+- **Libraries and languages** — named libraries (Manga, Webtoons, ...) on
+  any storage, each taking any language or only some, given to everyone or
+  only to chosen groups and users. Each language edition is a series of its
+  own, with its own files and sources; editions are grouped under one title,
+  and every reader picks the languages they read. Per-language defaults pick
+  the catalogs, library and profile of a new series.
 - **Everything external is a module** behind a Go interface — see
   [docs/modules.md](docs/modules.md):
   - `source` — **mangarr's own sites** (23 of them: MangaDex, MANGA Plus,
@@ -58,8 +60,9 @@ draws them).
     *Switch engine* moves an existing library from one to the other.
   - `metadata` — **AniList**, **MangaUpdates**, **MangaDex**, **Kitsu** and
     **Shikimori**; searched by priority and merged field by field with
-    provenance and user locks, with age ratings and community scores, and a
-    *Library check* for duplicates and titles without metadata.
+    provenance and user locks, with community scores, and a *Library check*
+    for duplicates, titles without metadata and titles kept in several
+    libraries.
   - `library` — **Komga**, **Kavita** (rescans, path mappings, per-user
     read progress).
   - `mediaserver` — **Jellyfin** and **Silo**: anime and film adaptations
@@ -93,7 +96,7 @@ draws them).
 - **Share it with friends** — accounts with their own progress, devices and
   notifications on one shared library. Groups carry permissions (manage the
   library, handle requests, request series, reading apps, downloads) and what
-  part of the library their members see (tags, root folders); invite links,
+  part of the library their members see (tags, libraries); invite links,
   sessions you can end, login protection, and optional **single sign-on**
   (OpenID Connect: Authentik, Authelia, Keycloak, Google, ...) with group
   mapping.
@@ -177,10 +180,10 @@ services:
    account.
 2. The **Series** page shows a setup checklist. Press *Add mangarr sources*
    (MangaDex, MANGA Plus, Weeb Central, MangaFire and 19 more sites), pick the
-   languages you read, add a root folder such as `/data/manga/en`, and add
+   languages you read, add a library such as `/data/manga`, and add
    *AniList* for titles, covers and synopses.
 3. **Add series**: search for a title, pick one or more sources and what to
-   monitor. Chapters land in `/data/manga/en/<Series>/` as CBZ files.
+   monitor. Chapters land in `/data/manga/<Series>/` as CBZ files.
 4. Read them in the browser right away, or turn on **Settings → Reading
    apps** and connect Mihon, KMReader, Paperback or KOReader
    ([docs/mihon.md](docs/mihon.md)).
@@ -242,12 +245,12 @@ it, and a status page in the browser to set it up and watch its progress
 | `MANGARR_LOG_LEVEL` | `info` | debug, info, warn, error |
 | `MANGARR_URL_BASE` | | serve under a sub path, e.g. `/mangarr` |
 | `MANGARR_AUTH_DISABLED` | `false` | disable login (only behind an auth proxy) |
-| `MANGARR_STORAGE_FILE` | `$DATA_DIR/storage.json` | storages (disks, S3-compatible buckets) and root folders as a file, see `docs/setup.md`, "Storages" |
+| `MANGARR_STORAGE_FILE` | `$DATA_DIR/storage.json` | storages (disks, S3-compatible buckets) and libraries as a file, see `docs/setup.md`, "Storages" |
 | `MANGARR_STORAGE_LOCKED` | `false` | storage settings only from storage.json and variables (read-only in the UI) |
 
 Everything else is configured in the UI, or pinned with environment
 variables: every settings field (`MANGARR_DOWNLOADS_MAX_CONCURRENT=2`), the API
-key (`MANGARR_API_KEY`), root folders (`MANGARR_ROOT_FOLDERS`) and whole module
+key (`MANGARR_API_KEY`), libraries (`MANGARR_ROOT_FOLDERS`) and whole module
 instances (`MANGARR_MODULE_KOMGA_IMPL=library/komga`,
 `MANGARR_MODULE_KOMGA_URL=…`). Pinned values show a lock in the UI. See
 [docs/configuration.md](docs/configuration.md) or run `mangarr env`.

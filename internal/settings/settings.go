@@ -66,7 +66,7 @@ type MediaManagement struct {
 	// RecycleBinDays purges recycled files older than N days (0 = never).
 	RecycleBinDays int `json:"recycleBinDays" desc:"Purge recycled files older than N days (0 = never)."`
 	// MinFreeSpaceMB aborts downloads when a root folder has less free space.
-	MinFreeSpaceMB int `json:"minFreeSpaceMb" desc:"Stop downloading when a root folder has less free space (MB)."`
+	MinFreeSpaceMB int `json:"minFreeSpaceMb" desc:"Stop downloading when a library has less free space (MB)."`
 	// WriteSeriesJSON writes a Mylar-style series.json (read by Komga).
 	WriteSeriesJSON bool `json:"writeSeriesJson" desc:"Write a Mylar series.json (read by Komga)."`
 	// WriteCover writes cover.jpg into series folders.
@@ -243,7 +243,7 @@ type Sources struct {
 	HideNSFW bool `json:"hideNsfw" desc:"Hide NSFW catalogs and adult (18+) titles from the metadata providers in search and browse."`
 	// DefaultLanguages limits searches to these catalog languages (empty = all).
 	DefaultLanguages []string          `json:"defaultLanguages" desc:"Catalog languages searched by default (empty = all)."`
-	LanguageDefaults []LanguageDefault `json:"languageDefaults" desc:"Default catalogs, root folder and profile for each edition language."`
+	LanguageDefaults []LanguageDefault `json:"languageDefaults" desc:"Default catalogs, library and profile for each edition language."`
 	QuickSearch      QuickSearch       `json:"quickSearch"`
 	// Throttle is the default request throttling for every catalog.
 	Throttle model.ThrottleConfig `json:"throttle"`

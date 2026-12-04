@@ -12,7 +12,7 @@ import (
 )
 
 // The language editions of a title show the same cover and facts (status,
-// year, people, genres, tags, publisher, age rating, scores, format, length,
+// year, people, genres, tags, publisher, scores, format, length,
 // adaptations): those of the title's first edition. Only the text is each edition's own:
 // its name, description and alternative names. A field the user edited on
 // an edition (a lock) stays that edition's.
