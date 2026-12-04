@@ -31,6 +31,9 @@ type DuplicateTitle struct {
 	HasMetadata bool     `json:"hasMetadata"`
 	// Providers are the metadata providers linked to it.
 	Providers []string `json:"providers" nullable:"false"`
+	// RootFolderID and Library are the library it is in.
+	RootFolderID int64  `json:"rootFolderId"`
+	Library      string `json:"library"`
 }
 
 type DuplicateFinding struct {
@@ -80,7 +83,7 @@ func (s *Server) registerDuplicates() {
 					continue // deleted since
 				}
 				d := DuplicateFinding{Finding: f, A: a}
-				if f.Kind == duplicates.KindPair {
+				if f.Kind == duplicates.KindPair || f.Kind == duplicates.KindLibraries {
 					b, ok := titles[f.SeriesB]
 					if !ok {
 						continue
@@ -205,6 +208,14 @@ func (s *Server) duplicateTitles(ctx context.Context, list []duplicates.Finding)
 		Where("series_id IN (?)", bun.List(ids)).GroupExpr("series_id").Scan(ctx, &counts); err != nil {
 		return nil, err
 	}
+	var folders []model.RootFolder
+	if err := s.app.DB.NewSelect().Model(&folders).Column("id", "name").Scan(ctx); err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	for _, rf := range folders {
+		names[rf.ID] = rf.Name
+	}
 	for _, ser := range series {
 		has := false
 		providers := []string{}
@@ -215,7 +226,7 @@ func (s *Server) duplicateTitles(ctx context.Context, list []duplicates.Finding)
 			}
 		}
 		slices.Sort(providers)
-		out[ser.ID] = DuplicateTitle{ID: ser.ID, WorkID: ser.WorkID, Title: ser.Title, Language: ser.Language, CoverURL: seriesCoverURL(ser),
+		out[ser.ID] = DuplicateTitle{ID: ser.ID, WorkID: ser.WorkID, RootFolderID: ser.RootFolderID, Library: names[ser.RootFolderID], Title: ser.Title, Language: ser.Language, CoverURL: seriesCoverURL(ser),
 			AddedAt: ser.AddedAt.UTC().Format("2006-01-02T15:04:05Z"), Sources: []string{}, Authors: ser.Metadata.Authors, HasMetadata: has, Providers: providers}
 	}
 	for _, src := range sources {

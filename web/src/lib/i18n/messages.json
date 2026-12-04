@@ -13274,5 +13274,81 @@
   "hidden": {
     "ru": "скрыт",
     "uk": "прихована"
+  },
+  "Edition": {
+    "ru": "Издание",
+    "uk": "Видання"
+  },
+  "In several libraries": {
+    "ru": "В нескольких библиотеках",
+    "uk": "У кількох бібліотеках"
+  },
+  "Keep as is": {
+    "ru": "Оставить как есть",
+    "uk": "Залишити як є"
+  },
+  "Keep both": {
+    "ru": "Оставить оба",
+    "uk": "Залишити обидва"
+  },
+  "Keep only in {library}": {
+    "ru": "Оставить только в {library}",
+    "uk": "Залишити лише в {library}"
+  },
+  "Keep only in {library}…": {
+    "ru": "Оставить только в {library}…",
+    "uk": "Залишити лише в {library}…"
+  },
+  "Kept in both libraries": {
+    "ru": "Оставлено в обеих библиотеках",
+    "uk": "Залишено в обох бібліотеках"
+  },
+  "Kept only in {library}": {
+    "ru": "Оставлено только в {library}",
+    "uk": "Залишено лише в {library}"
+  },
+  "Move both to {library}": {
+    "ru": "Перенести оба в {library}",
+    "uk": "Перенести обидва до {library}"
+  },
+  "Move both to {library}…": {
+    "ru": "Перенести оба в {library}…",
+    "uk": "Перенести обидва до {library}…"
+  },
+  "Moving the files in the background": {
+    "ru": "Файлы переносятся в фоне",
+    "uk": "Файли переносяться у фоні"
+  },
+  "Moving {title} to {library}": {
+    "ru": "{title} переносится в {library}",
+    "uk": "{title} переноситься до {library}"
+  },
+  "No title is in several libraries": {
+    "ru": "Нет тайтлов в нескольких библиотеках",
+    "uk": "Немає тайтлів у кількох бібліотеках"
+  },
+  "People who see only {library} see this title with its {language} edition; the other one stays hidden from them.": {
+    "ru": "Кто видит только {library}, видит этот тайтл с изданием на языке {language}; другое от них скрыто.",
+    "uk": "Хто бачить лише {library}, бачить цей тайтл із виданням мовою {language}; інше від них приховане."
+  },
+  "The copy in {other} is merged into the one in {kept}: its sources move over, chapters only it has move into the kept folder, and reading progress carries over. Its folder then goes to the recycle bin.": {
+    "ru": "Копия в {other} объединяется с копией в {kept}: её источники переходят туда, главы, которые есть только у неё, переносятся в оставленную папку, прогресс чтения сохраняется. Затем её папка уходит в корзину.",
+    "uk": "Копія в {other} об'єднується з копією в {kept}: її джерела переходять туди, розділи, які є лише в неї, переносяться до залишеної теки, прогрес читання зберігається. Потім її тека йде до кошика."
+  },
+  "The same work in two libraries is allowed, so these are never grouped or merged by themselves. Keep it as it is, move one copy, or keep it in one library.": {
+    "ru": "Одно произведение в двух библиотеках допустимо, поэтому такие тайтлы никогда не группируются и не объединяются сами. Оставьте как есть, перенесите одну копию или оставьте в одной библиотеке.",
+    "uk": "Один твір у двох бібліотеках дозволений, тому такі тайтли ніколи не групуються й не об'єднуються самі. Залиште як є, перенесіть одну копію або залиште в одній бібліотеці."
+  },
+  "The {language} edition moves from {other} to {kept}, files included.": {
+    "ru": "Издание на языке {language} переносится из {other} в {kept} вместе с файлами.",
+    "uk": "Видання мовою {language} переноситься з {other} до {kept} разом із файлами."
+  },
+  "one title, editions in two libraries": {
+    "ru": "один тайтл, издания в двух библиотеках",
+    "uk": "один тайтл, видання у двох бібліотеках"
+  },
+  "{language} · {count} chapters": {
+    "ru": "{language} · глав: {count}",
+    "uk": "{language} · розділів: {count}"
   }
 }

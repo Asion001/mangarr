@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { RefreshCw } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
+import { useRootFolders } from "../../api/queries";
 import { Cover } from "../../components/Cover";
 import { Badge, Button, Confirm, EmptyState, ErrorBox, Loading, Modal, PageHeader, Switch, Tabs } from "../../components/ui";
 import { languageName, relative } from "../../lib/format";
@@ -15,7 +16,7 @@ import { useSettingsDoc } from "../settings/useSettingsDoc";
 type Finding = S["DuplicateFinding"];
 type Side = S["DuplicateTitle"];
 type Ref = { moduleId: number; provider: string; id: string };
-type Tab = "review" | "metadata" | "primary" | "auto" | "dismissed";
+type Tab = "review" | "libraries" | "metadata" | "primary" | "auto" | "dismissed";
 type Primary = NonNullable<S["DuplicatesList"]["primary"]>;
 
 const providerName = (p: string) => ({ anilist: "AniList", shikimori: "Shikimori", mal: "MyAnimeList", mangaupdates: "MangaUpdates", kitsu: "Kitsu", mangadex: "MangaDex" })[p] ?? p;
@@ -28,6 +29,7 @@ function reason(r: Finding["reasons"][number]): string {
     case "mal": return t("MyAnimeList gives both the same id");
     case "name": return t("both are called “{name}”", { name: p.name ?? "" });
     case "author": return t("same author, {name}", { name: p.name ?? "" });
+    case "work": return t("one title, editions in two libraries");
   }
   return r.code;
 }
@@ -47,6 +49,7 @@ export function DuplicatesPage() {
   const findings = useMemo(() => data?.findings ?? [], [data]);
   const lists = useMemo(() => ({
     review: findings.filter((f) => f.kind === "pair" && f.state === "open"),
+    libraries: findings.filter((f) => f.kind === "libraries" && f.state === "open"),
     metadata: findings.filter((f) => f.kind === "metadata" && (f.state === "open" || f.state === "none")),
     primary: findings.filter((f) => f.kind === "primary" && (f.state === "open" || f.state === "none")),
     auto: findings.filter((f) => f.state === "auto" && (f.kind === "pair" || !findings.some((p) => p.kind === "pair" && p.state === "auto" && (p.seriesA === f.seriesA || p.seriesB === f.seriesA)))),
@@ -92,6 +95,7 @@ export function DuplicatesPage() {
             onChange={setTab}
             tabs={[
               { value: "review", label: `${t("Duplicates")} · ${lists.review.length}` },
+              ...(lists.libraries.length ? [{ value: "libraries" as Tab, label: `${t("In several libraries")} · ${lists.libraries.length}` }] : []),
               { value: "metadata", label: `${t("No metadata")} · ${lists.metadata.length}` },
               ...(data.primary ? [{ value: "primary" as Tab, label: `${t("Not on {provider}", { provider: data.primary.name })} · ${lists.primary.length}` }] : []),
               { value: "auto", label: `${t("Done by itself")} · ${lists.auto.length}` },
@@ -102,6 +106,12 @@ export function DuplicatesPage() {
           {tab === "review" && (lists.review.length ? lists.review.map((f) => <PairCard key={f.id} f={f} onDone={refresh} />) : (
             <EmptyState title={t("No duplicates to review")}>{t("Titles that look like the same work show up here after a scan.")}</EmptyState>
           ))}
+          {tab === "libraries" && (
+            <>
+              <p className="mb-3 max-w-3xl text-sm text-muted">{t("The same work in two libraries is allowed, so these are never grouped or merged by themselves. Keep it as it is, move one copy, or keep it in one library.")}</p>
+              {lists.libraries.length ? lists.libraries.map((f) => <LibrariesCard key={f.id} f={f} onDone={refresh} />) : <EmptyState title={t("No title is in several libraries")} />}
+            </>
+          )}
           {tab === "metadata" && <MetadataList findings={lists.metadata} onDone={refresh} onSearchAgain={scan} />}
           {tab === "primary" && data.primary && <PrimaryList primary={data.primary} findings={lists.primary} onDone={refresh} onSearchAgain={scan} />}
           {tab === "auto" && <SettledList findings={lists.auto} onDone={refresh} />}
@@ -226,6 +236,95 @@ function PairCard({ f, onDone }: { f: Finding; onDone: () => void }) {
           />
         </Modal>
       )}
+    </section>
+  );
+}
+
+/** LibrariesCard is one work kept in two libraries: keep it, keep one copy, or move both into one library. */
+function LibrariesCard({ f, onDone }: { f: Finding; onDone: () => void }) {
+  const toast = useToast();
+  const { data: roots } = useRootFolders();
+  const [ask, setAsk] = useState<{ keep: Side; other: Side; merge: boolean } | null>(null);
+  const sides = [f.a, f.b!];
+  const restricted = (s: Side) => !!roots?.find((r) => r.id === s.rootFolderId)?.restricted;
+  // a library that lists languages only takes those
+  const takes = (lib: Side, s: Side) => {
+    const langs = roots?.find((r) => r.id === lib.rootFolderId)?.languages ?? [];
+    return langs.length === 0 || langs.some((l) => l.toLowerCase() === s.language.toLowerCase());
+  };
+  const dismiss = async () => {
+    try {
+      await unwrap(api.PUT("/api/v1/duplicates/{id}/dismissed", { params: { path: { id: f.id } }, body: { dismissed: true } }));
+      onDone();
+    } catch (e) {
+      toast.fromError(e);
+    }
+  };
+  const act = async () => {
+    if (!ask) return;
+    try {
+      if (ask.merge) {
+        await unwrap(api.POST("/api/v1/duplicates/{id}/merge", { params: { path: { id: f.id } }, body: { keepId: ask.keep.id } }));
+        toast.success(t("Kept only in {library}", { library: ask.keep.library }));
+      } else {
+        await unwrap(api.PUT("/api/v1/series/{id}", { params: { path: { id: ask.other.id } }, body: { rootFolderId: ask.keep.rootFolderId, moveFiles: true } }));
+        toast.success(t("Moving {title} to {library}", { title: ask.other.title, library: ask.keep.library }), t("Moving the files in the background"));
+      }
+      setAsk(null);
+      onDone();
+    } catch (e) {
+      toast.fromError(e);
+    }
+  };
+  return (
+    <section className="mb-3 flex flex-col gap-3 rounded-xl border border-border bg-panel p-4" aria-label={f.a.title}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{f.a.title}</h2>
+        <span className="text-xs text-muted">{f.reasons.map(reason).join("; ")}</span>
+      </div>
+      <div className="grid gap-2 md:grid-cols-2">
+        {sides.map((s) => (
+          <div key={s.id} className="flex min-w-0 gap-3 rounded-lg bg-panel-2 p-3">
+            <Cover src={apiUrl(s.coverUrl)} alt="" className="aspect-[2/3] w-14 shrink-0" />
+            <dl className="grid min-w-0 grid-cols-[auto_1fr] content-start gap-x-2.5 gap-y-1 text-sm">
+              <dt className="text-muted">{t("Library")}</dt>
+              <dd className="font-semibold">{s.library} <span className="font-normal text-muted">· {restricted(s) ? t("Only listed groups and users") : t("Everyone")}</span></dd>
+              <dt className="text-muted">{t("Edition")}</dt>
+              <dd><Link to={`/series/${s.id}`} className="hover:underline">{t("{language} · {count} chapters", { language: s.language ? languageName(s.language) : "—", count: s.chapters })}</Link></dd>
+            </dl>
+          </div>
+        ))}
+      </div>
+      {!f.sameLanguage && (
+        <p className="text-sm text-warn">
+          {t("People who see only {library} see this title with its {language} edition; the other one stays hidden from them.", { library: f.a.library, language: languageName(f.a.language) })}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={dismiss}>{f.sameLanguage ? t("Keep both") : t("Keep as is")}</Button>
+        {sides.map((keep, i) => {
+          const other = sides[1 - i];
+          if (!f.sameLanguage && !takes(keep, other)) return null;
+          return (
+            <Button key={keep.id} onClick={() => setAsk({ keep, other, merge: f.sameLanguage })}>
+              {f.sameLanguage ? t("Keep only in {library}…", { library: keep.library }) : t("Move both to {library}…", { library: keep.library })}
+            </Button>
+          );
+        })}
+      </div>
+      <Confirm
+        open={!!ask}
+        title={ask?.merge ? t("Keep only in {library}", { library: ask?.keep.library ?? "" }) : t("Move both to {library}", { library: ask?.keep.library ?? "" })}
+        danger={ask?.merge}
+        confirmLabel={ask?.merge ? t("Merge") : t("Move")}
+        message={
+          ask?.merge
+            ? t("The copy in {other} is merged into the one in {kept}: its sources move over, chapters only it has move into the kept folder, and reading progress carries over. Its folder then goes to the recycle bin.", { kept: ask.keep.library, other: ask.other.library })
+            : t("The {language} edition moves from {other} to {kept}, files included.", { language: ask ? languageName(ask.other.language) : "", kept: ask?.keep.library ?? "", other: ask?.other.library ?? "" })
+        }
+        onConfirm={act}
+        onClose={() => setAsk(null)}
+      />
     </section>
   );
 }
@@ -430,7 +529,7 @@ function SettledList({ findings, onDone, restore }: { findings: Finding[]; onDon
             <Link to={`/series/${f.a.id}`} className="font-medium hover:underline">{f.a.title}</Link>
             {f.b && <> <span className="text-muted">+</span> <Link to={`/series/${f.b.id}`} className="font-medium hover:underline">{f.b.title}</Link></>}
             <div className="text-xs text-muted">
-              {f.kind === "pair" ? (restore ? t("Kept apart") : t("Grouped as one title")) : f.match ? t("Linked to {title}", { title: f.match.title }) : t("No metadata")}
+              {f.kind === "libraries" ? t("Kept in both libraries") : f.kind === "pair" ? (restore ? t("Kept apart") : t("Grouped as one title")) : f.match ? t("Linked to {title}", { title: f.match.title }) : t("No metadata")}
               {" · "}{relative(f.updatedAt)}
             </div>
           </div>

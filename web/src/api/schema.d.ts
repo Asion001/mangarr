@@ -6283,7 +6283,7 @@ export interface components {
             /** Format: int64 */
             keepId: number;
             /** @enum {string} */
-            kind: "pair" | "metadata" | "primary";
+            kind: "pair" | "metadata" | "primary" | "libraries";
             match?: components["schemas"]["Match"];
             reasons: components["schemas"]["Reason"][];
             sameLanguage: boolean;
@@ -6309,7 +6309,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             language: string;
+            library: string;
             providers: string[];
+            /** Format: int64 */
+            rootFolderId: number;
             sources: string[];
             title: string;
             /** Format: int64 */
@@ -8347,7 +8350,7 @@ export interface components {
         };
         Reason: {
             /** @enum {string} */
-            code: "id" | "mal" | "name" | "author";
+            code: "id" | "mal" | "name" | "author" | "work";
             params?: {
                 [key: string]: string;
             };

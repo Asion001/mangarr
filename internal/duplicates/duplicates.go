@@ -31,8 +31,12 @@ import (
 
 // Kinds of findings.
 const (
-	KindPair     = "pair"
-	KindMetadata = "metadata"
+	KindPair = "pair"
+	// KindLibraries is one work kept in two libraries: two titles that
+	// look like one, or two editions of one title. It is allowed, so the
+	// scan never groups or merges it by itself.
+	KindLibraries = "libraries"
+	KindMetadata  = "metadata"
 	// KindPrimary is a title linked to lower metadata providers only, with
 	// what the primary provider has for it.
 	KindPrimary = "primary"
@@ -55,9 +59,9 @@ const sureScore = 0.97
 
 // Reason says why two titles look like one work. Code is "id" (a shared
 // tracker id; Params provider), "mal" (a shared MyAnimeList id), "name"
-// (Params name) or "author" (Params name).
+// (Params name), "author" (Params name) or "work" (editions of one title).
 type Reason struct {
-	Code   string            `json:"code" enum:"id,mal,name,author"`
+	Code   string            `json:"code" enum:"id,mal,name,author,work"`
 	Params map[string]string `json:"params,omitempty"`
 }
 
@@ -81,7 +85,7 @@ type Match struct {
 type Finding struct {
 	bun.BaseModel `bun:"table:duplicate_findings"`
 	ID            int64    `bun:"id,pk,autoincrement" json:"id"`
-	Kind          string   `bun:"kind,notnull" json:"kind" enum:"pair,metadata,primary"`
+	Kind          string   `bun:"kind,notnull" json:"kind" enum:"pair,metadata,primary,libraries"`
 	SeriesA       int64    `bun:"series_a,notnull" json:"seriesA"`
 	SeriesB       int64    `bun:"series_b,notnull" json:"seriesB"`
 	KeepID        int64    `bun:"keep_id,notnull" json:"keepId"`
@@ -315,7 +319,7 @@ func (s *Service) Scan(ctx context.Context, only []int64, progress func(string))
 
 	// 2. pair titles of different works
 	progress("comparing titles")
-	pairs := pairUp(titles)
+	pairs := append(pairUp(titles), acrossLibraries(titles)...)
 	res.Pairs = len(pairs)
 	byID := map[int64]*title{}
 	for _, t := range titles {
@@ -323,7 +327,7 @@ func (s *Service) Scan(ctx context.Context, only []int64, progress func(string))
 	}
 	seen := map[string]bool{}
 	for _, p := range pairs {
-		k := key(KindPair, p.SeriesA, p.SeriesB)
+		k := key(p.Kind, p.SeriesA, p.SeriesB)
 		seen[k] = true
 		f := prev[k]
 		if f != nil && f.State != StateOpen {
@@ -342,7 +346,7 @@ func (s *Service) Scan(ctx context.Context, only []int64, progress func(string))
 	}
 	// pairs no longer found (grouped by hand, one deleted) go away
 	for _, f := range prev {
-		if f.Kind == KindPair && f.State == StateOpen && !seen[key(f.Kind, f.SeriesA, f.SeriesB)] {
+		if (f.Kind == KindPair || f.Kind == KindLibraries) && f.State == StateOpen && !seen[key(f.Kind, f.SeriesA, f.SeriesB)] {
 			if _, err := s.DB.NewDelete().Model((*Finding)(nil)).Where("id = ?", f.ID).Exec(ctx); err != nil {
 				return res, err
 			}
@@ -613,7 +617,11 @@ func pairUp(titles []*title) []Finding {
 			continue
 		}
 		sort.SliceStable(reasons, func(i, j int) bool { return rank(reasons[i].Code) < rank(reasons[j].Code) })
-		f := Finding{Kind: KindPair, SeriesA: a.ID, SeriesB: b.ID, KeepID: keep(a, b).ID, State: StateOpen, Reasons: reasons,
+		kind := KindPair
+		if a.RootFolderID != b.RootFolderID {
+			kind = KindLibraries
+		}
+		f := Finding{Kind: kind, SeriesA: a.ID, SeriesB: b.ID, KeepID: keep(a, b).ID, State: StateOpen, Reasons: reasons,
 			SameLanguage: strings.EqualFold(a.Language, b.Language),
 			Sure:         strong || (mal && (name || author)) || (name && author)}
 		for _, t := range []*title{a, b} {
@@ -626,6 +634,35 @@ func pairUp(titles []*title) []Finding {
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].SeriesA < out[j].SeriesA || out[i].SeriesA == out[j].SeriesA && out[i].SeriesB < out[j].SeriesB
 	})
+	return out
+}
+
+// acrossLibraries finds titles whose editions are in different libraries:
+// one finding for each edition outside the library of the title's first.
+func acrossLibraries(titles []*title) []Finding {
+	byWork := map[int64][]*title{}
+	var works []int64
+	for _, t := range titles {
+		if t.WorkID == 0 {
+			continue
+		}
+		if _, ok := byWork[t.WorkID]; !ok {
+			works = append(works, t.WorkID)
+		}
+		byWork[t.WorkID] = append(byWork[t.WorkID], t)
+	}
+	var out []Finding
+	for _, w := range works {
+		eds := byWork[w]
+		first := eds[0]
+		for _, t := range eds[1:] {
+			if t.RootFolderID == first.RootFolderID {
+				continue
+			}
+			out = append(out, Finding{Kind: KindLibraries, SeriesA: first.ID, SeriesB: t.ID, KeepID: first.ID, State: StateOpen, Sure: true,
+				SameLanguage: strings.EqualFold(first.Language, t.Language), Reasons: []Reason{{Code: "work"}}})
+		}
+	}
 	return out
 }
 
@@ -735,7 +772,7 @@ func (s *Service) Merge(ctx context.Context, id, keepID int64) error {
 	if err != nil {
 		return err
 	}
-	if f.Kind != KindPair || (keepID != f.SeriesA && keepID != f.SeriesB) {
+	if (f.Kind != KindPair && f.Kind != KindLibraries) || (keepID != f.SeriesA && keepID != f.SeriesB) {
 		return ErrNotFound
 	}
 	f.KeepID = keepID

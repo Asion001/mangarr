@@ -260,3 +260,88 @@ func TestScan(t *testing.T) {
 		}
 	})
 }
+
+// TestAcrossLibraries: one work in two libraries is listed, never grouped
+// or merged by the scan: two titles that look like one, and two editions
+// of one title.
+func TestAcrossLibraries(t *testing.T) {
+	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
+		ctx := context.Background()
+		now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+		manga := &model.RootFolder{Path: "/manga", Name: "Manga", CreatedAt: now}
+		adult := &model.RootFolder{Path: "/adult", Name: "Adult", Restricted: true, CreatedAt: now}
+		profile := &model.Profile{Name: "Default", IsDefault: true, Config: model.ProfileConfig{}, CreatedAt: now, UpdatedAt: now}
+		for _, item := range []any{manga, adult, profile} {
+			if _, err := d.NewInsert().Model(item).Exec(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		add := func(title, lang string, rf *model.RootFolder, work int64, ids map[string]string) (int64, int64) {
+			t.Helper()
+			if work == 0 {
+				w := &model.Work{Title: title, SortTitle: title, CreatedAt: now, UpdatedAt: now}
+				if _, err := d.NewInsert().Model(w).Exec(ctx); err != nil {
+					t.Fatal(err)
+				}
+				work = w.ID
+			}
+			s := &model.Series{WorkID: work, Title: title, SortTitle: title, Status: model.StatusOngoing, MonitorNew: model.MonitorAll,
+				RootFolderID: rf.ID, Path: title + " (" + lang + ")", ProfileID: profile.ID, Language: lang, SourcePriorityMode: "custom", ReadingDirection: "rtl",
+				Tags: []int64{}, Metadata: model.SeriesMetadata{ExternalIDs: ids}, BlockedScanlators: []string{}, AddedAt: now, UpdatedAt: now}
+			if _, err := d.NewInsert().Model(s).Exec(ctx); err != nil {
+				t.Fatal(err)
+			}
+			return s.ID, work
+		}
+		// the same work twice, in English, one copy per library
+		a, _ := add("Berserk", "en", manga, 0, map[string]string{"anilist": "1"})
+		b, _ := add("Berserk", "en", adult, 0, map[string]string{"anilist": "1"})
+		// and in two languages, not yet one title: also left alone
+		add("Vagabond", "en", manga, 0, map[string]string{"anilist": "2"})
+		add("Бродяга", "ru", adult, 0, map[string]string{"anilist": "2"})
+		// one title, its editions in two libraries
+		ru, work := add("Монстр", "ru", manga, 0, map[string]string{"anilist": "3"})
+		en, _ := add("Monster", "en", adult, work, map[string]string{"anilist": "3"})
+
+		fake := &fakeSeries{d: d, linked: map[int64]metadataagg.Ref{}}
+		svc := &Service{DB: d, Series: fake, Settings: settings.NewStore(d), Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Lookup: func(context.Context, string, []string) (*metadataagg.Candidate, float64) { return nil, 0 }}
+		res, err := svc.Scan(ctx, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Grouped != 0 {
+			t.Fatalf("grouped %d across libraries", res.Grouped)
+		}
+		list, err := svc.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[[2]int64]Finding{}
+		for _, f := range list {
+			if f.Kind == KindPair {
+				t.Errorf("a pair across libraries: %+v", f)
+			}
+			if f.Kind == KindLibraries {
+				got[[2]int64{f.SeriesA, f.SeriesB}] = f
+			}
+		}
+		if len(got) != 3 {
+			t.Fatalf("findings %+v, want 3 across libraries", got)
+		}
+		if f := got[[2]int64{ru, en}]; f.Reasons[0].Code != "work" || f.State != StateOpen {
+			t.Fatalf("editions finding %+v", f)
+		}
+		// keeping one copy merges the other into it
+		pair := got[[2]int64{a, b}]
+		if !pair.SameLanguage {
+			t.Fatalf("pair %+v", pair)
+		}
+		if err := svc.Merge(ctx, pair.ID, a); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := d.NewSelect().Model((*model.Series)(nil)).Where("id = ?", b).Count(ctx); n != 0 {
+			t.Fatal("the other copy is still there")
+		}
+	})
+}

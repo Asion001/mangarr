@@ -3571,7 +3571,8 @@
             "enum": [
               "pair",
               "metadata",
-              "primary"
+              "primary",
+              "libraries"
             ],
             "type": "string"
           },
@@ -3662,11 +3663,18 @@
           "language": {
             "type": "string"
           },
+          "library": {
+            "type": "string"
+          },
           "providers": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "rootFolderId": {
+            "format": "int64",
+            "type": "integer"
           },
           "sources": {
             "items": {
@@ -3692,7 +3700,9 @@
           "files",
           "sources",
           "hasMetadata",
-          "providers"
+          "providers",
+          "rootFolderId",
+          "library"
         ],
         "type": "object"
       },
@@ -10455,7 +10465,8 @@
               "id",
               "mal",
               "name",
-              "author"
+              "author",
+              "work"
             ],
             "type": "string"
           },

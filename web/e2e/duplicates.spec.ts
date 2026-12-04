@@ -24,6 +24,17 @@ const findings = [
     match: { ...match("Absolute Sword Sense", "21", 1), how: "id", by: "mal" },
   }),
   finding(7, "primary", side(501, "Мой сосед-вампир", "ru", { hasMetadata: true, providers: ["mangadex"] }), undefined, { state: "none", sure: false }),
+  finding(8, "libraries", side(600, "Tower of God", "en", { rootFolderId: 1, library: "Manga" }), side(601, "Tower of God", "en", { rootFolderId: 2, library: "Webtoons" }), {
+    sameLanguage: true, reasons: [{ code: "id", params: { provider: "anilist" } }],
+  }),
+  finding(9, "libraries", side(700, "Berserk", "ru", { rootFolderId: 1, library: "Manga" }), side(701, "Berserk", "en", { rootFolderId: 3, library: "Adult" }), {
+    reasons: [{ code: "work" }],
+  }),
+];
+const roots = [
+  { id: 1, name: "Manga", path: "/library/manga", languages: [], restricted: false },
+  { id: 2, name: "Webtoons", path: "/library/webtoons", languages: [], restricted: false },
+  { id: 3, name: "Adult", path: "/library/adult", languages: ["en"], restricted: true },
 ];
 
 async function mock(page: Page, calls: { path: string; body: unknown }[]) {
@@ -38,6 +49,7 @@ async function mock(page: Page, calls: { path: string; body: unknown }[]) {
       return route.fulfill({ status: 204 });
     }
     if (path.endsWith("/api/v1/duplicates")) return route.fulfill({ json: { findings, scanning: false, primary: { moduleId: 1, name: "AniList", implementation: "anilist" } } });
+    if (path.endsWith("/api/v1/rootfolders")) return route.fulfill({ json: roots });
     if (path.endsWith("/settings/duplicates")) return route.fulfill({ json: { autoGroup: true } });
     if (path.endsWith("/settings/locks")) return route.fulfill({ json: {} });
     if (path.endsWith("/health")) return route.fulfill({ json: { checks: [] } });
@@ -98,4 +110,30 @@ test("titles not on the primary provider are moved to it", async ({ page }) => {
   await page.getByRole("checkbox", { name: /Select all/ }).check();
   await page.getByRole("button", { name: "Move 1 to AniList" }).click();
   await expect.poll(() => calls.find((c) => c.path.endsWith("/duplicates/link"))?.body).toEqual({ seriesIds: [500], kind: "primary" });
+});
+
+test("a title in two libraries is kept in one or moved", async ({ page }) => {
+  const calls: { path: string; body: unknown }[] = [];
+  await mock(page, calls);
+  await page.goto("/duplicates");
+  await page.getByRole("button", { name: /In several libraries · 2/ }).click();
+
+  // same language: keep it only in one library merges the other copy into it
+  const same = page.getByRole("region", { name: "Tower of God" });
+  await expect(same.getByText("AniList gives both the same id")).toBeVisible();
+  await same.getByRole("button", { name: "Keep only in Webtoons…" }).click();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.path === "/api/v1/duplicates/8/merge")?.body).toEqual({ keepId: 601 });
+
+  // another language: only a library that takes the language is offered
+  const other = page.getByRole("region", { name: "Berserk" });
+  await expect(other.getByText("one title, editions in two libraries")).toBeVisible();
+  await expect(other.getByText("Only listed groups and users")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Move both to Adult…" })).toHaveCount(0);
+  await other.getByRole("button", { name: "Move both to Manga…" }).click();
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.path === "/api/v1/series/701")?.body).toEqual({ rootFolderId: 1, moveFiles: true });
+
+  await other.getByRole("button", { name: "Keep as is" }).click();
+  await expect.poll(() => calls.find((c) => c.path === "/api/v1/duplicates/9/dismissed")?.body).toEqual({ dismissed: true });
 });
