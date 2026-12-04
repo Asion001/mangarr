@@ -13,7 +13,7 @@ test('puts the selected series in a status, a list, a new list, and takes them o
     const req=route.request();
     const p=new URL(req.url()).pathname;
     if(p.endsWith('/auth/status')) return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}}});
-    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,path:'/manga/en',language:'en'}]});
+    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,name:'en',path:'/manga/en',languages:['en'],languageFolders:false}]});
     if(p.endsWith('/reading/shelf')) return route.fulfill({json:{items:[]}});
     if(p.endsWith('/series/search')) return route.fulfill({json:{page:1,pageSize:36,total:3,totalSize:3702,languages:['en'],genres:[],genreCounts:{},items:[series(1,'Moonlight'),series(2,'Sunrise'),series(3,'Starfall')]}});
     if(p.endsWith('/series/lists/bulk')){

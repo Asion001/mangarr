@@ -100,7 +100,7 @@ function RootsCard({ data }: { data: Summary }) {
         <thead>
           <tr>
             <Th>{t("Folder")}</Th>
-            <Th>{t("Language")}</Th>
+            <Th>{t("Library")}</Th>
             <Th className="text-right">{t("Series")}</Th>
             <Th className="text-right">{t("Chapters")}</Th>
             <Th className="text-right">{t("Library size")}</Th>
@@ -115,7 +115,7 @@ function RootsCard({ data }: { data: Summary }) {
             return (
               <tr key={r.id}>
                 <Td className="font-mono text-xs">{r.path}</Td>
-                <Td>{r.language || "—"}</Td>
+                <Td>{r.name || "—"}</Td>
                 <Td className="text-right tabular-nums">{count(r.series)}</Td>
                 <Td className="text-right tabular-nums">{count(r.files)}</Td>
                 <Td className="text-right tabular-nums">{bytes(r.bytes)}</Td>

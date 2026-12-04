@@ -53,8 +53,8 @@ export function Catalogs({ module }: { module: ModuleResource }) {
 
   const searchLanguages = useSearchLanguages();
   const scopes = [
-    { value: "global", label: tr("Every library"), language: "" },
-    ...(roots.data ?? []).map((r) => ({ value: `library:${r.id}`, label: `${r.path.split("/").filter(Boolean).pop() || r.path}${r.language ? ` (${languageName(r.language)})` : ""}`, language: r.language })),
+    { value: "global", label: tr("Every library"), languages: [] as string[] },
+    ...(roots.data ?? []).map((r) => ({ value: `library:${r.id}`, label: `${r.name}${r.languages.length ? ` (${r.languages.map(languageName).join(", ")})` : ""}`, languages: r.languages })),
   ];
   const current = scopes.find((s) => s.value === scope) ?? scopes[0];
   useEffect(() => {
@@ -63,7 +63,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
 
   // catalogs searched for this scope, in order
   const saved = scope === "global" ? [] : (lists.data?.find((l) => l.scope === scope)?.sources ?? []);
-  const eligible = byGlobal.filter((c) => c.enabled && (!current.language || c.lang === current.language || c.lang === "all" || c.lang === "multi"));
+  const eligible = byGlobal.filter((c) => c.enabled && (!current.languages.length || current.languages.includes(c.lang) || c.lang === "all" || c.lang === "multi"));
   const ordered = useMemo(() => {
     const index = new Map(eligible.map((c) => [key(c), c]));
     const out = saved.map((k) => index.get(k)).filter((c): c is Catalog => !!c);

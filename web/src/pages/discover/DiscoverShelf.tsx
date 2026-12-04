@@ -64,7 +64,7 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
     if (catalog.hidden || (shelf === "popular" && !catalog.enabled)) continue;
     sourceOptions.set(`${catalog.moduleId}:${catalog.id}`, `${catalog.displayName} · ${languageName(catalog.lang)}`);
   }
-  const languages = [...new Set(["en", "ru", "uk", ...library.map((item) => item.language), ...popular.map((item) => item.language), ...(catalogs.data?.items ?? []).map((item) => item.lang), ...(roots.data ?? []).map((item) => item.language)])].filter((lang) => lang && !["*", "multi", "all"].includes(lang)).sort();
+  const languages = [...new Set(["en", "ru", "uk", ...library.map((item) => item.language), ...popular.map((item) => item.language), ...(catalogs.data?.items ?? []).map((item) => item.lang), ...(roots.data ?? []).flatMap((item) => item.languages)])].filter((lang) => lang && !["*", "multi", "all"].includes(lang)).sort();
   const sentinel = useRef<HTMLDivElement>(null);
   const loadMore = query.fetchNextPage;
   const canLoad = shouldLoadShelfPage(query.hasNextPage, query.isFetching, query.isError);

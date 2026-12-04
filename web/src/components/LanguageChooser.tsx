@@ -33,7 +33,7 @@ export function useSearchLanguages(): string[] {
   return useMemo(() => {
     const set = src?.defaultLanguages ?? [];
     if (set.length) return set;
-    return [...new Set((roots ?? []).map((r) => editionLang(r.language)).filter((l) => l && l !== "*"))];
+    return [...new Set((roots ?? []).flatMap((r) => r.languages.map(editionLang)).filter(Boolean))];
   }, [src, roots]);
 }
 

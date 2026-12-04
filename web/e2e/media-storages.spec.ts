@@ -9,8 +9,8 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
   {id:2,name:'Offsite',kind:'s3',root:'/.storage/2',primary:false,locked:false,endpoint:'',publicEndpoint:'',region:'eu-central-1',bucket:'archive',prefix:'',accessKey:'AK2',pathStyle:false,rootFolders:0,ok:false,error:'403 Forbidden'},
  ];
  const roots=[
-  {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,language:'en',storageId:9,accessible:true,freeSpace:200*GB,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
-  {id:2,path:'/.storage/1/webtoons',relativePath:'webtoons',usedBytes:96*GB,language:'ko',storageId:1,accessible:true,freeSpace:0,seriesCount:3,objectStorage:true,createdAt:'2026-01-01T00:00:00Z'},
+  {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,name:'Manga',languages:['en'],languageFolders:false,storageId:9,accessible:true,freeSpace:200*GB,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
+  {id:2,path:'/.storage/1/webtoons',relativePath:'webtoons',usedBytes:96*GB,name:'Webtoons',languages:['ko'],languageFolders:false,storageId:1,accessible:true,freeSpace:0,seriesCount:3,objectStorage:true,createdAt:'2026-01-01T00:00:00Z'},
  ];
  const posted:Record<string,any[]>={};
  await page.route('**/api/v1/**',async route=>{
@@ -29,6 +29,7 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
    return route.fulfill({json:s});
   }
   if(p.endsWith('/storages'))return route.fulfill({json:storages});
+  if(p.endsWith('/library-access'))return route.fulfill({json:{libraries:[],entries:[]}});
   return route.fulfill({status:503,json:{detail:'Not part of this fixture'}});
  });
  await page.goto('/settings/media');
@@ -36,15 +37,17 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
  await expect(folders.getByText("This server's disk").filter({visible:true})).toBeVisible();
  await expect(folders.getByText('Home bucket',{exact:true}).filter({visible:true})).toBeVisible();
  await expect(folders.getByText(/ used$/).filter({visible:true})).toBeVisible();
- await expect(folders.getByText('webtoons',{exact:true}).filter({visible:true})).toBeVisible();
+ await expect(folders.getByText('webtoons/',{exact:true}).filter({visible:true})).toBeVisible();
  await expect(page.getByText('Not working').filter({visible:true})).toBeVisible();
  await expect(page.getByText('archive · AWS eu-central-1').filter({visible:true})).toBeVisible();
  await expect(page.getByText('Primary',{exact:true}).filter({visible:true})).toBeVisible();
 
- await page.getByLabel('Path').fill('library/new');
- await page.getByRole('combobox',{name:'Storage'}).selectOption({label:'Add a storage…'});
- const dialog=page.getByRole('dialog');
- await expect(dialog.getByText('Add a storage',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Add library'}).click();
+ const editor=page.getByRole('dialog',{name:'Add library'});
+ await editor.getByLabel('Name').fill('Novels');
+ await editor.getByLabel('Path').fill('library/new');
+ await editor.getByRole('button',{name:'Add a storage…'}).click();
+ const dialog=page.getByRole('dialog',{name:'Add a storage'});
  await dialog.getByRole('button',{name:'S3-compatible bucket'}).click();
  await dialog.getByLabel('Name',{exact:true}).fill('New bucket');
  await dialog.getByLabel('Bucket').fill('fresh');
@@ -55,5 +58,10 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
  await dialog.getByRole('button',{name:'Save'}).click();
  await expect(dialog).toHaveCount(0);
  expect(posted['/api/v1/storages'][0]).toMatchObject({name:'New bucket',kind:'s3',bucket:'fresh',accessKey:'KEY',secretKey:'SECRET',pathStyle:true});
- await expect(page.getByRole('combobox',{name:'Storage'})).toHaveValue('3');
+ await expect(editor.getByRole('radio',{name:/New bucket/})).toBeChecked();
+ await editor.getByRole('checkbox',{name:/Any language/}).uncheck();
+ await editor.getByRole('combobox',{name:'Add language'}).selectOption({label:'English'});
+ await editor.getByRole('button',{name:'Save'}).click();
+ await expect(editor).toHaveCount(0);
+ expect(posted['/api/v1/rootfolders'][0]).toEqual({path:'library/new',name:'Novels',languages:['en'],languageFolders:true,storageId:3});
 });

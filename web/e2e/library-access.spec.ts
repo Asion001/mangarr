@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 
 const roots=[
- {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,storageId:9,language:'en',restricted:false,accessible:true,freeSpace:0,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
- {id:2,path:'/data/webtoons',relativePath:'data/webtoons',usedBytes:0,storageId:9,language:'ko',restricted:true,accessible:true,freeSpace:0,seriesCount:3,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
+ {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,storageId:9,name:'Manga',languages:[],languageFolders:true,restricted:false,accessible:true,freeSpace:0,seriesCount:12,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
+ {id:2,path:'/data/webtoons',relativePath:'data/webtoons',usedBytes:0,storageId:9,name:'Webtoons',languages:['en','ko'],languageFolders:false,restricted:true,accessible:true,freeSpace:0,seriesCount:3,objectStorage:false,createdAt:'2026-01-01T00:00:00Z'},
 ];
 const overview={
  libraries:[
-  {id:1,path:'/data/manga',relativePath:'data/manga',usedBytes:0,storageId:9,language:'en',restricted:false,languages:[{language:'en',titles:9},{language:'ru',titles:3}]},
-  {id:2,path:'/data/webtoons',relativePath:'data/webtoons',usedBytes:0,storageId:9,language:'ko',restricted:true,languages:[{language:'en',titles:2},{language:'ko',titles:1}]},
+  {id:1,name:'Manga',path:'/data/manga',restricted:false,languages:[{language:'en',titles:9},{language:'ru',titles:3}]},
+  {id:2,name:'Webtoons',path:'/data/webtoons',restricted:true,languages:[{language:'en',titles:2},{language:'ko',titles:1}]},
  ],
  entries:[{rootFolderId:2,userId:7,languages:[]}],
 };
@@ -29,6 +29,7 @@ async function fixture(page:import('@playwright/test').Page){
   if(p.endsWith('/rootfolders'))return route.fulfill({json:roots});
   if(p.endsWith('/library-access'))return route.fulfill({json:overview});
   if(p.endsWith('/library-access/entry'))return route.fulfill({status:204});
+  if(p.endsWith('/library'))return route.fulfill({json:roots[1]});
   if(p.endsWith('/access'))return route.fulfill({json:req.postDataJSON()});
   if(p.endsWith('/groups'))return route.fulfill({json:groups});
   if(p.endsWith('/users'))return route.fulfill({json:users});
@@ -40,25 +41,43 @@ async function fixture(page:import('@playwright/test').Page){
  return sent;
 }
 
+test('the library list shows names, languages and who sees each',async({page})=>{
+ await fixture(page);
+ await page.goto('/settings/media');
+ const manga=page.locator('tr',{hasText:'data/manga'}).filter({visible:true});
+ await expect(manga.getByText('Any language')).toBeVisible();
+ await expect(manga.getByText('en 9 · ru 3')).toBeVisible();
+ await expect(manga.getByText('{language}/')).toBeVisible();
+ await expect(manga.getByText('Everyone')).toBeVisible();
+ const webtoons=page.locator('tr',{hasText:'data/webtoons'}).filter({visible:true});
+ await expect(webtoons.getByText('English, Korean')).toBeVisible();
+ await expect(webtoons.getByText('Alex',{exact:true})).toBeVisible();
+ await expect(webtoons.getByText('Hidden from everyone else')).toBeVisible();
+});
+
 test('a library is limited to some groups and users, each in some of its languages',async({page})=>{
  const sent=await fixture(page);
  await page.goto('/settings/media');
  const row=page.locator('tr',{hasText:'data/webtoons'}).filter({visible:true});
- await row.getByRole('button',{name:'Who sees it'}).click();
- const dialog=page.getByRole('dialog',{name:'Who sees webtoons'});
+ await row.getByRole('button',{name:'Edit'}).click();
+ const dialog=page.getByRole('dialog',{name:'Edit library'});
+ await expect(dialog.getByRole('textbox',{name:'Name'})).toHaveValue('Webtoons');
+ await expect(dialog.getByRole('checkbox',{name:/Any language/})).not.toBeChecked();
+ await expect(dialog.getByText('Korean',{exact:true})).toBeVisible();
  await expect(dialog.getByRole('radio',{name:/Only these groups and users/})).toBeChecked();
  await expect(dialog.getByText('Alex',{exact:true})).toBeVisible();
  await dialog.getByRole('combobox',{name:'Add a group or user'}).fill('ki');
  await dialog.getByRole('option',{name:/Kids/}).click();
  const kids=dialog.locator('li',{hasText:'Kids'});
  await kids.getByRole('button',{name:"All of the library's languages"}).click();
- const menu=page.getByRole('dialog',{name:'Languages for Kids in webtoons'});
+ const menu=page.getByRole('dialog',{name:'Languages for Kids in Webtoons'});
  await menu.getByRole('radio',{name:'Only these'}).check();
  await expect(menu.getByRole('checkbox',{name:/English/})).toBeChecked();
  await expect(kids.getByRole('button',{name:'English only'})).toBeVisible();
  await page.keyboard.press('Escape');
  await dialog.getByRole('button',{name:'Save'}).click();
  await expect.poll(()=>sent.find(s=>s.path==='/api/v1/rootfolders/2/access')?.body).toEqual({restricted:true,entries:[{userId:7,languages:[]},{groupId:3,languages:['en']}]});
+ expect(sent.find(s=>s.path==='/api/v1/rootfolders/2/library')?.body).toEqual({name:'Webtoons',languages:['en','ko'],languageFolders:false});
 });
 
 test('the group and user editors list each library they see',async({page})=>{

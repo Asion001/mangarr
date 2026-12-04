@@ -6,7 +6,7 @@ test('searches, scopes and paginates the library through the server query',async
     const url=new URL(route.request().url());
     const p=url.pathname;
     if(p.endsWith('/auth/status')) return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:[]}}});
-    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,path:'/manga/en',language:'en'},{id:2,path:'/manga/uk',language:'uk'}]});
+    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,name:'en',path:'/manga/en',languages:['en'],languageFolders:false},{id:2,name:'uk',path:'/manga/uk',languages:['uk'],languageFolders:false}]});
     if(p.endsWith('/reading/shelf')) return route.fulfill({json:{items:[]}});
     if(p.endsWith('/series/search')) {
       seen.push(url.search);
@@ -82,7 +82,7 @@ test('an old Show link opens with its own field, and the table sorts by a header
     const url=new URL(route.request().url());
     const p=url.pathname;
     if(p.endsWith('/auth/status')) return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:[]}}});
-    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,path:'/manga/en',language:'en'}]});
+    if(p.endsWith('/rootfolders')) return route.fulfill({json:[{id:1,name:'en',path:'/manga/en',languages:['en'],languageFolders:false}]});
     if(p.endsWith('/reading/shelf')) return route.fulfill({json:{items:[]}});
     if(p.endsWith('/series/search')) {
       seen.push(url.search);

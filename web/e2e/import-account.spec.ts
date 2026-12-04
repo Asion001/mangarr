@@ -34,7 +34,7 @@ async function mockImports(page: Page) {
     if (path.endsWith("/imports/7/entries")) return route.fulfill({ json: { items: [entry], total: 1, page: 1, pageSize: 50 } });
     if (path.endsWith("/imports/7")) return route.fulfill({ json: account });
     if (path.endsWith("/imports")) return route.fulfill({ json: [] });
-    if (path.endsWith("/rootfolders")) return route.fulfill({ json: [{ id: 1, path: "/library/manga" }] });
+    if (path.endsWith("/rootfolders")) return route.fulfill({ json: [{ id: 1, name: "manga", path: "/library/manga", languages: [], languageFolders: true }] });
     return route.fulfill({ json: [] });
   });
   return sent;

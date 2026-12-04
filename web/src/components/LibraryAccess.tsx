@@ -13,16 +13,15 @@ type Library = S["LibraryAccessLibrary"];
 type Entry = S["LibraryAccessEntry"];
 
 export const useLibraryAccess = () => useQuery({ queryKey: ["library-access"], queryFn: () => unwrap(api.GET("/api/v1/library-access")) });
-const useGroupList = () => useQuery({ queryKey: ["users", "groups"], queryFn: () => unwrap(api.GET("/api/v1/groups")) });
+export const useGroupList = () => useQuery({ queryKey: ["users", "groups"], queryFn: () => unwrap(api.GET("/api/v1/groups")) });
 
-/** libraryName names a library by its folder until libraries get names. */
-export function libraryName(lib: { path: string; language?: string }) {
-  const base = lib.path.replace(/\/+$/, "").split("/").pop() || lib.path;
-  return base;
+/** libraryName is a library's name, else its folder's. */
+export function libraryName(lib: { path: string; name?: string }) {
+  return lib.name || lib.path.replace(/\/+$/, "").split("/").pop() || lib.path;
 }
 
 /** languagesLabel sums up an entry's languages ("All of the library's languages", "English only"…). */
-function languagesLabel(langs: string[]) {
+export function languagesLabel(langs: string[]) {
   if (langs.length === 0) return t("All of the library's languages");
   if (langs.length === 1) return t("{language} only", { language: languageName(langs[0]) });
   return langs.map(languageName).join(", ");
@@ -102,49 +101,21 @@ export function LibraryAccessModal({ folderId, onClose }: { folderId: number; on
   const qc = useQueryClient();
   const toast = useToast();
   const { data: overview, isLoading } = useLibraryAccess();
-  const { data: groups } = useGroupList();
-  const { data: users } = useUsers();
   const library = overview?.libraries.find((l) => l.id === folderId);
   const [restricted, setRestricted] = useState<boolean | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
-  const [query, setQuery] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!overview || entries !== null) return;
     setRestricted(library?.restricted ?? false);
-    setEntries(overview.entries.filter((e) => e.rootFolderId === folderId).map(({ groupId, userId, languages }) => ({ groupId, userId, languages })));
+    setEntries(accessEntries(overview, folderId));
   }, [overview, entries, library, folderId]);
-  const list = entries ?? [];
-  const groupOf = (id?: number) => groups?.find((g) => g.id === id);
-  const userOf = (id?: number) => users?.find((u) => u.id === id);
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const out: { key: string; entry: Entry; name: string; detail: string }[] = [];
-    for (const g of groups ?? []) {
-      if (g.builtin === "admins" || !g.name.toLowerCase().includes(q) || list.some((e) => e.groupId === g.id)) continue;
-      out.push({ key: `g${g.id}`, entry: { groupId: g.id, languages: [] }, name: g.name, detail: t("Group · {count} users", { count: g.members }) });
-    }
-    for (const u of users ?? []) {
-      const name = u.displayName || u.username;
-      if (!(name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)) || list.some((e) => e.userId === u.id)) continue;
-      out.push({ key: `u${u.id}`, entry: { userId: u.id, languages: [] }, name, detail: t("User · {group}", { group: groupOf(u.groupId)?.name ?? "" }) });
-    }
-    return out.slice(0, 8);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, groups, users, list]);
-  const [active, setActive] = useState(0);
-  const add = (e: Entry) => {
-    setEntries([...list, e]);
-    setQuery("");
-    setActive(0);
-  };
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await unwrap(api.PUT("/api/v1/rootfolders/{id}/access", { params: { path: { id: folderId } }, body: { restricted: !!restricted, entries: list } }));
+      await unwrap(api.PUT("/api/v1/rootfolders/{id}/access", { params: { path: { id: folderId } }, body: { restricted: !!restricted, entries: entries ?? [] } }));
       qc.invalidateQueries({ queryKey: ["library-access"] });
       qc.invalidateQueries({ queryKey: ["rootfolders"] });
       toast.success(t("Saved"));
@@ -173,91 +144,137 @@ export function LibraryAccessModal({ folderId, onClose }: { folderId: number; on
         <Loading />
       ) : (
         <div className="flex flex-col gap-4">
-          <fieldset className="grid gap-2 sm:grid-cols-2">
-            <legend className="sr-only">{t("Who sees it")}</legend>
-            {[
-              { value: false, label: t("Everyone"), help: t("Every user. Add someone below only to narrow their languages.") },
-              { value: true, label: t("Only these groups and users"), help: t("Nobody else sees its titles anywhere.") },
-            ].map((o) => (
-              <label key={String(o.value)} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-3", restricted === o.value ? "border-accent bg-accent/10" : "border-border")}>
-                <input type="radio" name="library-visibility" className="mt-0.5 size-4 accent-accent" checked={restricted === o.value} onChange={() => setRestricted(o.value)} />
-                <span>
-                  <span className="block font-semibold">{o.label}</span>
-                  <span className="text-xs text-muted">{o.help}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-
-          {list.length > 0 && (
-            <ul className="rounded-lg border border-border">
-              {list.map((e, i) => {
-                const g = groupOf(e.groupId);
-                const u = userOf(e.userId);
-                const name = g?.name ?? (u ? u.displayName || u.username : "—");
-                return (
-                  <li key={e.groupId ? `g${e.groupId}` : `u${e.userId}`} className={clsx("flex flex-wrap items-center gap-3 p-3", i > 0 && "border-t border-border")}>
-                    <span className="flex min-w-48 flex-1 items-center gap-2.5">
-                      <span aria-hidden className={clsx("inline-flex size-8 items-center justify-center bg-panel-2 font-bold text-muted", g ? "rounded-lg" : "rounded-full")}>
-                        {g ? <UsersIcon className="size-4" /> : name.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span>
-                        <span className="block font-semibold">{name}</span>
-                        <span className="text-xs text-muted">
-                          {g ? t("Group · {count} users", { count: g.members }) : t("User · in the {group} group", { group: groupOf(u?.groupId)?.name ?? "" })}
-                        </span>
-                      </span>
-                    </span>
-                    <LanguagesButton
-                      library={library}
-                      value={e.languages}
-                      heading={t("Languages for {name} in {library}", { name, library: library ? libraryName(library) : "" })}
-                      onChange={(languages) => setEntries(list.map((x, j) => (j === i ? { ...x, languages } : x)))}
-                    />
-                    <IconButton title={t("Remove {name}", { name })} onClick={() => setEntries(list.filter((_, j) => j !== i))}>
-                      <X className="size-4" />
-                    </IconButton>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <div className="relative">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input
-              className="pl-9"
-              role="combobox"
-              aria-expanded={matches.length > 0}
-              aria-controls="library-access-matches"
-              aria-label={t("Add a group or user")}
-              placeholder={t("Add a group or user…")}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") (e.preventDefault(), setActive(Math.min(active + 1, matches.length - 1)));
-                else if (e.key === "ArrowUp") (e.preventDefault(), setActive(Math.max(active - 1, 0)));
-                else if (e.key === "Enter" && matches[active]) (e.preventDefault(), add(matches[active].entry));
-              }}
-            />
-            {matches.length > 0 && (
-              <ul id="library-access-matches" role="listbox" aria-label={t("Matches")} className="absolute z-20 mt-1 w-full rounded-lg border border-border bg-panel-2 p-1 shadow-xl">
-                {matches.map((m, i) => (
-                  <li key={m.key} role="option" aria-selected={i === active} onMouseDown={(e) => (e.preventDefault(), add(m.entry))} onMouseEnter={() => setActive(i)} className={clsx("cursor-pointer rounded-md px-3 py-2 text-sm", i === active && "bg-border")}>
-                    <span className="font-semibold">{m.name}</span> <span className="text-muted">· {m.detail}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <p className="text-xs text-muted">{t("A user listed here replaces what their group gets in this library. Admins and people who edit the library see everything.")}</p>
+          <AccessFields library={library} restricted={!!restricted} onRestricted={setRestricted} entries={entries} onEntries={setEntries} />
           {error !== null && <ErrorBox error={error} />}
         </div>
       )}
     </Modal>
+  );
+}
+
+/** accessEntries is one library's access list from the overview. */
+export function accessEntries(overview: S["LibraryAccessOverview"], folderId: number): Entry[] {
+  return overview.entries.filter((e) => e.rootFolderId === folderId).map(({ groupId, userId, languages }) => ({ groupId, userId, languages }));
+}
+
+/**
+ * AccessFields edits who sees a library: everyone or only the listed groups
+ * and users, and the languages each of them sees there.
+ */
+export function AccessFields({ library, restricted, onRestricted, entries, onEntries }: { library: Library | undefined; restricted: boolean; onRestricted: (v: boolean) => void; entries: Entry[]; onEntries: (v: Entry[]) => void }) {
+  const { data: groups } = useGroupList();
+  const { data: users } = useUsers();
+  const [query, setQuery] = useState("");
+  const list = entries;
+  const groupOf = (id?: number) => groups?.find((g) => g.id === id);
+  const userOf = (id?: number) => users?.find((u) => u.id === id);
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const out: { key: string; entry: Entry; name: string; detail: string }[] = [];
+    for (const g of groups ?? []) {
+      if (g.builtin === "admins" || !g.name.toLowerCase().includes(q) || list.some((e) => e.groupId === g.id)) continue;
+      out.push({ key: `g${g.id}`, entry: { groupId: g.id, languages: [] }, name: g.name, detail: t("Group · {count} users", { count: g.members }) });
+    }
+    for (const u of users ?? []) {
+      const name = u.displayName || u.username;
+      if (!(name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)) || list.some((e) => e.userId === u.id)) continue;
+      out.push({ key: `u${u.id}`, entry: { userId: u.id, languages: [] }, name, detail: t("User · {group}", { group: groupOf(u.groupId)?.name ?? "" }) });
+    }
+    return out.slice(0, 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, groups, users, list]);
+  const [active, setActive] = useState(0);
+  const add = (e: Entry) => {
+    onEntries([...list, e]);
+    setQuery("");
+    setActive(0);
+  };
+  const radioName = useId();
+  return (
+    <>
+      <fieldset className="grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">{t("Who sees it")}</legend>
+        {[
+          { value: false, label: t("Everyone"), help: t("Every user. Add someone below only to narrow their languages.") },
+          { value: true, label: t("Only these groups and users"), help: t("Nobody else sees its titles anywhere.") },
+        ].map((o) => (
+          <label key={String(o.value)} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-3", restricted === o.value ? "border-accent bg-accent/10" : "border-border")}>
+            <input type="radio" name={radioName} className="mt-0.5 size-4 accent-accent" checked={restricted === o.value} onChange={() => onRestricted(o.value)} />
+            <span>
+              <span className="block font-semibold">{o.label}</span>
+              <span className="text-xs text-muted">{o.help}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      {list.length > 0 && (
+        <ul className="rounded-lg border border-border">
+          {list.map((e, i) => {
+            const g = groupOf(e.groupId);
+            const u = userOf(e.userId);
+            const name = g?.name ?? (u ? u.displayName || u.username : "—");
+            return (
+              <li key={e.groupId ? `g${e.groupId}` : `u${e.userId}`} className={clsx("flex flex-wrap items-center gap-3 p-3", i > 0 && "border-t border-border")}>
+                <span className="flex min-w-48 flex-1 items-center gap-2.5">
+                  <span aria-hidden className={clsx("inline-flex size-8 items-center justify-center bg-panel-2 font-bold text-muted", g ? "rounded-lg" : "rounded-full")}>
+                    {g ? <UsersIcon className="size-4" /> : name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>
+                    <span className="block font-semibold">{name}</span>
+                    <span className="text-xs text-muted">
+                      {g ? t("Group · {count} users", { count: g.members }) : t("User · in the {group} group", { group: groupOf(u?.groupId)?.name ?? "" })}
+                    </span>
+                  </span>
+                </span>
+                <LanguagesButton
+                  library={library}
+                  value={e.languages}
+                  heading={t("Languages for {name} in {library}", { name, library: library ? libraryName(library) : "" })}
+                  onChange={(languages) => onEntries(list.map((x, j) => (j === i ? { ...x, languages } : x)))}
+                />
+                <IconButton title={t("Remove {name}", { name })} onClick={() => onEntries(list.filter((_, j) => j !== i))}>
+                  <X className="size-4" />
+                </IconButton>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+        <Input
+          className="pl-9"
+          role="combobox"
+          aria-expanded={matches.length > 0}
+          aria-controls="library-access-matches"
+          aria-label={t("Add a group or user")}
+          placeholder={t("Add a group or user…")}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") (e.preventDefault(), setActive(Math.min(active + 1, matches.length - 1)));
+            else if (e.key === "ArrowUp") (e.preventDefault(), setActive(Math.max(active - 1, 0)));
+            else if (e.key === "Enter" && matches[active]) (e.preventDefault(), add(matches[active].entry));
+          }}
+        />
+        {matches.length > 0 && (
+          <ul id="library-access-matches" role="listbox" aria-label={t("Matches")} className="absolute z-20 mt-1 w-full rounded-lg border border-border bg-panel-2 p-1 shadow-xl">
+            {matches.map((m, i) => (
+              <li key={m.key} role="option" aria-selected={i === active} onMouseDown={(e) => (e.preventDefault(), add(m.entry))} onMouseEnter={() => setActive(i)} className={clsx("cursor-pointer rounded-md px-3 py-2 text-sm", i === active && "bg-border")}>
+                <span className="font-semibold">{m.name}</span> <span className="text-muted">· {m.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-xs text-muted">{t("A user listed here replaces what their group gets in this library. Admins and people who edit the library see everything.")}</p>
+    </>
   );
 }
 

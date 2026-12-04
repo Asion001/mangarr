@@ -36,9 +36,12 @@ export function LanguageDefaults() {
   const defaults = v.languageDefaults ?? [];
   const patch = (index: number, p: Partial<Default>) => doc.patch({ languageDefaults: defaults.map((d, i) => (i === index ? { ...d, ...p } : d)) });
   const folderFor = (lang: string) => {
-    const own = roots?.find((r) => r.language.toLowerCase() === lang.toLowerCase());
-    const auto = roots?.find((r) => r.language === "*");
-    return own?.path ?? (auto && lang ? `${auto.path.replace(/\/+$/, "")}/${lang.toLowerCase()}` : "—");
+    const code = lang.toLowerCase();
+    const own = roots?.find((r) => r.languages.includes(code));
+    const any = roots?.find((r) => !r.languages.length && r.languageFolders) ?? roots?.find((r) => !r.languages.length);
+    const lib = own ?? (code ? any : undefined);
+    if (!lib) return "—";
+    return lib.languageFolders && code ? `${lib.path.replace(/\/+$/, "")}/${code}` : lib.path;
   };
   return (
     <div className="flex flex-col gap-4">
