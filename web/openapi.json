@@ -5911,13 +5911,20 @@
           "language": {
             "type": "string"
           },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryChoice"
+            },
+            "type": "array"
+          },
           "path": {
             "type": "string"
           }
         },
         "required": [
           "language",
-          "exists"
+          "exists",
+          "libraries"
         ],
         "type": "object"
       },
@@ -5970,14 +5977,14 @@
             "format": "int64",
             "type": "integer"
           },
-          "language": {
-            "type": "string"
-          },
           "languages": {
             "items": {
               "$ref": "#/components/schemas/LanguageCount"
             },
             "type": "array"
+          },
+          "name": {
+            "type": "string"
           },
           "path": {
             "type": "string"
@@ -5988,8 +5995,8 @@
         },
         "required": [
           "id",
+          "name",
           "path",
-          "language",
           "restricted",
           "languages"
         ],
@@ -6043,6 +6050,61 @@
           "rootFolderId",
           "languages"
         ],
+        "type": "object"
+      },
+      "LibraryChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "languageFolders": {
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "languages",
+          "languageFolders",
+          "folder"
+        ],
+        "type": "object"
+      },
+      "LibraryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "languageFolders": {
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Empty: the folder's name",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "LinkedAccount": {
@@ -11448,10 +11510,19 @@
             "format": "int64",
             "type": "integer"
           },
-          "language": {
-            "type": "string"
+          "languageFolders": {
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "managedBy": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "path": {
@@ -11468,7 +11539,9 @@
         "required": [
           "id",
           "path",
-          "language",
+          "name",
+          "languages",
+          "languageFolders",
           "restricted",
           "createdAt"
         ],
@@ -11496,10 +11569,19 @@
             "format": "int64",
             "type": "integer"
           },
-          "language": {
-            "type": "string"
+          "languageFolders": {
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "managedBy": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "objectStorage": {
@@ -11536,7 +11618,9 @@
           "usedBytes",
           "id",
           "path",
-          "language",
+          "name",
+          "languages",
+          "languageFolders",
           "restricted",
           "createdAt"
         ],
@@ -11546,6 +11630,19 @@
         "additionalProperties": false,
         "properties": {
           "language": {
+            "type": "string"
+          },
+          "languageFolders": {
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Empty: the folder's name",
             "type": "string"
           },
           "path": {
@@ -11558,21 +11655,7 @@
           }
         },
         "required": [
-          "path",
-          "language"
-        ],
-        "type": "object"
-      },
-      "Rootfolders-languageRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "language": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "language"
+          "path"
         ],
         "type": "object"
       },
@@ -14439,7 +14522,7 @@
             "format": "int64",
             "type": "integer"
           },
-          "language": {
+          "name": {
             "type": "string"
           },
           "objectStorage": {
@@ -14456,7 +14539,7 @@
         "required": [
           "id",
           "path",
-          "language",
+          "name",
           "series",
           "files",
           "bytes",
@@ -25926,9 +26009,10 @@
         ]
       }
     },
-    "/api/v1/rootfolders/{id}/language": {
+    "/api/v1/rootfolders/{id}/library": {
       "put": {
-        "operationId": "rootfolders-language",
+        "description": "Titles already in it stay where they are.",
+        "operationId": "rootfolders-library",
         "parameters": [
           {
             "in": "path",
@@ -25944,7 +26028,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Rootfolders-languageRequest"
+                "$ref": "#/components/schemas/LibraryInput"
               }
             }
           },
@@ -25972,7 +26056,7 @@
             "description": "Error"
           }
         },
-        "summary": "Set the language a root folder holds",
+        "summary": "Set a library's name and languages",
         "tags": [
           "Root folders"
         ]

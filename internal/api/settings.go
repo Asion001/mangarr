@@ -2,9 +2,10 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,43 @@ type LanguageFolder struct {
 	// Exists is false when the folder is made on the first add.
 	Exists bool   `json:"exists"`
 	Error  string `json:"error,omitempty"`
+	// Libraries are the libraries that take the language, the one titles
+	// go to unless one is picked first.
+	Libraries []LibraryChoice `json:"libraries"`
+}
+
+// LibraryChoice is a library a title can be added to.
+type LibraryChoice struct {
+	ID              int64    `json:"id"`
+	Name            string   `json:"name"`
+	Path            string   `json:"path"`
+	Languages       []string `json:"languages"`
+	LanguageFolders bool     `json:"languageFolders"`
+	// Folder is where the title's folder goes in it.
+	Folder string `json:"folder"`
+}
+
+// LibraryInput is a library's settings.
+type LibraryInput struct {
+	Name string `json:"name,omitempty" doc:"Empty: the folder's name"`
+	// Languages the library takes; empty: any language.
+	Languages []string `json:"languages,omitempty"`
+	// LanguageFolders keeps each language in a subfolder of its own.
+	LanguageFolders bool `json:"languageFolders,omitempty"`
+}
+
+func (in LibraryInput) apply(rf *model.RootFolder) {
+	rf.Name = strings.TrimSpace(in.Name)
+	if rf.Name == "" {
+		rf.Name = model.DefaultLibraryName(rf.Path)
+	}
+	rf.Languages = []string{}
+	for _, l := range in.Languages {
+		if l = library.NormalizeLanguage(l); l != "" && l != library.AnyLanguage && !slices.Contains(rf.Languages, l) {
+			rf.Languages = append(rf.Languages, l)
+		}
+	}
+	rf.LanguageFolders = in.LanguageFolders
 }
 
 type RootFolderResource struct {
@@ -206,8 +244,11 @@ func (s *Server) registerSettings() {
 			Body struct {
 				// Path is relative to the storage's root (an absolute path
 				// must be inside it).
-				Path     string `json:"path" minLength:"1"`
-				Language string `json:"language"`
+				Path string `json:"path" minLength:"1"`
+				LibraryInput
+				// Language is the old short form: a code, or "*" for any
+				// language in subfolders (ignored when Languages is given).
+				Language string `json:"language,omitempty"`
 				// StorageID is the storage to keep the folder on; empty (or 0)
 				// is the primary.
 				StorageID int64 `json:"storageId,omitempty"`
@@ -237,14 +278,11 @@ func (s *Server) registerSettings() {
 			} else if err := libfs.WritableOn(backend, p); err != nil {
 				return nil, huma.Error400BadRequest("the storage can't be written: " + err.Error())
 			}
-			lang := library.NormalizeLanguage(in.Body.Language)
-			if lang == "" {
-				return nil, huma.Error400BadRequest("a root folder needs a language")
+			rf := model.RootFolder{Path: p, StorageID: storageID, CreatedAt: time.Now().UTC()}
+			in.Body.LibraryInput.apply(&rf)
+			if len(in.Body.Languages) == 0 && !in.Body.LanguageFolders {
+				rf.SetLanguages(in.Body.Language)
 			}
-			if err := s.languageFree(ctx, lang, 0); err != nil {
-				return nil, err
-			}
-			rf := model.RootFolder{Path: p, Language: lang, StorageID: storageID, CreatedAt: time.Now().UTC()}
 			if _, err := s.app.DB.NewInsert().Model(&rf).Exec(ctx); err != nil {
 				return nil, huma.Error409Conflict("root folder already exists")
 			}
@@ -257,35 +295,38 @@ func (s *Server) registerSettings() {
 		func(ctx context.Context, in *struct {
 			Lang string `query:"lang" required:"true"`
 		}) (*struct{ Body LanguageFolder }, error) {
-			out := LanguageFolder{Language: library.NormalizeLanguage(in.Lang)}
+			out := LanguageFolder{Language: library.NormalizeLanguage(in.Lang), Libraries: []LibraryChoice{}}
 			path, exists, err := s.app.Library.PlanFolder(ctx, in.Lang)
 			out.Path, out.Exists = path, exists
 			if err != nil {
 				out.Error = err.Error()
 			}
+			libs, err := s.app.Library.LibrariesFor(ctx, in.Lang)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			for i := range libs {
+				rf := &libs[i]
+				out.Libraries = append(out.Libraries, LibraryChoice{ID: rf.ID, Name: rf.Name, Path: rf.Path, Languages: rf.Languages, LanguageFolders: rf.LanguageFolders,
+					Folder: filepath.Join(rf.Path, library.SeriesFolder(rf, in.Lang, ""))})
+			}
 			return &struct{ Body LanguageFolder }{out}, nil
 		})
-	huma.Register(s.api, huma.Operation{OperationID: "rootfolders-language", Method: http.MethodPut, Path: "/api/v1/rootfolders/{id}/language", Tags: rtags,
-		Summary: "Set the language a root folder holds"},
+	huma.Register(s.api, huma.Operation{OperationID: "rootfolders-library", Method: http.MethodPut, Path: "/api/v1/rootfolders/{id}/library", Tags: rtags,
+		Summary: "Set a library's name and languages", Description: "Titles already in it stay where they are."},
 		func(ctx context.Context, in *struct {
 			ID   int64 `path:"id"`
-			Body struct {
-				Language string `json:"language" minLength:"1"`
-			}
+			Body LibraryInput
 		}) (*struct{ Body model.RootFolder }, error) {
 			rf, err := s.app.Library.RootFolder(ctx, in.ID)
 			if err != nil {
 				return nil, huma.Error404NotFound("root folder not found")
 			}
-			lang := library.NormalizeLanguage(in.Body.Language)
-			if lang == "" {
-				return nil, huma.Error400BadRequest("a root folder needs a language")
+			if rf.ManagedBy == storage.ManagedFile {
+				return nil, huma.Error409Conflict("this library is set in storage.json")
 			}
-			if err := s.languageFree(ctx, lang, rf.ID); err != nil {
-				return nil, err
-			}
-			rf.Language = lang
-			if _, err := s.app.DB.NewUpdate().Model(rf).Column("language").WherePK().Exec(ctx); err != nil {
+			in.Body.apply(rf)
+			if _, err := s.app.DB.NewUpdate().Model(rf).Column("name", "languages", "language_folders").WherePK().Exec(ctx); err != nil {
 				return nil, toHTTPError(err)
 			}
 			s.app.Bus.Changed("rootfolder", "updated", rf.ID)
@@ -530,16 +571,3 @@ func validateProfile(p *model.Profile) error {
 }
 
 func compileScanlatorPattern(p string) (*regexp.Regexp, error) { return regexp.Compile("(?i)" + p) }
-
-// languageFree fails when another root folder already holds the language:
-// each language has exactly one folder.
-func (s *Server) languageFree(ctx context.Context, lang string, except int64) error {
-	n, err := s.app.DB.NewSelect().Model((*model.RootFolder)(nil)).Where("LOWER(language) = ? AND id <> ?", lang, except).Count(ctx)
-	if err != nil {
-		return toHTTPError(err)
-	}
-	if n > 0 {
-		return huma.Error409Conflict(fmt.Sprintf("another root folder already holds %q; each language has one folder", lang))
-	}
-	return nil
-}

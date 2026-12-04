@@ -20,6 +20,7 @@ func TestLanguageEditionsShareWork(t *testing.T) {
 			scenario.AddManga(&fakesource.Manga{SourceID: "en", URL: "/blue-lock", Title: "Blue Lock"})
 			scenario.AddManga(&fakesource.Manga{SourceID: "ru", URL: "/blue-lock", Title: "Синяя тюрьма"})
 			e := newTestApp(t, dsn)
+			e.anyLanguage(t)
 			sourceModule := e.addFakeModule(t, "editions")
 			meta := &model.ProviderDefinition{Kind: "metadata", Implementation: "fakemeta", Name: "Metadata", Enabled: true}
 			if err := e.App.Modules.Create(e.Ctx, meta); err != nil {

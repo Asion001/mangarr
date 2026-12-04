@@ -45,7 +45,7 @@ func discoverTestDialects(t *testing.T, fn func(*testing.T, *discoverTestEnv)) {
 			}
 			t.Cleanup(func() { _ = a.Close() })
 			now := time.Now().UTC().Truncate(time.Second)
-			root := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
+			root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
 			if _, err := a.DB.NewInsert().Model(root).Exec(t.Context()); err != nil {
 				t.Fatal(err)
 			}

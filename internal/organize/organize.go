@@ -97,6 +97,10 @@ func (s *Service) Move(ctx context.Context, req MoveRequest) error {
 		}
 	}
 	rel := ser.Path
+	if newRoot.ID != oldRoot.ID {
+		// into the new library's language folder, or out of the old one's
+		rel = library.SeriesFolder(newRoot, ser.Language, library.FolderOf(ser.Path))
+	}
 	if req.Path != "" {
 		if rel, err = cleanRel(req.Path); err != nil {
 			return err
@@ -258,8 +262,8 @@ func (s *Service) Preview(ctx context.Context, seriesIDs []int64, folders bool) 
 		r := SeriesRename{SeriesID: ser.ID, Title: ser.Title, FolderFrom: ser.Path, Files: []FileRename{}}
 		if folders {
 			want := naming.Sanitize(s.lib.FolderName(ctx, ser.Title, ser.Metadata.Year))
-			if want != "" && want != ser.Path {
-				r.FolderTo = want
+			if want != "" && want != library.FolderOf(ser.Path) {
+				r.FolderTo = library.Renamed(ser.Path, want)
 			}
 		}
 		var files []model.ChapterFile

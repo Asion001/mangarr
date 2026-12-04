@@ -777,3 +777,76 @@ func TestGroupFoldersBecomeLibraryAccess(t *testing.T) {
 		})
 	}
 }
+
+// TestLanguageFoldersMergeIntoTheirLibrary: the automatic folder becomes
+// an any-language library with a subfolder per language, and the language
+// folders it made merge into it with their series' paths under the
+// language; a made folder with its own access list stays apart, and a
+// single-language folder takes that language.
+func TestLanguageFoldersMergeIntoTheirLibrary(t *testing.T) {
+	for _, dialect := range []Dialect{SQLite, Postgres} {
+		t.Run(string(dialect), func(t *testing.T) {
+			d := migrationTestDB(t, dialect)
+			p := migrationProvider(t, d)
+			ctx := t.Context()
+			if _, err := p.UpTo(ctx, 60); err != nil {
+				t.Fatal(err)
+			}
+			const at = "'2024-01-02T03:04:05Z'"
+			for _, q := range []string{
+				`INSERT INTO root_folders (id, path, language, created_at) VALUES
+					(1, '/library', '*', ` + at + `), (2, '/library/en', 'en', ` + at + `), (3, '/library/ru', 'ru', ` + at + `),
+					(4, '/webtoons', 'ko', ` + at + `), (5, '/old', '', ` + at + `)`,
+				`INSERT INTO groups (id, name, created_at) VALUES (9, 'Readers', ` + at + `)`,
+				`INSERT INTO library_access (root_folder_id, group_id, languages, created_at) VALUES (3, 9, '[]', ` + at + `)`,
+				`INSERT INTO profiles (id, name, created_at, updated_at) VALUES (1, 'Default', ` + at + `, ` + at + `)`,
+				`INSERT INTO series (id, title, sort_title, root_folder_id, path, profile_id, added_at, updated_at) VALUES
+					(1, 'Abyss', 'abyss', 2, 'Abyss', 1, ` + at + `, ` + at + `),
+					(2, 'Bern', 'bern', 3, 'Bern', 1, ` + at + `, ` + at + `),
+					(3, 'Cue', 'cue', 4, 'Cue', 1, ` + at + `, ` + at + `)`,
+			} {
+				if _, err := d.ExecContext(ctx, q); err != nil {
+					t.Fatalf("seed: %v\n%s", err, q)
+				}
+			}
+			if err := d.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := d.QueryContext(ctx, `SELECT id, languages, language_folders FROM root_folders ORDER BY id`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for rows.Next() {
+				var id int64
+				var langs string
+				var folders bool
+				if err := rows.Scan(&id, &langs, &folders); err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, fmt.Sprint(id, strings.ReplaceAll(langs, " ", ""), folders))
+			}
+			_ = rows.Close()
+			if want := []string{`1[]true`, `3["ru"]false`, `4["ko"]false`, `5[]false`}; !slices.Equal(got, want) {
+				t.Fatalf("libraries %v, want %v", got, want)
+			}
+			got = nil
+			rows, err = d.QueryContext(ctx, `SELECT root_folder_id, path FROM series ORDER BY id`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var id int64
+				var path string
+				if err := rows.Scan(&id, &path); err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, fmt.Sprint(id, ":", path))
+			}
+			_ = rows.Close()
+			if want := []string{"1:en/Abyss", "3:Bern", "4:Cue"}; !slices.Equal(got, want) {
+				t.Fatalf("series %v, want %v", got, want)
+			}
+		})
+	}
+}

@@ -200,7 +200,9 @@ func (s *Service) Offered(ctx context.Context) (defaults, all []string, err erro
 		return nil, nil, err
 	}
 	for _, rf := range roots {
-		add(rf.Language)
+		for _, l := range rf.Languages {
+			add(l)
+		}
 	}
 	src, err := s.lib.Settings().Sources(ctx)
 	if err != nil {
@@ -244,7 +246,9 @@ func (s *Service) Languages(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	for _, rf := range roots {
-		add(rf.Language)
+		for _, l := range rf.Languages {
+			add(l)
+		}
 	}
 	return out, nil
 }

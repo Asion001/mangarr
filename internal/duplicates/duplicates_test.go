@@ -67,7 +67,7 @@ func TestScan(t *testing.T) {
 	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
 		ctx := context.Background()
 		now := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-		root := &model.RootFolder{Path: "/manga", Language: "en", CreatedAt: now}
+		root := &model.RootFolder{Path: "/manga", Languages: []string{"en"}, CreatedAt: now}
 		profile := &model.Profile{Name: "Default", IsDefault: true, Config: model.ProfileConfig{}, CreatedAt: now, UpdatedAt: now}
 		for _, item := range []any{root, profile} {
 			if _, err := d.NewInsert().Model(item).Exec(ctx); err != nil {

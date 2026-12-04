@@ -244,7 +244,7 @@ func TestSyncRootFolders(t *testing.T) {
 	}
 	var rows []model.RootFolder
 	_ = d.NewSelect().Model(&rows).Order("path").Scan(ctx)
-	if len(rows) != 2 || rows[0].ManagedBy != ManagedEnv || rows[1].ManagedBy != "" || rows[1].Language != "ja" {
+	if len(rows) != 2 || rows[0].ManagedBy != ManagedEnv || rows[1].ManagedBy != "" || len(rows[1].Languages) != 1 || rows[1].Languages[0] != "ja" {
 		t.Fatalf("root folders: %+v", rows)
 	}
 	if err := SyncRootFolders(ctx, d, map[string]string{RootFoldersVar: "relative/path"}, nil); err == nil {

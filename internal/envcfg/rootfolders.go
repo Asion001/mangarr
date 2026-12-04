@@ -76,7 +76,8 @@ func SyncRootFolders(ctx context.Context, d *db.DB, env map[string]string, resol
 			var rf model.RootFolder
 			err := tx.NewSelect().Model(&rf).Where("path = ?", f.path).Limit(1).Scan(ctx)
 			if err != nil {
-				rf = model.RootFolder{Path: f.path, Language: f.lang, ManagedBy: ManagedEnv, CreatedAt: time.Now().UTC()}
+				rf = model.RootFolder{Path: f.path, Languages: []string{}, ManagedBy: ManagedEnv, CreatedAt: time.Now().UTC()}
+				rf.SetLanguages(f.lang)
 				if id, ok := storageOf[f.path]; ok {
 					rf.StorageID = &id
 				}
@@ -88,8 +89,8 @@ func SyncRootFolders(ctx context.Context, d *db.DB, env map[string]string, resol
 				if id, ok := storageOf[f.path]; ok && rf.StorageID == nil {
 					q = q.Set("storage_id = ?", id)
 				}
-				if f.lang != "" {
-					q = q.Set("language = ?", f.lang)
+				if rf.SetLanguages(f.lang) {
+					q = q.Set("languages = ?", rf.Languages).Set("language_folders = ?", rf.LanguageFolders)
 				}
 				if _, err := q.Exec(ctx); err != nil {
 					return err

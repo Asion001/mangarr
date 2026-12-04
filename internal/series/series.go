@@ -154,7 +154,10 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 		AddOptions: model.AddOptions{Pending: true, Monitor: orDefault(req.Monitor, model.MonitorAll), LatestCount: req.LatestCount,
 			FromChapter: req.FromChapter, SearchMissing: req.SearchMissing},
 	}
-	ser.Language = firstNonEmpty(req.Language, rf.Language, req.Sources[0].Lang)
+	ser.Language = firstNonEmpty(req.Language, onlyLanguage(rf), req.Sources[0].Lang)
+	if !req.Preview && !library.Accepts(rf, ser.Language) {
+		return nil, ValidationError{fmt.Sprintf("the %s library doesn't take %q titles", rf.Name, ser.Language)}
+	}
 	if ser.Tags == nil {
 		ser.Tags = []int64{}
 	}
@@ -204,7 +207,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 	}
 	ser.SortTitle = naming.SortTitle(ser.Title)
 	ser.SourcePriorityMode = "inherit"
-	folder, err := s.lib.UniqueFolder(ctx, rf.ID, s.lib.FolderName(ctx, ser.Title, ser.Metadata.Year))
+	folder, err := s.lib.UniqueFolder(ctx, rf.ID, library.SeriesFolder(rf, ser.Language, s.lib.FolderName(ctx, ser.Title, ser.Metadata.Year)))
 	if err != nil {
 		return nil, err
 	}
@@ -888,6 +891,14 @@ func firstNonEmpty(xs ...string) string {
 		if x != "" {
 			return x
 		}
+	}
+	return ""
+}
+
+// onlyLanguage is a library's language when it takes just one.
+func onlyLanguage(rf *model.RootFolder) string {
+	if len(rf.Languages) == 1 {
+		return rf.Languages[0]
 	}
 	return ""
 }

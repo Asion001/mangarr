@@ -15,7 +15,7 @@ func TestMigrateAndRoundTrip(t *testing.T) {
 		ctx := context.Background()
 		now := time.Now().UTC().Truncate(time.Millisecond)
 
-		rf := &model.RootFolder{Path: "/data/manga/en", Language: "en", CreatedAt: now}
+		rf := &model.RootFolder{Path: "/data/manga/en", Languages: []string{"en"}, CreatedAt: now}
 		if _, err := d.NewInsert().Model(rf).Exec(ctx); err != nil {
 			t.Fatal(err)
 		}

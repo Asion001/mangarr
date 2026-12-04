@@ -14,7 +14,7 @@ import (
 func TestUpdatesListsNewWorksAndChapters(t *testing.T) {
 	server, app := newServer(t, true)
 	now := time.Now().UTC()
-	root := &model.RootFolder{Path: t.TempDir(), Language: "ru", CreatedAt: now}
+	root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"ru"}, CreatedAt: now}
 	if _, err := app.DB.NewInsert().Model(root).Exec(t.Context()); err != nil {
 		t.Fatal(err)
 	}

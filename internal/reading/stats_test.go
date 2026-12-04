@@ -17,8 +17,8 @@ func TestStatsScopesAndAggregates(t *testing.T) {
 	dbtest.ForEachDialect(t, func(t *testing.T, database *db.DB) {
 		ctx := context.Background()
 		now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
-		visibleRoot := &model.RootFolder{Path: "/visible", Language: "en", CreatedAt: now}
-		hiddenRoot := &model.RootFolder{Path: "/hidden", Language: "uk", CreatedAt: now}
+		visibleRoot := &model.RootFolder{Path: "/visible", Languages: []string{"en"}, CreatedAt: now}
+		hiddenRoot := &model.RootFolder{Path: "/hidden", Languages: []string{"uk"}, CreatedAt: now}
 		profile := &model.Profile{Name: "Default", IsDefault: true, Config: model.ProfileConfig{}, CreatedAt: now, UpdatedAt: now}
 		for _, item := range []any{visibleRoot, hiddenRoot, profile} {
 			if _, err := database.NewInsert().Model(item).Exec(ctx); err != nil {

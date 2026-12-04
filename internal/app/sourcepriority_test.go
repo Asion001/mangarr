@@ -22,6 +22,7 @@ func TestInheritedSourcePriorityAndCustomSnapshot(t *testing.T) {
 				{ID: "C", Name: "Source C", Lang: "uk"},
 			}
 			e := newTestApp(t, dsn)
+			e.anyLanguage(t)
 			mod := e.addFakeModule(t, scenario)
 			ser, err := e.App.Series.Add(e.Ctx, series.AddRequest{
 				Title: "Priority Test", RootFolderID: e.RFID, Language: "uk", Monitor: model.MonitorNone, NoRefresh: true,

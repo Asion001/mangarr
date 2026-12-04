@@ -54,7 +54,7 @@ func TestMoveRestoreAndRename(t *testing.T) {
 	// second root folder
 	root2 := filepath.Join(t.TempDir(), "manga-ja")
 	_ = os.MkdirAll(root2, 0o775)
-	rf2 := &model.RootFolder{Path: root2, Language: "ja", CreatedAt: time.Now().UTC()}
+	rf2 := &model.RootFolder{Path: root2, Languages: []string{"ja"}, CreatedAt: time.Now().UTC()}
 	if _, err := e.App.DB.NewInsert().Model(rf2).Exec(e.Ctx); err != nil {
 		t.Fatal(err)
 	}

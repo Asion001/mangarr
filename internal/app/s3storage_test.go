@@ -60,7 +60,7 @@ func newS3TestApp(t *testing.T) (*testEnv, *libfstest.Server) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(dir, "manga") // never created on the disk
-	rf := &model.RootFolder{Path: root, Language: "en", CreatedAt: time.Now().UTC()}
+	rf := &model.RootFolder{Path: root, Languages: []string{"en"}, CreatedAt: time.Now().UTC()}
 	if _, err := a.DB.NewInsert().Model(rf).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestLibraryOnObjectStorage(t *testing.T) {
 	// moving the series to another root folder moves its files within the
 	// bucket, and renaming them renames objects
 	root2 := filepath.Join(dir, "manga-ja")
-	rf2 := &model.RootFolder{Path: root2, Language: "ja", CreatedAt: time.Now().UTC()}
+	rf2 := &model.RootFolder{Path: root2, Languages: []string{"ja"}, CreatedAt: time.Now().UTC()}
 	if _, err := a.DB.NewInsert().Model(rf2).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

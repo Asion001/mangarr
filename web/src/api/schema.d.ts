@@ -2845,7 +2845,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/rootfolders/{id}/language": {
+    "/api/v1/rootfolders/{id}/library": {
         parameters: {
             query?: never;
             header?: never;
@@ -2853,8 +2853,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the language a root folder holds */
-        put: operations["rootfolders-language"];
+        /**
+         * Set a library's name and languages
+         * @description Titles already in it stay where they are.
+         */
+        put: operations["rootfolders-library"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6980,6 +6983,7 @@ export interface components {
             error?: string;
             exists: boolean;
             language: string;
+            libraries: components["schemas"]["LibraryChoice"][];
             path?: string;
         };
         LibraryAccess: {
@@ -6996,8 +7000,8 @@ export interface components {
         LibraryAccessLibrary: {
             /** Format: int64 */
             id: number;
-            language: string;
             languages: components["schemas"]["LanguageCount"][];
+            name: string;
             path: string;
             restricted: boolean;
         };
@@ -7013,6 +7017,21 @@ export interface components {
             rootFolderId: number;
             /** Format: int64 */
             userId?: number;
+        };
+        LibraryChoice: {
+            folder: string;
+            /** Format: int64 */
+            id: number;
+            languageFolders: boolean;
+            languages: string[];
+            name: string;
+            path: string;
+        };
+        LibraryInput: {
+            languageFolders?: boolean;
+            languages?: string[];
+            /** @description Empty: the folder's name */
+            name?: string;
         };
         LinkedAccount: {
             externalUser: string;
@@ -8650,8 +8669,10 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             id: number;
-            language: string;
+            languageFolders: boolean;
+            languages: string[];
             managedBy?: string;
+            name: string;
             path: string;
             restricted: boolean;
             /** Format: int64 */
@@ -8666,8 +8687,10 @@ export interface components {
             freeSpace: number;
             /** Format: int64 */
             id: number;
-            language: string;
+            languageFolders: boolean;
+            languages: string[];
             managedBy?: string;
+            name: string;
             objectStorage: boolean;
             path: string;
             relativePath: string;
@@ -8680,13 +8703,14 @@ export interface components {
             usedBytes: number;
         };
         "Rootfolders-createRequest": {
-            language: string;
+            language?: string;
+            languageFolders?: boolean;
+            languages?: string[];
+            /** @description Empty: the folder's name */
+            name?: string;
             path: string;
             /** Format: int64 */
             storageId?: number;
-        };
-        "Rootfolders-languageRequest": {
-            language: string;
         };
         "Rootfolders-moveRequest": {
             moveFiles: boolean;
@@ -9521,7 +9545,7 @@ export interface components {
             files: number;
             /** Format: int64 */
             id: number;
-            language: string;
+            name: string;
             objectStorage?: boolean;
             path: string;
             /** Format: int64 */
@@ -16699,7 +16723,7 @@ export interface operations {
             };
         };
     };
-    "rootfolders-language": {
+    "rootfolders-library": {
         parameters: {
             query?: never;
             header?: never;
@@ -16710,7 +16734,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Rootfolders-languageRequest"];
+                "application/json": components["schemas"]["LibraryInput"];
             };
         };
         responses: {

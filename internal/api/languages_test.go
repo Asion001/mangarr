@@ -18,7 +18,7 @@ func TestOfferedLanguages(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	for _, lang := range []string{"en", "*", "ru"} {
-		if _, err := a.DB.NewInsert().Model(&model.RootFolder{Path: t.TempDir(), Language: lang, CreatedAt: now}).Exec(ctx); err != nil {
+		if _, err := a.DB.NewInsert().Model(&model.RootFolder{Path: t.TempDir(), Languages: []string{lang}, CreatedAt: now}).Exec(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}

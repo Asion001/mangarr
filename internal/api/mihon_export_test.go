@@ -30,7 +30,7 @@ func TestMihonBackupExportsVisibleLibraryProgressAndDevice(t *testing.T) {
 	if err := app.Settings.Set(ctx, settings.KeyReading, readingSettings); err != nil {
 		t.Fatal(err)
 	}
-	root := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
+	root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
 	if _, err := app.DB.NewInsert().Model(root).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -247,7 +247,7 @@ func testRequests(t *testing.T, dsn string) {
 
 	// another language of it: only one the server is set up for, and one
 	// it has already is in the library
-	if _, err := e.App.DB.NewInsert().Model(&model.RootFolder{Path: t.TempDir(), Language: "ru", CreatedAt: time.Now().UTC()}).Exec(ctx); err != nil {
+	if _, err := e.App.DB.NewInsert().Model(&model.RootFolder{Path: t.TempDir(), Languages: []string{"ru"}, CreatedAt: time.Now().UTC()}).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.App.Requests.Create(ctx, pAnn, requests.CreateInput{SeriesID: ser.ID, Language: "xx"}); !errors.As(err, new(requests.ValidationError)) {

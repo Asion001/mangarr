@@ -28,12 +28,12 @@ type StorageLibrary struct {
 // StorageRoot is one root folder: what the library keeps there and the
 // drive it is on.
 type StorageRoot struct {
-	ID       int64  `json:"id"`
-	Path     string `json:"path"`
-	Language string `json:"language"`
-	Series   int    `json:"series"`
-	Files    int    `json:"files"`
-	Bytes    int64  `json:"bytes"`
+	ID     int64  `json:"id"`
+	Path   string `json:"path"`
+	Name   string `json:"name"`
+	Series int    `json:"series"`
+	Files  int    `json:"files"`
+	Bytes  int64  `json:"bytes"`
 	// DriveTotal and DriveFree are 0 when the folder can't be read (Error).
 	DriveTotal uint64 `json:"driveTotal"`
 	DriveFree  uint64 `json:"driveFree"`
@@ -162,7 +162,7 @@ func (s *Server) storageSummary(ctx context.Context) (StorageSummary, error) {
 	}
 	for _, r := range roots {
 		rs := byRoot[r.ID]
-		sr := StorageRoot{ID: r.ID, Path: r.Path, Language: r.Language, Series: rs.series, Files: rs.files, Bytes: rs.bytes}
+		sr := StorageRoot{ID: r.ID, Path: r.Path, Name: r.Name, Series: rs.series, Files: rs.files, Bytes: rs.bytes}
 		if total, free, drive, err := fsutil.Usage(r.Path); errors.Is(err, fsutil.ErrNoDisk) {
 			sr.ObjectStorage = true
 		} else if err != nil {

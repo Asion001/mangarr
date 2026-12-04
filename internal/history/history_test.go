@@ -14,7 +14,7 @@ func TestListFiltersAndSorts(t *testing.T) {
 	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
 		ctx := context.Background()
 		now := time.Now().UTC()
-		root := &model.RootFolder{Path: "/library", Language: "en", CreatedAt: now}
+		root := &model.RootFolder{Path: "/library", Languages: []string{"en"}, CreatedAt: now}
 		profile := &model.Profile{Name: "Default", IsDefault: true, Config: model.ProfileConfig{}, CreatedAt: now, UpdatedAt: now}
 		if _, err := d.NewInsert().Model(root).Exec(ctx); err != nil {
 			t.Fatal(err)

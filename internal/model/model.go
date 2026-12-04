@@ -3,10 +3,13 @@
 package model
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -172,7 +175,13 @@ type RootFolder struct {
 	bun.BaseModel `bun:"table:root_folders"`
 	ID            int64  `bun:"id,pk,autoincrement" json:"id"`
 	Path          string `bun:"path,notnull" json:"path"`
-	Language      string `bun:"language,notnull" json:"language"`
+	// Name is what people see the library as.
+	Name string `bun:"name,notnull" json:"name"`
+	// Languages are the edition languages the library takes (empty: any).
+	Languages []string `bun:"languages,type:jsonb,notnull" json:"languages"`
+	// LanguageFolders keeps each language's titles in a subfolder named
+	// after it (manga/en/Title); a title's Path then starts with it.
+	LanguageFolders bool `bun:"language_folders,notnull" json:"languageFolders"`
 	// ManagedBy is "env" when the folder comes from MANGARR_ROOT_FOLDERS,
 	// "file" from storage.json.
 	ManagedBy string `bun:"managed_by,notnull" json:"managedBy,omitempty"`
@@ -183,6 +192,53 @@ type RootFolder struct {
 	// see the folder's titles (false: everyone does).
 	Restricted bool      `bun:"restricted,notnull" json:"restricted"`
 	CreatedAt  time.Time `bun:"created_at,notnull" json:"createdAt"`
+}
+
+// DefaultLibraryName names a library after its folder.
+func DefaultLibraryName(p string) string {
+	p = strings.TrimRight(strings.ReplaceAll(p, "\\", "/"), "/")
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		p = p[i+1:]
+	}
+	if p == "" {
+		return "Library"
+	}
+	return p
+}
+
+var _ bun.BeforeAppendModelHook = (*RootFolder)(nil)
+
+// BeforeAppendModel names a new library after its folder when it has no name.
+func (rf *RootFolder) BeforeAppendModel(_ context.Context, q bun.Query) error {
+	if _, ok := q.(*bun.InsertQuery); ok && strings.TrimSpace(rf.Name) == "" {
+		rf.Name = DefaultLibraryName(rf.Path)
+	}
+	if rf.Languages == nil {
+		rf.Languages = []string{}
+	}
+	return nil
+}
+
+// SetLanguages applies a language spec from MANGARR_ROOT_FOLDERS or
+// storage.json: "*" is any language with a subfolder per language, a code
+// or a comma-separated list takes those languages, empty changes nothing.
+// It reports whether anything was given.
+func (rf *RootFolder) SetLanguages(spec string) bool {
+	spec = strings.ToLower(strings.TrimSpace(spec))
+	switch spec {
+	case "":
+		return false
+	case "*":
+		rf.Languages, rf.LanguageFolders = []string{}, true
+		return true
+	}
+	rf.Languages, rf.LanguageFolders = []string{}, false
+	for _, l := range strings.Split(spec, ",") {
+		if l = strings.TrimSpace(l); l != "" && !slices.Contains(rf.Languages, l) {
+			rf.Languages = append(rf.Languages, l)
+		}
+	}
+	return true
 }
 
 // LibraryAccess lets a group or a user (one of the two) see a root folder,

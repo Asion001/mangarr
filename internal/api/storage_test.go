@@ -23,14 +23,14 @@ func TestStorageSummary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	en := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
-	ru := &model.RootFolder{Path: t.TempDir(), Language: "ru", CreatedAt: now}
+	en := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
+	ru := &model.RootFolder{Path: t.TempDir(), Languages: []string{"ru"}, CreatedAt: now}
 	insert(en)
 	insert(ru)
 	// a folder on object storage has no drive to measure, which is no error
 	libfs.Use(objectStore{libfs.Local{}})
 	t.Cleanup(func() { libfs.Use(nil) })
-	bucket := &model.RootFolder{Path: t.TempDir(), Language: "ja", CreatedAt: now}
+	bucket := &model.RootFolder{Path: t.TempDir(), Languages: []string{"ja"}, CreatedAt: now}
 	libfs.Mount(bucket.Path)
 	insert(bucket)
 	userID, err := a.Reading.DefaultUserID(ctx)

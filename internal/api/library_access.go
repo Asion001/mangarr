@@ -96,8 +96,8 @@ type LibraryAccessOverview struct {
 // LibraryAccessLibrary is a library with the languages its titles are in.
 type LibraryAccessLibrary struct {
 	ID         int64           `json:"id"`
+	Name       string          `json:"name"`
 	Path       string          `json:"path"`
-	Language   string          `json:"language"`
 	Restricted bool            `json:"restricted"`
 	Languages  []LanguageCount `json:"languages"`
 }
@@ -120,7 +120,7 @@ func (s *Server) registerLibraryAccessOverview() {
 		Summary: "Who sees each library"},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body LibraryAccessOverview }, error) {
 			var folders []model.RootFolder
-			if err := s.app.DB.NewSelect().Model(&folders).Order("path").Scan(ctx); err != nil {
+			if err := s.app.DB.NewSelect().Model(&folders).Order("name").Scan(ctx); err != nil {
 				return nil, toHTTPError(err)
 			}
 			var counts []struct {
@@ -138,7 +138,7 @@ func (s *Server) registerLibraryAccessOverview() {
 			}
 			out := LibraryAccessOverview{Libraries: make([]LibraryAccessLibrary, 0, len(folders)), Entries: make([]LibraryAccessRow, 0, len(rows))}
 			for _, rf := range folders {
-				lib := LibraryAccessLibrary{ID: rf.ID, Path: rf.Path, Language: rf.Language, Restricted: rf.Restricted, Languages: []LanguageCount{}}
+				lib := LibraryAccessLibrary{ID: rf.ID, Name: rf.Name, Path: rf.Path, Restricted: rf.Restricted, Languages: []LanguageCount{}}
 				for _, c := range counts {
 					if c.RootFolderID == rf.ID && c.Language != "" {
 						lib.Languages = append(lib.Languages, LanguageCount{Language: c.Language, Titles: c.N})

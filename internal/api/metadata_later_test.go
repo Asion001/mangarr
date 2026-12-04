@@ -46,7 +46,7 @@ func TestMetadataLaterWhileProviderIsDown(t *testing.T) {
 			if err := a.Modules.Create(ctx, def); err != nil {
 				t.Fatal(err)
 			}
-			root := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: time.Now().UTC()}
+			root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: time.Now().UTC()}
 			if _, err := a.DB.NewInsert().Model(root).Exec(ctx); err != nil {
 				t.Fatal(err)
 			}

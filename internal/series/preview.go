@@ -91,7 +91,7 @@ func (s *Service) adopt(ctx context.Context, pv *model.Series, req AddRequest) (
 	defer library.LockSeries(pv.ID)()
 	ser := *pv
 	if rf.ID != ser.RootFolderID {
-		folder, err := s.lib.UniqueFolder(ctx, rf.ID, s.lib.FolderName(ctx, ser.Title, ser.Metadata.Year))
+		folder, err := s.lib.UniqueFolder(ctx, rf.ID, library.SeriesFolder(rf, ser.Language, s.lib.FolderName(ctx, ser.Title, ser.Metadata.Year)))
 		if err != nil {
 			return nil, err
 		}

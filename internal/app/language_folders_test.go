@@ -33,8 +33,8 @@ func TestAddEditionsSplitsByLanguage(t *testing.T) {
 				t.Fatal(err)
 			}
 			lib := filepath.Join(t.TempDir(), "library")
-			// the automatic folder: every language without its own gets <lib>/<lang>
-			auto := &model.RootFolder{Path: lib, Language: "*", CreatedAt: time.Now().UTC()}
+			// any language, each in a subfolder: languages without a library of their own go here
+			auto := &model.RootFolder{Path: lib, LanguageFolders: true, CreatedAt: time.Now().UTC()}
 			if _, err := e.App.DB.NewInsert().Model(auto).Exec(e.Ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -61,9 +61,9 @@ func TestAddEditionsSplitsByLanguage(t *testing.T) {
 			if en.RootFolderID != e.RFID {
 				t.Fatalf("en edition went to folder %d, want the existing en folder %d", en.RootFolderID, e.RFID)
 			}
-			ruFolder, err := e.App.Library.RootFolder(e.Ctx, ru.RootFolderID)
-			if err != nil || ruFolder.Path != filepath.Join(lib, "ru") || ruFolder.Language != "ru" {
-				t.Fatalf("ru folder = %+v, %v", ruFolder, err)
+			// ru goes into the any-language library, in its ru folder
+			if dir, err := e.App.Library.SeriesDir(e.Ctx, ru); ru.RootFolderID != auto.ID || err != nil || dir != filepath.Join(lib, "ru", "Blue Lock") {
+				t.Fatalf("ru edition in library %d at %q, %v", ru.RootFolderID, dir, err)
 			}
 			var enLinks []model.SeriesSource
 			if err := e.App.DB.NewSelect().Model(&enLinks).Where("series_id = ?", en.ID).Order("priority").Scan(e.Ctx); err != nil {
@@ -96,8 +96,8 @@ func TestAddEditionsSplitsByLanguage(t *testing.T) {
 				t.Fatalf("multi-language source without a language: %v", err)
 			}
 
-			// no automatic folder: a language without one blocks the whole add
-			if _, err := e.App.DB.NewDelete().Model(auto).WherePK().Exec(e.Ctx); err != nil {
+			// no library for any language: a language without one blocks the whole add
+			if _, err := e.App.DB.NewUpdate().Model((*model.RootFolder)(nil)).Set("languages = ?", []string{"ru", "ja"}).Set("language_folders = ?", false).Where("id = ?", auto.ID).Exec(e.Ctx); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := e.App.DB.NewSelect().Model((*model.Series)(nil)).Count(e.Ctx)
@@ -119,28 +119,51 @@ func isValidation(err error) bool {
 	return errors.As(err, &ve)
 }
 
-func TestAssignFolderLanguages(t *testing.T) {
+// TestLibrariesFor: a library listing a language comes before one for any
+// language, one with a subfolder per language before one without; a new
+// library is named after its folder.
+func TestLibrariesFor(t *testing.T) {
 	for dialect, dsn := range dbtest.DSNs(t) {
 		t.Run(dialect, func(t *testing.T) {
 			e := newTestApp(t, dsn)
-			rf := &model.RootFolder{Path: filepath.Join(t.TempDir(), "ru"), CreatedAt: time.Now().UTC()}
-			if _, err := e.App.DB.NewInsert().Model(rf).Exec(e.Ctx); err != nil {
-				t.Fatal(err)
-			}
-			for i, lang := range []string{"ru", "ru", "en"} {
-				ser := &model.Series{Title: "S", SortTitle: "s", Status: model.StatusUnknown, MonitorNew: "all", RootFolderID: rf.ID,
-					Path: string(rune('a' + i)), ProfileID: 1, Language: lang, ReadingDirection: "rtl", Tags: []int64{}, AddedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-				if _, err := e.App.DB.NewInsert().Model(ser).Exec(e.Ctx); err != nil {
+			now := time.Now().UTC()
+			plain := &model.RootFolder{Path: filepath.Join(t.TempDir(), "plain"), CreatedAt: now}
+			split := &model.RootFolder{Path: filepath.Join(t.TempDir(), "split"), LanguageFolders: true, CreatedAt: now}
+			koja := &model.RootFolder{Path: filepath.Join(t.TempDir(), "webtoons"), Name: "Webtoons", Languages: []string{"ko", "ja"}, CreatedAt: now}
+			for _, rf := range []*model.RootFolder{plain, split, koja} {
+				if _, err := e.App.DB.NewInsert().Model(rf).Exec(e.Ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := e.App.Library.AssignFolderLanguages(e.Ctx); err != nil {
-				t.Fatal(err)
+			if plain.Name != "plain" || koja.Name != "Webtoons" {
+				t.Fatalf("names %q %q", plain.Name, koja.Name)
 			}
-			got, _ := e.App.Library.RootFolder(e.Ctx, rf.ID)
-			if got.Language != "ru" {
-				t.Fatalf("language = %q, want ru (most of its series)", got.Language)
+			ids := func(lang string) []int64 {
+				list, err := e.App.Library.LibrariesFor(e.Ctx, lang)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out := []int64{}
+				for _, rf := range list {
+					out = append(out, rf.ID)
+				}
+				return out
+			}
+			if got := ids("ko"); len(got) != 3 || got[0] != koja.ID || got[1] != split.ID || got[2] != plain.ID {
+				t.Fatalf("ko: %v", got)
+			}
+			// the test app's own folder takes en
+			if got := ids("ru"); len(got) != 2 || got[0] != split.ID || got[1] != plain.ID {
+				t.Fatalf("ru: %v", got)
 			}
 		})
+	}
+}
+
+// anyLanguage lets the test app's library take titles in any language.
+func (e *testEnv) anyLanguage(t *testing.T) {
+	t.Helper()
+	if _, err := e.App.DB.NewUpdate().Model((*model.RootFolder)(nil)).Set("languages = ?", []string{}).Where("id = ?", e.RFID).Exec(e.Ctx); err != nil {
+		t.Fatal(err)
 	}
 }

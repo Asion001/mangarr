@@ -24,6 +24,7 @@ func TestMergeSameLanguageDuplicate(t *testing.T) {
 			scenario.AddManga(&fakesource.Manga{SourceID: "a", URL: "/solo", Title: "Поднятие уровня в одиночку"})
 			scenario.AddManga(&fakesource.Manga{SourceID: "b", URL: "/solo-leveling", Title: "Solo Leveling"})
 			e := newTestApp(t, dsn)
+			e.anyLanguage(t)
 			mod := e.addFakeModule(t, "merge")
 			add := func(sourceID, url, title string) *model.Series {
 				t.Helper()

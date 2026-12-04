@@ -12,6 +12,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/libfs"
+	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/naming"
@@ -50,8 +51,8 @@ func (s *Server) moveAfterUpdate(ctx context.Context, before, after model.Series
 		move.Path = *req.Path
 	} else if before.Title != after.Title {
 		if mm, _ := s.app.Settings.MediaManagement(ctx); mm.RenameFolderOnTitleChange {
-			if name := naming.Sanitize(s.app.Library.FolderName(ctx, after.Title, after.Metadata.Year)); name != "" && name != before.Path {
-				move.Path = name
+			if name := naming.Sanitize(s.app.Library.FolderName(ctx, after.Title, after.Metadata.Year)); name != "" && name != library.FolderOf(before.Path) {
+				move.Path = library.Renamed(before.Path, name)
 			}
 		}
 	}

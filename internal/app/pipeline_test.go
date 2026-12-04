@@ -62,7 +62,7 @@ func newTestApp(t *testing.T, dsn string) *testEnv {
 	if err := os.MkdirAll(root, 0o775); err != nil {
 		t.Fatal(err)
 	}
-	rf := &model.RootFolder{Path: root, Language: "en", CreatedAt: time.Now().UTC()}
+	rf := &model.RootFolder{Path: root, Languages: []string{"en"}, CreatedAt: time.Now().UTC()}
 	if _, err := a.DB.NewInsert().Model(rf).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

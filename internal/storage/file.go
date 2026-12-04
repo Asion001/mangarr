@@ -53,9 +53,16 @@ type FileStorage struct {
 // FileRootFolder is one root folder in storage.json; its path is relative
 // to its storage (an absolute path must be inside it).
 type FileRootFolder struct {
-	Storage  string `json:"storage"`
-	Path     string `json:"path"`
-	Language string `json:"language"`
+	Storage string `json:"storage"`
+	Path    string `json:"path"`
+	// Name is the library's name (empty: kept, or the folder's name).
+	Name string `json:"name,omitempty"`
+	// Language is the short form: a code, "en,ru", or "*" for any language
+	// with a subfolder per language.
+	Language string `json:"language,omitempty"`
+	// Languages and LanguageFolders say the same in full; given, they win.
+	Languages       []string `json:"languages,omitempty"`
+	LanguageFolders *bool    `json:"languageFolders,omitempty"`
 }
 
 var envRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
@@ -208,10 +215,16 @@ func (s *Service) applyRootFolders(ctx context.Context, list []FileRootFolder, l
 		if err != nil {
 			return fmt.Errorf("storage.json: root folder %q: %w", frf.Path, err)
 		}
-		lang := strings.ToLower(strings.TrimSpace(frf.Language))
 		var rf model.RootFolder
 		if err := s.db.NewSelect().Model(&rf).Where("path = ?", abs).Limit(1).Scan(ctx); err != nil {
-			rf = model.RootFolder{Path: abs, Language: lang, StorageID: &st.ID, ManagedBy: ManagedFile, CreatedAt: time.Now().UTC()}
+			rf = model.RootFolder{Path: abs, Name: frf.Name, Languages: []string{}, StorageID: &st.ID, ManagedBy: ManagedFile, CreatedAt: time.Now().UTC()}
+			rf.SetLanguages(frf.Language)
+			if frf.Languages != nil {
+				rf.Languages = frf.Languages
+			}
+			if frf.LanguageFolders != nil {
+				rf.LanguageFolders = *frf.LanguageFolders
+			}
 			if _, err := s.db.NewInsert().Model(&rf).Exec(ctx); err != nil {
 				return fmt.Errorf("storage.json: root folder %q: %w", frf.Path, err)
 			}
@@ -221,9 +234,20 @@ func (s *Service) applyRootFolders(ctx context.Context, list []FileRootFolder, l
 		keep = append(keep, rf.ID)
 		cols := []string{"managed_by"}
 		rf.ManagedBy = ManagedFile
-		if lang != "" && rf.Language != lang {
-			rf.Language = lang
-			cols = append(cols, "language")
+		if rf.SetLanguages(frf.Language) {
+			cols = append(cols, "languages", "language_folders")
+		}
+		if frf.Languages != nil {
+			rf.Languages = frf.Languages
+			cols = append(cols, "languages")
+		}
+		if frf.LanguageFolders != nil {
+			rf.LanguageFolders = *frf.LanguageFolders
+			cols = append(cols, "language_folders")
+		}
+		if frf.Name != "" && frf.Name != rf.Name {
+			rf.Name = frf.Name
+			cols = append(cols, "name")
 		}
 		if rf.StorageID == nil || *rf.StorageID != st.ID {
 			n, err := s.db.NewSelect().Model((*model.Series)(nil)).Where("root_folder_id = ?", rf.ID).Count(ctx)

@@ -206,7 +206,7 @@ rootfolders-access-set PUT /api/v1/rootfolders/{id}/access -> admin
 rootfolders-create POST /api/v1/rootfolders -> admin
 rootfolders-delete DELETE /api/v1/rootfolders/{id} -> admin
 rootfolders-for-language GET /api/v1/rootfolders/for-language -> library.add | library.edit | requests.manage
-rootfolders-language PUT /api/v1/rootfolders/{id}/language -> admin
+rootfolders-library PUT /api/v1/rootfolders/{id}/library -> admin
 rootfolders-list GET /api/v1/rootfolders -> library.add | library.edit | requests.manage
 rootfolders-move PUT /api/v1/rootfolders/{id} -> admin
 series-add POST /api/v1/series -> library.add | requests.manage

@@ -46,8 +46,8 @@ func (a *App) wire(ctx context.Context) error {
 	if _, err := a.Library.RescanRecycleBin(ctx); err != nil {
 		log.Warn("index recycle bin", "err", err)
 	}
-	if err := a.Library.AssignFolderLanguages(ctx); err != nil {
-		return fmt.Errorf("root folder languages: %w", err)
+	if err := a.Library.NameLibraries(ctx); err != nil {
+		return fmt.Errorf("library names: %w", err)
 	}
 	a.Metadata = metadataagg.New(a.Modules, log.With("component", "metadata"))
 	a.Metadata.MapToPrimary = func(ctx context.Context) bool {

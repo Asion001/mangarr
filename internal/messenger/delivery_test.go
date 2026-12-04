@@ -34,7 +34,7 @@ func TestDelivery(t *testing.T) {
 		}
 		at := "'2024-01-02T03:04:05Z'"
 		for _, q := range []string{
-			`INSERT INTO root_folders (id, path, language, created_at) VALUES (1, '/library', 'en', ` + at + `)`,
+			`INSERT INTO root_folders (id, path, languages, created_at) VALUES (1, '/library', '["en"]', ` + at + `)`,
 			`INSERT INTO profiles (id, name, created_at, updated_at) VALUES (1, 'Default', ` + at + `, ` + at + `)`,
 			`INSERT INTO series (id, title, sort_title, root_folder_id, path, profile_id, added_at, updated_at) VALUES (7, 'Night Garden', 'night garden', 1, 'a', 1, ` + at + `, ` + at + `), (8, 'Ash Tower', 'ash tower', 1, 'b', 1, ` + at + `, ` + at + `), (9, 'Late Bloom', 'late bloom', 1, 'c', 1, ` + at + `, ` + at + `)`,
 		} {

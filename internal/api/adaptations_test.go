@@ -60,7 +60,7 @@ func TestSeriesAdaptationsRefreshAndAPI(t *testing.T) {
 				t.Fatal(err)
 			}
 			now := time.Now().UTC()
-			root := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
+			root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
 			if _, err := a.DB.NewInsert().Model(root).Exec(ctx); err != nil {
 				t.Fatal(err)
 			}

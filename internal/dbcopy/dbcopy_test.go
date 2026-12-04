@@ -41,7 +41,7 @@ func seed(t *testing.T, d *db.DB) (*model.Series, time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 9, 15, 17, 4, 5, 123456000, time.UTC)
-	rf := &model.RootFolder{Path: "/data/manga", Language: "en", CreatedAt: now}
+	rf := &model.RootFolder{Path: "/data/manga", Languages: []string{"en"}, CreatedAt: now}
 	p := &model.Profile{Name: "Default", IsDefault: true, CreatedAt: now, UpdatedAt: now,
 		Config: model.ProfileConfig{PreferredScanlators: []string{"^Official$"}, BlockedScanlators: []string{}}}
 	tag := &model.Tag{Label: "keep"}

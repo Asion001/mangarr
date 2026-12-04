@@ -14,7 +14,7 @@ func TestSeriesSearchShowsAndFiltersRequesters(t *testing.T) {
 	srv, app := newServer(t, true)
 	ctx := t.Context()
 	now := time.Now().UTC()
-	root := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
+	root := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
 	if _, err := app.DB.NewInsert().Model(root).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

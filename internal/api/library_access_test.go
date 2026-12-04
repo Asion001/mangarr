@@ -20,7 +20,7 @@ func TestLibraryAccess(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	folder := func() *model.RootFolder {
-		rf := &model.RootFolder{Path: t.TempDir(), Language: "en", CreatedAt: now}
+		rf := &model.RootFolder{Path: t.TempDir(), Languages: []string{"en"}, CreatedAt: now}
 		if _, err := a.DB.NewInsert().Model(rf).Exec(ctx); err != nil {
 			t.Fatal(err)
 		}

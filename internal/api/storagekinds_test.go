@@ -91,7 +91,7 @@ func TestStorageFileAndLock(t *testing.T) {
 				"accessKeyId": "AK", "secretAccessKey": "${TEST_STORAGE_SECRET}", "extra": "ignored"},
 		},
 		"rootFolders": []map[string]any{
-			{"storage": "hdd", "path": "manga", "language": "*", "name": "a field a later version reads"},
+			{"storage": "hdd", "path": "manga", "language": "*", "name": "Manga"},
 			{"storage": "bucket", "path": "manga/ja", "language": "ja"},
 		},
 	}
@@ -128,13 +128,13 @@ func TestStorageFileAndLock(t *testing.T) {
 	for _, f := range folders {
 		got[f.RelativePath] = f
 	}
-	if f := got["manga"]; f.Path != filepath.Join(hdd, "manga") || f.Language != "*" || f.ManagedBy != "file" {
+	if f := got["manga"]; f.Path != filepath.Join(hdd, "manga") || f.Name != "Manga" || !f.LanguageFolders || len(f.Languages) != 0 || f.ManagedBy != "file" {
 		t.Fatalf("root folder on hdd: %+v", folders)
 	}
 	if f := got["manga/ja"]; f.StorageID == nil || *f.StorageID != b.ID || !f.ObjectStorage || f.ManagedBy != "file" {
 		t.Fatalf("root folder in the bucket: %+v", folders)
 	}
-	if f := got["extra"]; f.Path != filepath.Join(hdd, "extra") || f.Language != "ru" || f.ManagedBy != "env" {
+	if f := got["extra"]; f.Path != filepath.Join(hdd, "extra") || len(f.Languages) != 1 || f.Languages[0] != "ru" || f.ManagedBy != "env" {
 		t.Fatalf("root folder from MANGARR_ROOT_FOLDERS with a storage: %+v", folders)
 	}
 	// the bucket keeps the folder under its own prefix and path

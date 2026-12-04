@@ -127,9 +127,9 @@ type libraryDTO struct {
 type libraryHandlers struct{ s *Service }
 
 func libraryFrom(rf model.RootFolder) libraryDTO {
-	name := filepath.Base(rf.Path)
-	if rf.Language != "" {
-		name += " (" + rf.Language + ")"
+	name := rf.Name
+	if name == "" {
+		name = filepath.Base(rf.Path)
 	}
 	return libraryDTO{ID: strconv.FormatInt(rf.ID, 10), Name: name, Root: rf.Path}
 }
