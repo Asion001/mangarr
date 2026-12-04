@@ -7,6 +7,8 @@ import { X } from "lucide-react";
 import { api, unwrap, type S, type SourceManga } from "../../api/client";
 import { Badge, Button, IconButton, Modal, Select, Spinner, Textarea } from "../../components/ui";
 import { LanguageSelect, useLanguageFolders, useOfferedLanguages } from "../../components/LanguageSelect";
+import { LibraryPicker } from "../../components/LibraryPicker";
+import { pickedLibrary } from "../../lib/libraries";
 import { languageName } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { SourceSearch, pickKey, useCatalogTargets, useDefaultsSearch, type PickGroup, type Picked, type Scope } from "./SourceSearch";
@@ -41,6 +43,9 @@ export function AddLanguageModal({ series, onClose, initialLang, requestId }: {
   const [monitor, setMonitor] = useState<Monitor>("all");
   const [busy, setBusy] = useState(false);
   const folder = useLanguageFolders(lang ? [lang] : []).get(lang);
+  const [libraryId, setLibraryId] = useState<number>();
+  // a new edition starts in the library this title is in, if it takes the language
+  const library = pickedLibrary(folder?.libraries, libraryId, series.rootFolderId);
   const { gen } = useCatalogTargets("active", lang, []);
   const found = useDefaultsSearch({ query, titles, lang, enabled: !!lang && !folder?.error, gen });
   const qc = useQueryClient();
@@ -74,6 +79,7 @@ export function AddLanguageModal({ series, onClose, initialLang, requestId }: {
             monitor,
             monitorNew: monitor === "none" ? "none" : "all",
             searchMissing: monitor === "all",
+            editions: [{ language: lang, rootFolderId: library?.id }],
             requestId: requestId || undefined,
           },
         }),
@@ -114,17 +120,14 @@ export function AddLanguageModal({ series, onClose, initialLang, requestId }: {
           <LanguageSelect offered value={lang} onChange={setLang} placeholder={t("Choose…")} className="w-44" />
         </label>
         {lang && (
-          <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
             <span className="font-medium">{t("Saved to")}</span>
             {have.has(lang) ? (
               <span className="text-muted">{t("Joins the {lang} edition this title already has", { lang: languageName(lang) })}</span>
             ) : folder?.error ? (
               <span className="text-warn">{folder.error}</span>
             ) : folder ? (
-              <span className="font-mono text-xs text-muted">
-                {folder.path}
-                {!folder.exists && " · " + t("new folder")}
-              </span>
+              <LibraryPicker lang={lang} choices={folder.libraries} value={library?.id} onChange={setLibraryId} />
             ) : null}
           </div>
         )}

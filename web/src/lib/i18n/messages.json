@@ -13214,5 +13214,13 @@
   "Titles in every language can be added here.": {
     "ru": "Сюда можно добавлять тайтлы на любом языке.",
     "uk": "Сюди можна додавати тайтли будь-якою мовою."
+  },
+  "Takes {languages} only": {
+    "ru": "Только {languages}",
+    "uk": "Лише {languages}"
+  },
+  "No library takes {language} titles yet.": {
+    "ru": "Пока ни одна библиотека не принимает тайтлы на языке «{language}».",
+    "uk": "Поки жодна бібліотека не приймає тайтли мовою «{language}»."
   }
 }

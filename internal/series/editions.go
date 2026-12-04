@@ -16,6 +16,9 @@ type EditionOptions struct {
 	Language         string `json:"language"`
 	ProfileID        int64  `json:"profileId,omitempty"`
 	ReadingDirection string `json:"readingDirection,omitempty" enum:",rtl,ltr,vertical,webtoon"`
+	// RootFolderID is the library the edition goes to (0: the first that
+	// takes its language).
+	RootFolderID int64 `json:"rootFolderId,omitempty"`
 }
 
 // AddEditionsRequest adds a title from sources in any number of languages:
@@ -73,17 +76,28 @@ func (s *Service) AddEditions(ctx context.Context, req AddEditionsRequest) (*Add
 		}
 		groups[lang] = append(groups[lang], l)
 	}
+	options := map[string]EditionOptions{}
+	for _, o := range req.Editions {
+		options[library.NormalizeLanguage(o.Language)] = o
+	}
 	folders := map[string]*model.RootFolder{}
 	for _, lang := range order {
+		if id := options[lang].RootFolderID; id > 0 {
+			rf, err := s.lib.RootFolder(ctx, id)
+			if err != nil {
+				return nil, ValidationError{"library not found"}
+			}
+			if !library.Accepts(rf, lang) {
+				return nil, ValidationError{fmt.Sprintf("the %s library doesn't take %q titles", rf.Name, lang)}
+			}
+			folders[lang] = rf
+			continue
+		}
 		rf, err := s.lib.FolderForLanguage(ctx, lang)
 		if err != nil {
 			return nil, ValidationError{err.Error()}
 		}
 		folders[lang] = rf
-	}
-	options := map[string]EditionOptions{}
-	for _, o := range req.Editions {
-		options[library.NormalizeLanguage(o.Language)] = o
 	}
 	defaults, _ := s.lib.Settings().Sources(ctx)
 

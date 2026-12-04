@@ -14,6 +14,8 @@ import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
 import { LanguageSelect, useLanguageFolders, useOfferedLanguages } from "../../components/LanguageSelect";
+import { LibraryPicker } from "../../components/LibraryPicker";
+import { pickedLibrary } from "../../lib/libraries";
 import { languageName } from "../../lib/format";
 import { ReadButton } from "./Preview";
 import { SourceSearchModal, pickKey, useCatalogTargets, useDefaultsSearch, useQuickSearch, type Picked, type Scope } from "./SourceSearch";
@@ -138,7 +140,7 @@ type Options = {
 };
 
 /** Per-language settings of an edition; 0 and "__default" follow the language defaults. */
-type EditionChoice = { profileId: number; direction: string };
+type EditionChoice = { profileId: number; direction: string; rootFolderId?: number };
 
 const pickOf = (c: S["QuickCandidate"]): Picked => ({ manga: c.manga, group: { moduleId: c.moduleId, sourceId: c.sourceId, sourceName: c.sourceName, lang: c.lang } });
 
@@ -197,6 +199,7 @@ export function AddReviewStep() {
     if (d !== "__default") return d;
     return langDefault(lang)?.readingDirection || (ctx.meta?.format === "manhwa" || ctx.meta?.format === "manhua" ? "webtoon" : "");
   };
+  const libraryOf = (lang: string) => pickedLibrary(folders.get(lang)?.libraries, choices[lang]?.rootFolderId);
   const blocked = langs.some((lang) => !lang || !folders.get(lang) || !!folders.get(lang)?.error);
 
   const query = params.get("sq") || ctx.title;
@@ -283,7 +286,7 @@ export function AddReviewStep() {
             metadata: ctx.meta ? { moduleId: ctx.meta.moduleId, provider: ctx.meta.provider, id: ctx.meta.id } : undefined,
             title: ctx.meta ? undefined : ctx.title,
             sources: picked.map((p) => ({ moduleId: p.group.moduleId, sourceId: p.group.sourceId, url: p.manga.url, engineRef: p.manga.engineRef, title: p.manga.title, sourceName: p.group.sourceName, lang: editionLang(p) || p.group.lang })),
-            editions: langs.map((lang) => ({ language: lang, profileId: profileOf(lang) || undefined, readingDirection: (directionOf(lang) || undefined) as EditionOptions["readingDirection"] })),
+            editions: langs.map((lang) => ({ language: lang, profileId: profileOf(lang) || undefined, readingDirection: (directionOf(lang) || undefined) as EditionOptions["readingDirection"], rootFolderId: libraryOf(lang)?.id })),
             monitor: o.monitor as AddEditionsRequest["monitor"],
             latestCount: o.monitor === "latest" ? o.latestCount : undefined,
             fromChapter: o.monitor === "from" ? o.fromChapter : undefined,
@@ -397,7 +400,7 @@ export function AddReviewStep() {
                     {(
                       <div className="flex flex-wrap items-baseline gap-2 px-1 text-sm">
                         <span className="font-semibold">{g.lang ? tr("{lang} edition", { lang: languageName(g.lang) }) : tr("Language not chosen")}</span>
-                        {folder?.path && <span className="truncate font-mono text-xs text-muted">{folder.path}{folder.exists ? "" : ` · ${tr("new folder")}`}</span>}
+                        {folder && !folder.error && <LibraryPicker lang={g.lang} choices={folder.libraries} value={libraryOf(g.lang)?.id} onChange={(id) => choose(g.lang, { rootFolderId: id })} />}
                         {folder?.error && <span className="text-xs text-warn">{folder.error}</span>}
                         {!g.lang && <span className="text-xs text-warn">{t("These sources have titles in several languages; choose which one you want.")}</span>}
                       </div>

@@ -167,3 +167,44 @@ func (e *testEnv) anyLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAddEditionsToAPickedLibrary: an edition goes to the library picked
+// for it, and only one that takes its language.
+func TestAddEditionsToAPickedLibrary(t *testing.T) {
+	for dialect, dsn := range dbtest.DSNs(t) {
+		t.Run(dialect, func(t *testing.T) {
+			scenario := fakesource.NewScenario("pickedlib-" + dialect)
+			scenario.Sources = []source.SourceInfo{{ID: "ko", Name: "Korean", Lang: "ko"}}
+			scenario.AddManga(&fakesource.Manga{SourceID: "ko", URL: "/sl", Title: "Solo Leveling"})
+			e := newTestApp(t, dsn)
+			mod := e.addFakeModule(t, "pickedlib-"+dialect)
+			now := time.Now().UTC()
+			adult := &model.RootFolder{Path: filepath.Join(t.TempDir(), "adult"), Name: "Adult", Restricted: true, CreatedAt: now}
+			webtoons := &model.RootFolder{Path: filepath.Join(t.TempDir(), "webtoons"), Name: "Webtoons", Languages: []string{"ko"}, CreatedAt: now}
+			for _, rf := range []*model.RootFolder{adult, webtoons} {
+				if _, err := e.App.DB.NewInsert().Model(rf).Exec(e.Ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := func(id int64) series.AddEditionsRequest {
+				return series.AddEditionsRequest{
+					Title:    "Solo Leveling",
+					Sources:  []series.SourceLink{{ModuleID: mod, SourceID: "ko", URL: "/sl", Title: "Solo Leveling", Lang: "ko"}},
+					Editions: []series.EditionOptions{{Language: "ko", RootFolderID: id}},
+					Monitor:  model.MonitorNone, NoRefresh: true,
+				}
+			}
+			// the test app's own library takes English only
+			if _, err := e.App.Series.AddEditions(e.Ctx, req(e.RFID)); !isValidation(err) {
+				t.Fatalf("a library that doesn't take the language: %v", err)
+			}
+			res, err := e.App.Series.AddEditions(e.Ctx, req(adult.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Editions[0].RootFolderID; got != adult.ID {
+				t.Fatalf("edition in library %d, want the picked %d", got, adult.ID)
+			}
+		})
+	}
+}

@@ -6339,6 +6339,8 @@ export interface components {
             profileId?: number;
             /** @enum {string} */
             readingDirection?: "" | "rtl" | "ltr" | "vertical" | "webtoon";
+            /** Format: int64 */
+            rootFolderId?: number;
         };
         EditionSummary: {
             coverUrl: string;

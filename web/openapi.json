@@ -3854,6 +3854,10 @@
               "webtoon"
             ],
             "type": "string"
+          },
+          "rootFolderId": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
