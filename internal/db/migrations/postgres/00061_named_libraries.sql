@@ -20,6 +20,14 @@ WHERE c.language NOT IN ('', '*') AND c.managed_by = '' AND NOT c.restricted AND
     AND NOT EXISTS (SELECT 1 FROM library_access AS e WHERE e.root_folder_id IN (a.id, c.id));
 UPDATE series SET path = m.lang || '/' || series.path, root_folder_id = m.parent
 FROM library_merge AS m WHERE m.child = series.root_folder_id;
+-- a merged folder's catalog order becomes its language's, unless that has one
+UPDATE source_priority_lists SET scope = 'language:' || LOWER(m.lang)
+FROM library_merge AS m WHERE source_priority_lists.scope = 'library:' || m.child
+    AND NOT EXISTS (SELECT 1 FROM source_priority_lists AS l WHERE l.scope = 'language:' || LOWER(m.lang));
+DELETE FROM source_priority_lists WHERE scope IN (SELECT 'library:' || child FROM library_merge);
+-- imports that pointed at a merged folder go to its library
+UPDATE imports SET options = jsonb_set(options, '{rootFolderId}', to_jsonb(m.parent))
+FROM library_merge AS m WHERE (imports.options->>'rootFolderId')::bigint = m.child;
 DELETE FROM root_folders WHERE id IN (SELECT child FROM library_merge);
 DROP TABLE library_merge;
 ALTER TABLE root_folders DROP COLUMN language;

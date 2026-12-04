@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -804,6 +805,10 @@ func TestLanguageFoldersMergeIntoTheirLibrary(t *testing.T) {
 					(1, 'Abyss', 'abyss', 2, 'Abyss', 1, ` + at + `, ` + at + `),
 					(2, 'Bern', 'bern', 3, 'Bern', 1, ` + at + `, ` + at + `),
 					(3, 'Cue', 'cue', 4, 'Cue', 1, ` + at + `, ` + at + `)`,
+				`INSERT INTO source_priority_lists (scope, sources) VALUES ('library:2', '["1:en"]'), ('library:3', '["1:ru"]'), ('library:4', '["1:ko"]')`,
+				`INSERT INTO imports (id, format, file_name, status, options, created_at, updated_at) VALUES
+					(1, 'mihon', 'a', 'ready', '{"rootFolderId":2,"profileId":1}', ` + at + `, ` + at + `),
+					(2, 'mihon', 'b', 'ready', '{"rootFolderId":4}', ` + at + `, ` + at + `)`,
 			} {
 				if _, err := d.ExecContext(ctx, q); err != nil {
 					t.Fatalf("seed: %v\n%s", err, q)
@@ -846,6 +851,37 @@ func TestLanguageFoldersMergeIntoTheirLibrary(t *testing.T) {
 			_ = rows.Close()
 			if want := []string{"1:en/Abyss", "3:Bern", "4:Cue"}; !slices.Equal(got, want) {
 				t.Fatalf("series %v, want %v", got, want)
+			}
+			// the merged folder's catalog order is now its language's; imports follow the merge
+			got = nil
+			rows, err = d.QueryContext(ctx, `SELECT scope FROM source_priority_lists ORDER BY scope`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var scope string
+				if err := rows.Scan(&scope); err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, scope)
+			}
+			_ = rows.Close()
+			if want := []string{"language:en", "library:3", "library:4"}; !slices.Equal(got, want) {
+				t.Fatalf("priority lists %v, want %v", got, want)
+			}
+			for id, want := range map[int]int64{1: 1, 2: 4} {
+				var folder int64
+				var profile sql.NullInt64
+				q := `SELECT json_extract(options, '$.rootFolderId'), json_extract(options, '$.profileId') FROM imports WHERE id = ?`
+				if dialect == Postgres {
+					q = `SELECT (options->>'rootFolderId')::bigint, (options->>'profileId')::bigint FROM imports WHERE id = ?`
+				}
+				if err := d.QueryRowContext(ctx, q, id).Scan(&folder, &profile); err != nil {
+					t.Fatal(err)
+				}
+				if folder != want || (id == 1 && profile.Int64 != 1) {
+					t.Fatalf("import %d: folder %d profile %v, want folder %d", id, folder, profile, want)
+				}
 			}
 		})
 	}

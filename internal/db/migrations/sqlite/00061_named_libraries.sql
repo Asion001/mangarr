@@ -22,6 +22,16 @@ UPDATE series SET
     path = (SELECT m.lang FROM library_merge AS m WHERE m.child = series.root_folder_id) || '/' || path,
     root_folder_id = (SELECT m.parent FROM library_merge AS m WHERE m.child = series.root_folder_id)
 WHERE root_folder_id IN (SELECT child FROM library_merge);
+-- a merged folder's catalog order becomes its language's, unless that has one
+UPDATE source_priority_lists SET scope = 'language:' || (SELECT LOWER(m.lang) FROM library_merge AS m WHERE 'library:' || m.child = source_priority_lists.scope)
+WHERE scope IN (SELECT 'library:' || child FROM library_merge)
+    AND NOT EXISTS (SELECT 1 FROM source_priority_lists AS l, library_merge AS m
+        WHERE 'library:' || m.child = source_priority_lists.scope AND l.scope = 'language:' || LOWER(m.lang));
+DELETE FROM source_priority_lists WHERE scope IN (SELECT 'library:' || child FROM library_merge);
+-- imports that pointed at a merged folder go to its library
+UPDATE imports SET options = json_set(options, '$.rootFolderId',
+    (SELECT m.parent FROM library_merge AS m WHERE m.child = json_extract(imports.options, '$.rootFolderId')))
+WHERE json_extract(options, '$.rootFolderId') IN (SELECT child FROM library_merge);
 DELETE FROM root_folders WHERE id IN (SELECT child FROM library_merge);
 DROP TABLE library_merge;
 ALTER TABLE root_folders DROP COLUMN language;
