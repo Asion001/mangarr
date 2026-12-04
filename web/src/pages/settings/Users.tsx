@@ -11,6 +11,7 @@ import { dateTime, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useListParam } from "../../lib/urlState";
 import { ProgressSyncPanel } from "./ProgressSync";
+import { MemberLibraries } from "../../components/LibraryAccess";
 
 type User = S["UserView"];
 type Group = S["GroupView"];
@@ -224,11 +225,24 @@ function UserModal({ user, onClose }: { user?: User; onClose: () => void }) {
             <Switch checked={countForCleanup} onChange={setCountForCleanup} label={t("Counts for cleanup")} />
             {user.id !== account?.id && <Switch checked={disabled} onChange={setDisabled} label={t("Disabled (can't sign in)")} />}
             <ProgressSyncPanel userId={user.id} />
+            <LibrariesSection name={user.displayName || user.username} groupId={user.groupId} userId={user.id} groups={groups} />
           </>
         )}
         {error !== null && <ErrorBox error={error} />}
       </div>
     </Modal>
+  );
+}
+
+/** LibrariesSection lists the libraries a group or user sees (editors and admins see them all). */
+function LibrariesSection({ name, groupId, userId, groups }: { name: string; groupId: number; userId?: number; groups?: Group[] }) {
+  const group = groups?.find((g) => g.id === groupId);
+  const seesAll = group && (group.builtin === "admins" || ["admin", "library.manage", "library.edit"].some((p) => group.permissions.includes(p)));
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">{t("Libraries")}</h3>
+      {seesAll ? <p className="text-sm text-muted">{t("Sees every library: the group edits the library.")}</p> : <MemberLibraries groupId={groupId} userId={userId} name={name} />}
+    </div>
   );
 }
 
@@ -532,6 +546,13 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
             <Field label={t("Never series tagged")} help={t("Hide series with these tags, e.g. an nsfw tag.")}>
               <Chips options={tagOptions} value={excludeTags} onChange={setExclude} />
             </Field>
+            {group ? (
+              <LibrariesSection name={group.name} groupId={group.id} groups={[{ ...group, permissions }]} />
+            ) : (
+              <Field label={t("Libraries")}>
+                <p className="text-sm text-muted">{t("Save the group first to choose its libraries.")}</p>
+              </Field>
+            )}
           </>
         )}
         {error !== null && <ErrorBox error={error} />}

@@ -124,6 +124,41 @@ func TestLibraryAccess(t *testing.T) {
 		t.Fatalf("reader set access: %d", code)
 	}
 
+	// one entry at a time, as the group and user editors save
+	var over struct {
+		Libraries []struct {
+			ID        int64 `json:"id"`
+			Languages []struct {
+				Language string `json:"language"`
+				Titles   int    `json:"titles"`
+			} `json:"languages"`
+		} `json:"libraries"`
+		Entries []struct {
+			RootFolderID int64 `json:"rootFolderId"`
+			UserID       int64 `json:"userId"`
+		} `json:"entries"`
+	}
+	if code := boss.do("GET", "/api/v1/library-access", "", &over); code != 200 || len(over.Libraries) != 2 || len(over.Entries) != 3 {
+		t.Fatalf("overview %d %+v", code, over)
+	}
+	for _, l := range over.Libraries {
+		if l.ID == manga.ID && (len(l.Languages) != 2 || l.Languages[0].Titles != 1) {
+			t.Fatalf("manga languages %+v", l.Languages)
+		}
+	}
+	if code := boss.do("PUT", "/api/v1/library-access/entry", fmt.Sprintf(`{"rootFolderId":%d,"groupId":%d,"languages":["ru"]}`, adult.ID, readers.ID), nil); code != 204 && code != 200 {
+		t.Fatalf("set entry: %d", code)
+	}
+	sees(reader, "English")
+	if code := boss.do("PUT", "/api/v1/library-access/entry", fmt.Sprintf(`{"rootFolderId":%d,"groupId":%d,"languages":[]}`, adult.ID, readers.ID), nil); code != 204 && code != 200 {
+		t.Fatalf("set entry: %d", code)
+	}
+	sees(reader, "English", "Grown")
+	if code := boss.do("DELETE", fmt.Sprintf("/api/v1/library-access/entry?rootFolderId=%d&groupId=%d", adult.ID, readers.ID), "", nil); code != 204 && code != 200 {
+		t.Fatalf("delete entry: %d", code)
+	}
+	sees(reader, "English")
+
 	// back to everyone
 	set(adult, `{"restricted":false,"entries":[]}`)
 	set(manga, `{"restricted":false,"entries":[]}`)

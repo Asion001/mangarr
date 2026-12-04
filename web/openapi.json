@@ -5846,6 +5846,23 @@
         ],
         "type": "object"
       },
+      "LanguageCount": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "titles": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "language",
+          "titles"
+        ],
+        "type": "object"
+      },
       "LanguageDefault": {
         "additionalProperties": false,
         "properties": {
@@ -5942,6 +5959,88 @@
           }
         },
         "required": [
+          "languages"
+        ],
+        "type": "object"
+      },
+      "LibraryAccessLibrary": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/LanguageCount"
+            },
+            "type": "array"
+          },
+          "path": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "language",
+          "restricted",
+          "languages"
+        ],
+        "type": "object"
+      },
+      "LibraryAccessOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryAccessRow"
+            },
+            "type": "array"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryAccessLibrary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "libraries",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "LibraryAccessRow": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rootFolderId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "userId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rootFolderId",
           "languages"
         ],
         "type": "object"
@@ -20379,6 +20478,123 @@
         "summary": "Languages titles can be added or requested in",
         "tags": [
           "Series"
+        ]
+      }
+    },
+    "/api/v1/library-access": {
+      "get": {
+        "operationId": "library-access",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryAccessOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Who sees each library",
+        "tags": [
+          "Root folders"
+        ]
+      }
+    },
+    "/api/v1/library-access/entry": {
+      "delete": {
+        "operationId": "library-access-entry-delete",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rootFolderId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "groupId",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "userId",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove one library access entry",
+        "tags": [
+          "Root folders"
+        ]
+      },
+      "put": {
+        "operationId": "library-access-entry-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryAccessRow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add or change one library access entry",
+        "tags": [
+          "Root folders"
         ]
       }
     },

@@ -1,7 +1,7 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderInput, FolderPlus, Trash2 } from "lucide-react";
+import { FolderInput, FolderPlus, Lock, Trash2, Users } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useRootFolders } from "../../api/queries";
 import { Badge, Button, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Select, Switch, Table, Td, Th } from "../../components/ui";
@@ -10,6 +10,7 @@ import { bytes, languageName } from "../../lib/format";
 import { AUTO, LanguageSelect } from "../../components/LanguageSelect";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
+import { LibraryAccessModal } from "../../components/LibraryAccess";
 
 type Media = S["MediaManagement"];
 
@@ -119,6 +120,7 @@ function RootFolders() {
       toast.fromError(e);
     }
   };
+  const [accessFor, setAccessFor] = useState<number | null>(null);
   const [relocating, setRelocating] = useState<{ id: number; path: string; moveFiles: boolean; storage: string; was: string } | null>(null);
   const storageOf = (id: string) => (id ? (storageList ?? []).find((s) => String(s.id) === id) : primary);
   const relocate = async () => {
@@ -163,6 +165,14 @@ function RootFolders() {
   }
   const actions = (r: (typeof rows)[number], seriesCount: number) => (
     <Td className="text-right">
+      {r.restricted && (
+        <span title={tr("Only listed groups and users see it")} className="mr-1 inline-flex align-middle text-muted">
+          <Lock className="size-4" aria-label={tr("Only listed groups and users see it")} />
+        </span>
+      )}
+      <IconButton title={t("Who sees it")} onClick={() => setAccessFor(r.id)}>
+        <Users className="size-4" />
+      </IconButton>
       {!locked && (
         <IconButton title={t("Change location")} disabled={!!r.managedBy} onClick={() => setRelocating({ id: r.id, path: r.relativePath, moveFiles: true, storage: String(r.storageId ?? ""), was: String(r.storageId ?? "") })}>
           <FolderInput className="size-4" />
@@ -215,6 +225,7 @@ function RootFolders() {
     <>
     <Storages onEdit={(s) => setEditing({ storage: s })} />
     <Card title={t("Root folders")} className="mb-6">
+      {accessFor !== null && <LibraryAccessModal folderId={accessFor} onClose={() => setAccessFor(null)} />}
       {relocating && (
         <Modal
           open

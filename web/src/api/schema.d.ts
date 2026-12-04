@@ -1024,6 +1024,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who sees each library */
+        get: operations["library-access"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-access/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add or change one library access entry */
+        put: operations["library-access-entry-set"];
+        post?: never;
+        /** Remove one library access entry */
+        delete: operations["library-access-entry-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/data": {
         parameters: {
             query?: never;
@@ -6926,6 +6961,11 @@ export interface components {
             updatedAt: string;
             worker?: string;
         };
+        LanguageCount: {
+            language: string;
+            /** Format: int64 */
+            titles: number;
+        };
         LanguageDefault: {
             language: string;
             /** Format: int64 */
@@ -6950,6 +6990,27 @@ export interface components {
             /** Format: int64 */
             groupId?: number;
             languages: string[];
+            /** Format: int64 */
+            userId?: number;
+        };
+        LibraryAccessLibrary: {
+            /** Format: int64 */
+            id: number;
+            language: string;
+            languages: components["schemas"]["LanguageCount"][];
+            path: string;
+            restricted: boolean;
+        };
+        LibraryAccessOverview: {
+            entries: components["schemas"]["LibraryAccessRow"][];
+            libraries: components["schemas"]["LibraryAccessLibrary"][];
+        };
+        LibraryAccessRow: {
+            /** Format: int64 */
+            groupId?: number;
+            languages: string[];
+            /** Format: int64 */
+            rootFolderId: number;
             /** Format: int64 */
             userId?: number;
         };
@@ -12572,6 +12633,97 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OfferedLanguages"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "library-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAccessOverview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "library-access-entry-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryAccessRow"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "library-access-entry-delete": {
+        parameters: {
+            query: {
+                rootFolderId: number;
+                groupId?: number;
+                userId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
