@@ -277,6 +277,9 @@ func (s *Service) authenticate(r *http.Request) (p Principal, issue bool, ok boo
 		}
 		s.touchKey(rk, p.Client)
 		p.KeyID, p.Device, p.User, p.Languages = rk.ID, rk.Comment, u, rk.Languages
+		if len(p.Languages) == 0 {
+			p.Languages = u.Languages // the device follows its user's order
+		}
 		return true
 	}
 	if key := r.Header.Get("X-API-Key"); key != "" {

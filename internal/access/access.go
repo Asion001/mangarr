@@ -78,6 +78,9 @@ type Scope struct {
 	HiddenLibraries []int64 `json:"hiddenLibraries,omitempty"`
 	// LibraryLanguages limit root folders to some edition languages.
 	LibraryLanguages map[int64][]string `json:"libraryLanguages,omitempty"`
+	// Languages limit the root folders LibraryLanguages doesn't list (the
+	// user's own languages, for libraries made later).
+	Languages []string `json:"languages,omitempty"`
 	// BlockedGenres hides titles with these genres or tags, wherever they show.
 	BlockedGenres []string `json:"blockedGenres,omitempty"`
 }
@@ -140,6 +143,57 @@ func (s *Scope) LibraryScope(folders []model.RootFolder, entries []model.Library
 	}
 }
 
+// OwnLanguages narrows the scope to the languages a user picked: own in
+// every library, or byLib per library (a library missing there: all its
+// languages). Where the library's access lists languages too, the user sees
+// those in both, and nothing of the library when none are.
+func (s *Scope) OwnLanguages(folders []model.RootFolder, own []string, byLib map[int64][]string) {
+	s.Languages = nil
+	if len(own) == 0 && len(byLib) == 0 {
+		return
+	}
+	if len(byLib) == 0 {
+		s.Languages = slices.Clone(own)
+	}
+	for _, rf := range folders {
+		if !s.SeesLibrary(rf.ID) {
+			continue
+		}
+		pick := own
+		if byLib != nil {
+			pick = byLib[rf.ID]
+		}
+		if len(pick) == 0 {
+			continue
+		}
+		allowed := s.LibraryLanguages[rf.ID]
+		eff := []string{}
+		for _, l := range pick {
+			if len(allowed) == 0 || slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, l) }) {
+				eff = append(eff, l)
+			}
+		}
+		if len(eff) == 0 {
+			s.HiddenLibraries = append(s.HiddenLibraries, rf.ID)
+			delete(s.LibraryLanguages, rf.ID)
+			continue
+		}
+		if s.LibraryLanguages == nil {
+			s.LibraryLanguages = map[int64][]string{}
+		}
+		s.LibraryLanguages[rf.ID] = eff
+	}
+}
+
+// languagesIn are the edition languages the scope shows in a root folder
+// (empty: all).
+func (s Scope) languagesIn(id int64) []string {
+	if langs, ok := s.LibraryLanguages[id]; ok {
+		return langs
+	}
+	return s.Languages
+}
+
 // SeesLibrary reports whether the scope shows anything in a root folder.
 func (s Scope) SeesLibrary(id int64) bool {
 	return !slices.Contains(s.HiddenLibraries, id)
@@ -147,7 +201,7 @@ func (s Scope) SeesLibrary(id int64) bool {
 
 // Limited reports whether the scope hides anything.
 func (s Scope) Limited() bool {
-	return len(s.IncludeTags) > 0 || len(s.ExcludeTags) > 0 || len(s.HiddenLibraries) > 0 || len(s.LibraryLanguages) > 0 || s.ContentLimited()
+	return len(s.IncludeTags) > 0 || len(s.ExcludeTags) > 0 || len(s.HiddenLibraries) > 0 || len(s.LibraryLanguages) > 0 || len(s.Languages) > 0 || s.ContentLimited()
 }
 
 // Allows reports whether a series is in the scope.
@@ -158,7 +212,7 @@ func (s Scope) Allows(ser *model.Series) bool {
 	if !s.SeesLibrary(ser.RootFolderID) {
 		return false
 	}
-	if langs := s.LibraryLanguages[ser.RootFolderID]; len(langs) > 0 && !slices.ContainsFunc(langs, func(l string) bool { return strings.EqualFold(l, ser.Language) }) {
+	if langs := s.languagesIn(ser.RootFolderID); len(langs) > 0 && !slices.ContainsFunc(langs, func(l string) bool { return strings.EqualFold(l, ser.Language) }) {
 		return false
 	}
 	if s.ContentLimited() {
@@ -200,6 +254,9 @@ type Principal struct {
 	SessionID string
 	// WorkerID is the worker a key belongs to (only with KindWorker).
 	WorkerID int64
+	// Languages is the user's language order (empty: none), for reading
+	// apps without one of their own.
+	Languages []string
 }
 
 // AdminPrincipal is the admin API key or a disabled login.

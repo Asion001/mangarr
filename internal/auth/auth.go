@@ -403,6 +403,7 @@ func (s *Service) UserPrincipal(ctx context.Context, userID int64) (*access.Prin
 	if g.Builtin == model.GroupAdmins {
 		p.Perms[access.Admin] = true
 	}
+	p.Languages = u.Languages
 	if p.IsAdmin() {
 		p.Scope = access.Scope{}
 		return p, nil
@@ -417,6 +418,11 @@ func (s *Service) UserPrincipal(ctx context.Context, userID int64) (*access.Prin
 			return nil, err
 		}
 		p.Scope.LibraryScope(folders, entries, u.ID, g.ID)
+		if u.LanguagesPerLibrary {
+			p.Scope.OwnLanguages(folders, nil, u.LibraryLanguages)
+		} else {
+			p.Scope.OwnLanguages(folders, u.Languages, nil)
+		}
 	}
 	return p, nil
 }

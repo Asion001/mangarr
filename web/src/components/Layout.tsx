@@ -261,6 +261,7 @@ export function Layout() {
   const user = account?.kind === "user";
   const accountTabs = [
     { to: "/account", label: "Profile", show: true },
+    { to: "/account/languages", label: "Languages", show: user },
     { to: "/account/notifications", label: "Notifications", show: user },
     { to: "/account/apps", label: "Apps & servers", show: user || can("apps") },
     { to: "/account/security", label: "Security", show: user },

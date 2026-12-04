@@ -93,6 +93,8 @@ me-data-from-backup POST /api/v1/me/data/from-backup -> signedin
 me-data-import POST /api/v1/me/data/import -> signedin
 me-data-preview POST /api/v1/me/data/preview -> signedin
 me-data-summary GET /api/v1/me/data/summary -> signedin
+me-languages GET /api/v1/me/languages -> signedin
+me-languages-save PUT /api/v1/me/languages -> signedin
 me-library-account-delete DELETE /api/v1/me/library-accounts/{moduleId} -> signedin
 me-library-account-save POST /api/v1/me/library-accounts -> signedin
 me-library-accounts GET /api/v1/me/library-accounts -> signedin

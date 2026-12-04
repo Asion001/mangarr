@@ -192,8 +192,17 @@ func (s *Server) applyUpdateVisibility(ctx context.Context, q *bun.SelectQuery, 
 	if hidden := viewer.Scope.HiddenLibraries; len(hidden) > 0 {
 		q = q.Where(alias+".root_folder_id NOT IN (?)", bun.List(hidden))
 	}
+	listed := make([]int64, 0, len(viewer.Scope.LibraryLanguages))
 	for id, langs := range viewer.Scope.LibraryLanguages {
+		listed = append(listed, id)
 		q = q.Where("NOT ("+alias+".root_folder_id = ? AND LOWER("+alias+".language) NOT IN (?))", id, bun.List(lowered(langs)))
+	}
+	if langs := viewer.Scope.Languages; len(langs) > 0 {
+		if len(listed) > 0 {
+			q = q.Where("("+alias+".root_folder_id IN (?) OR LOWER("+alias+".language) IN (?))", bun.List(listed), bun.List(lowered(langs)))
+		} else {
+			q = q.Where("LOWER("+alias+".language) IN (?)", bun.List(lowered(langs)))
+		}
 	}
 	if len(viewer.Scope.ExcludeTags) > 0 {
 		if s.app.DB.Kind == db.Postgres {

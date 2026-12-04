@@ -33,6 +33,27 @@ type User struct {
 	CreatedAt   time.Time `bun:"created_at,notnull" json:"createdAt"`
 	// CountForCleanup makes read-based cleanup wait for this user.
 	CountForCleanup bool `bun:"count_for_cleanup,notnull" json:"countForCleanup"`
+	// Languages are the edition languages the user reads, most wanted
+	// first (empty: all of them). Reading apps without their own order use
+	// it too.
+	Languages []string `bun:"languages,type:jsonb,notnull" json:"-"`
+	// LibraryLanguages are the user's languages in each library, used
+	// instead of Languages with LanguagesPerLibrary.
+	LibraryLanguages    map[int64][]string `bun:"library_languages,type:jsonb,notnull" json:"-"`
+	LanguagesPerLibrary bool               `bun:"languages_per_library,notnull" json:"-"`
+}
+
+var _ bun.BeforeAppendModelHook = (*User)(nil)
+
+// BeforeAppendModel keeps the language columns valid JSON.
+func (u *User) BeforeAppendModel(_ context.Context, _ bun.Query) error {
+	if u.Languages == nil {
+		u.Languages = []string{}
+	}
+	if u.LibraryLanguages == nil {
+		u.LibraryLanguages = map[int64][]string{}
+	}
+	return nil
 }
 
 // Group gives its users permissions (internal/access) and can limit the

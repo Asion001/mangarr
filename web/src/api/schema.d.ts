@@ -1178,6 +1178,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The languages you read */
+        get: operations["me-languages"];
+        /** Set the languages you read */
+        put: operations["me-languages-save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/library-accounts": {
         parameters: {
             query?: never;
@@ -7569,6 +7587,12 @@ export interface components {
             data: components["schemas"]["Export"];
             options?: components["schemas"]["DataImportOptions"];
         };
+        MyLanguages: {
+            languages: string[];
+            libraries: components["schemas"]["MyLibraryLanguages"][];
+            perLibrary: boolean;
+            readonly seesAll?: boolean;
+        };
         MyLibraryAccount: {
             fields: components["schemas"]["ModuleField"][];
             implementation: string;
@@ -7576,6 +7600,13 @@ export interface components {
             /** Format: int64 */
             moduleId: number;
             name: string;
+        };
+        MyLibraryLanguages: {
+            readonly available?: components["schemas"]["LanguageCount"][];
+            /** Format: int64 */
+            id: number;
+            languages: string[];
+            readonly name?: string;
         };
         MyMessenger: {
             allowInstant: boolean;
@@ -12971,6 +13002,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLanguages"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-languages-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyLanguages"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLanguages"];
                 };
             };
             /** @description Error */

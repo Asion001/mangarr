@@ -18,6 +18,7 @@ import { bytes, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { ReadingStatsCard } from "./ReadingStats";
 import { MessengerCard } from "./MessengerCard";
+import { MyLanguagesCard } from "./MyLanguages";
 import { YourDataCard } from "./YourDataCard";
 import { ReadingListsCard } from "./ReadingListsCard";
 import { ProgressSyncPanel } from "../settings/ProgressSync";
@@ -57,6 +58,7 @@ export function AccountPage() {
       <>
         <PageHeader title={t("My account")} docTitle={t("My account")} />
         <div className="flex flex-col gap-6">
+          {section === "languages" && <MyLanguagesCard />}
           {section === "notifications" && <MessengerCard />}
           {section === "apps" && <>
             {user && <LibraryAccountsCard />}

@@ -7930,6 +7930,36 @@
         ],
         "type": "object"
       },
+      "MyLanguages": {
+        "additionalProperties": false,
+        "properties": {
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/MyLibraryLanguages"
+            },
+            "type": "array"
+          },
+          "perLibrary": {
+            "type": "boolean"
+          },
+          "seesAll": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "perLibrary",
+          "languages",
+          "libraries"
+        ],
+        "type": "object"
+      },
       "MyLibraryAccount": {
         "additionalProperties": false,
         "properties": {
@@ -7958,6 +7988,37 @@
           "name",
           "implementation",
           "fields"
+        ],
+        "type": "object"
+      },
+      "MyLibraryLanguages": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "items": {
+              "$ref": "#/components/schemas/LanguageCount"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "languages"
         ],
         "type": "object"
       },
@@ -20963,6 +21024,76 @@
           }
         },
         "summary": "Count what an export of your data would hold",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/me/languages": {
+      "get": {
+        "operationId": "me-languages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLanguages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The languages you read",
+        "tags": [
+          "Account"
+        ]
+      },
+      "put": {
+        "operationId": "me-languages-save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyLanguages"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLanguages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the languages you read",
         "tags": [
           "Account"
         ]
