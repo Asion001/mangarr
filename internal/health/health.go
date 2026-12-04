@@ -349,16 +349,16 @@ func (c *Checker) checkRootFolders(ctx context.Context, add func(Check)) {
 		return
 	}
 	if len(roots) == 0 {
-		add(Check{Source: "Root folders", Type: Warning, Message: "No root folder is configured", Link: "/settings/media"})
+		add(Check{Source: "Libraries", Type: Warning, Message: "No library is set up", Link: "/settings/media"})
 	}
 	mm, _ := c.settings.MediaManagement(ctx)
 	for _, r := range roots {
 		if err := fsutil.Writable(r.Path); err != nil {
-			add(Check{Source: "Root folders", Type: Error, Message: fmt.Sprintf("%s is not writable: %v", r.Path, err), Link: "/settings/media"})
+			add(Check{Source: "Libraries", Type: Error, Message: fmt.Sprintf("%s is not writable: %v", r.Path, err), Link: "/settings/media"})
 			continue
 		}
 		if free, err := fsutil.FreeSpace(r.Path); err == nil && mm.MinFreeSpaceMB > 0 && free < uint64(mm.MinFreeSpaceMB)*2<<20 {
-			add(Check{Source: "Root folders", Type: Warning, Message: fmt.Sprintf("%s is low on space (%d MB free)", r.Path, free>>20), Link: "/settings/media"})
+			add(Check{Source: "Libraries", Type: Warning, Message: fmt.Sprintf("%s is low on space (%d MB free)", r.Path, free>>20), Link: "/settings/media"})
 		}
 	}
 }

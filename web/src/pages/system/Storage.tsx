@@ -86,11 +86,11 @@ function Swatch({ className }: { className: string }) {
 
 function RootsCard({ data }: { data: Summary }) {
   if (data.roots.length === 0) {
-    return <Card title={t("Root folders")}><p className="text-sm text-muted">{t("No root folders yet. Add one in Settings › Media.")}</p></Card>;
+    return <Card title={t("Libraries")}><p className="text-sm text-muted">{t("No libraries yet. Add one in Settings › Media.")}</p></Card>;
   }
   const firstOnDrive = new Map<string, string>();
   return (
-    <Card title={t("Root folders")}>
+    <Card title={t("Libraries")}>
       <div className="mb-3 flex flex-wrap gap-4 text-xs text-muted">
         <span><Swatch className="bg-accent" /> {t("Library")}</span>
         <span><Swatch className="bg-muted/50" /> {t("Other files on the drive")}</span>

@@ -131,7 +131,7 @@ export function EditSeriesModal({ series, onClose, onMetadata }: { series: Serie
         <Field label={t("Blocked scanlators")} help={t("Releases by these groups are never downloaded for this series (on top of the profile's list).")}>
           <TagInput value={blocked} onChange={setBlocked} placeholder={t("Group name, Enter")} />
         </Field>
-        <Field label={t("Root folder")}>
+        <Field label={t("Library")}>
           <Select value={rootId} onChange={(e) => setRootId(Number(e.target.value))}>
             {roots?.map((r) => (
               <option key={r.id} value={r.id}>

@@ -73,7 +73,7 @@ export function attentionTiles(a: S["Attention"]): Tile[] {
     {
       label: t("Disk space"),
       value: a.disk.folders ? t("{size} free", { size: bytes(a.disk.free) }) : "—",
-      detail: a.disk.path ? t("Lowest folder: {path}", { path: a.disk.path }) : t("No root folder yet"),
+      detail: a.disk.path ? t("Lowest folder: {path}", { path: a.disk.path }) : t("No library yet"),
       to: "/system/storage",
       cta: t("Open storage"),
       level: a.disk.low ? "check" : "ok",

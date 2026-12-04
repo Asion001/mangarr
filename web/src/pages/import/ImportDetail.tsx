@@ -464,7 +464,7 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
   return (
     <Card title={t("Import options")}>
       <fieldset disabled={disabled} className="grid gap-4 md:grid-cols-3">
-        <Field label={t("Root folder")}>
+        <Field label={t("Library")}>
           <Select value={o.rootFolderId} onChange={(e) => set("rootFolderId", Number(e.target.value))}>
             <option value={0}>{t("Choose…")}</option>
             {roots?.map((r) => (
@@ -535,7 +535,7 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
               <div key={c} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-40 truncate font-medium">{c}</span>
                 <Select className="w-auto max-w-full" disabled={disabled} value={catRule(c).rootFolderId ?? 0} onChange={(e) => setCat(c, { rootFolderId: Number(e.target.value) })}>
-                  <option value={0}>{t("Root folder above")}</option>
+                  <option value={0}>{t("Library above")}</option>
                   {roots?.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.path}

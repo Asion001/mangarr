@@ -52,7 +52,7 @@ func (s *Server) registerOrganize() {
 			}
 			if req.RootFolderID != nil {
 				if _, err := s.app.Library.RootFolder(ctx, *req.RootFolderID); err != nil {
-					return nil, huma.Error400BadRequest("unknown root folder")
+					return nil, huma.Error400BadRequest("unknown library")
 				}
 			}
 			var res EditorResult
@@ -164,10 +164,10 @@ func (s *Server) registerOrganize() {
 		}) (*struct{ Body *model.Command }, error) {
 			rf, err := s.app.Library.RootFolder(ctx, in.ID)
 			if err != nil {
-				return nil, huma.Error404NotFound("root folder not found")
+				return nil, huma.Error404NotFound("library not found")
 			}
 			if rf.ManagedBy != "" {
-				return nil, huma.Error409Conflict("this root folder is set by MANGARR_ROOT_FOLDERS or storage.json")
+				return nil, huma.Error409Conflict("this library is set by MANGARR_ROOT_FOLDERS or storage.json")
 			}
 			if s.app.Storages.Locked {
 				return nil, storageError(storage.ErrLocked)
@@ -184,7 +184,7 @@ func (s *Server) registerOrganize() {
 				return nil, storageError(err)
 			}
 			if n, _ := s.app.DB.NewSelect().Model((*model.RootFolder)(nil)).Where("path = ? AND id <> ?", path, in.ID).Count(ctx); n > 0 {
-				return nil, huma.Error409Conflict("another root folder already uses this path")
+				return nil, huma.Error409Conflict("another library already uses this path")
 			}
 			body := map[string]any{"rootFolderId": in.ID, "path": path, "moveFiles": in.Body.MoveFiles, "storageId": st.ID}
 			c, err := s.app.Queue.Push(ctx, "MoveRootFolder", body, "manual")

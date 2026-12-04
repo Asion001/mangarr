@@ -284,7 +284,7 @@ func (s *Server) registerSettings() {
 				rf.SetLanguages(in.Body.Language)
 			}
 			if _, err := s.app.DB.NewInsert().Model(&rf).Exec(ctx); err != nil {
-				return nil, huma.Error409Conflict("root folder already exists")
+				return nil, huma.Error409Conflict("a library already uses this folder")
 			}
 			libfs.MountOn(p, backend)
 			s.app.Bus.Changed("rootfolder", "created", rf.ID)
@@ -320,7 +320,7 @@ func (s *Server) registerSettings() {
 		}) (*struct{ Body model.RootFolder }, error) {
 			rf, err := s.app.Library.RootFolder(ctx, in.ID)
 			if err != nil {
-				return nil, huma.Error404NotFound("root folder not found")
+				return nil, huma.Error404NotFound("library not found")
 			}
 			if rf.ManagedBy == storage.ManagedFile {
 				return nil, huma.Error409Conflict("this library is set in storage.json")
@@ -336,11 +336,11 @@ func (s *Server) registerSettings() {
 		func(ctx context.Context, in *IDPath) (*struct{}, error) {
 			var rf model.RootFolder
 			if err := s.app.DB.NewSelect().Model(&rf).Where("id = ?", in.ID).Scan(ctx); err == nil && rf.ManagedBy != "" {
-				return nil, huma.Error409Conflict("this root folder is set by MANGARR_ROOT_FOLDERS")
+				return nil, huma.Error409Conflict("this library is set by MANGARR_ROOT_FOLDERS")
 			}
 			n, _ := s.app.DB.NewSelect().Model((*model.Series)(nil)).Where("root_folder_id = ? AND preview = ?", in.ID, false).Count(ctx)
 			if n > 0 {
-				return nil, huma.Error409Conflict("root folder still has series")
+				return nil, huma.Error409Conflict("the library still has series")
 			}
 			// previews only borrow the folder; they go with it
 			_, _ = s.app.DB.NewDelete().Model((*model.Series)(nil)).Where("root_folder_id = ? AND preview = ?", in.ID, true).Exec(ctx)

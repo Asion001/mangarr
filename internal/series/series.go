@@ -132,7 +132,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 	var err error
 	if req.RootFolderID > 0 {
 		if rf, err = s.lib.RootFolder(ctx, req.RootFolderID); err != nil {
-			return nil, ValidationError{"root folder not found"}
+			return nil, ValidationError{"library not found"}
 		}
 	} else if rf, err = s.lib.FolderForLanguage(ctx, firstNonEmpty(library.NormalizeLanguage(req.Language), sourcesLanguage(req.Sources))); err != nil {
 		// a preview writes no files, so any root folder holds its row

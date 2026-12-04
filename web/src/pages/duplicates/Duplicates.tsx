@@ -268,6 +268,8 @@ function LibrariesCard({ f, onDone }: { f: Finding; onDone: () => void }) {
         toast.success(t("Kept only in {library}", { library: ask.keep.library }));
       } else {
         await unwrap(api.PUT("/api/v1/series/{id}", { params: { path: { id: ask.other.id } }, body: { rootFolderId: ask.keep.rootFolderId, moveFiles: true } }));
+        // check the pair again, so the card goes once both are in one library
+        await unwrap(api.POST("/api/v1/duplicates/scan", { body: { seriesIds: [f.a.id, f.b!.id] } }));
         toast.success(t("Moving {title} to {library}", { title: ask.other.title, library: ask.keep.library }), t("Moving the files in the background"));
       }
       setAsk(null);

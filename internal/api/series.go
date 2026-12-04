@@ -43,7 +43,7 @@ func (s *Server) moveAfterUpdate(ctx context.Context, before, after model.Series
 	move := organize.MoveRequest{SeriesID: after.ID, MoveFiles: req.MoveFiles == nil || *req.MoveFiles}
 	if req.RootFolderID != nil && *req.RootFolderID != before.RootFolderID {
 		if _, err := s.app.Library.RootFolder(ctx, *req.RootFolderID); err != nil {
-			return huma.Error400BadRequest("unknown root folder")
+			return huma.Error400BadRequest("unknown library")
 		}
 		move.RootFolderID = *req.RootFolderID
 	}

@@ -1155,10 +1155,6 @@
     "ru": "Загрузки",
     "uk": "Завантаження"
   },
-  "Downloads pause when a root folder has less.": {
-    "ru": "Загрузки приостанавливаются, когда в корневой папке осталось меньше места.",
-    "uk": "Завантаження призупиняються, коли в кореневій теці залишилося менше місця."
-  },
   "Drop a backup here or": {
     "ru": "Перетащите резервную копию сюда или",
     "uk": "Перетягніть резервну копію сюди або"
@@ -2855,18 +2851,6 @@
     "ru": "Роли",
     "uk": "Ролі"
   },
-  "Root folder": {
-    "ru": "Корневая папка",
-    "uk": "Коренева тека"
-  },
-  "Root folder above": {
-    "ru": "Корневая папка выше",
-    "uk": "Коренева тека вище"
-  },
-  "Root folders": {
-    "ru": "Корневые папки",
-    "uk": "Кореневі теки"
-  },
   "Rules": {
     "ru": "Правила",
     "uk": "Правила"
@@ -4243,10 +4227,6 @@
     "ru": "Разрешить вход через вашего провайдера идентификации (Authentik, Authelia, Keycloak, Pocket ID, Google и др.).",
     "uk": "Дозволити вхід через вашого провайдера ідентифікації (Authentik, Authelia, Keycloak, Pocket ID, Google тощо)."
   },
-  "Moving to a root folder in another Komga/Kavita library resets read progress there; mangarr writes readers' progress back once the server has scanned the new location (readers need linked accounts).": {
-    "ru": "Перенос в другую библиотеку Komga/Kavita сбрасывает там прогресс; mangarr восстановит его после сканирования нового расположения (нужны связанные аккаунты читателей).",
-    "uk": "Перенесення до іншої бібліотеки Komga/Kavita скидає там прогрес; mangarr відновить його після сканування нового розташування (потрібні пов’язані облікові записи читачів)."
-  },
   "Names follow Settings → Media management. Library servers may treat renamed files as new books; mangarr restores readers' progress afterwards.": {
     "ru": "Имена задаются в Настройки → Управление медиа. Серверы могут считать переименованные файлы новыми книгами; mangarr затем восстановит прогресс.",
     "uk": "Назви задаються в Налаштування → Керування медіа. Сервери можуть вважати перейменовані файли новими книгами; mangarr потім відновить прогрес."
@@ -5054,10 +5034,6 @@
   "Other engines": {
     "ru": "Другие движки",
     "uk": "Інші рушії"
-  },
-  "Choose a root folder": {
-    "ru": "Выберите корневую папку",
-    "uk": "Виберіть кореневу теку"
   },
   "Downloaded chapters are saved here as CBZ. Mount the same folder read-only into Komga or Kavita.": {
     "ru": "Скачанные главы сохраняются сюда в CBZ. Подключите эту же папку к Komga или Kavita только для чтения.",
@@ -9579,10 +9555,6 @@
     "ru": "Размер библиотеки",
     "uk": "Розмір бібліотеки"
   },
-  "No root folders yet. Add one in Settings › Media.": {
-    "ru": "Корневых папок пока нет. Добавьте их в Настройки › Медиа.",
-    "uk": "Кореневих тек поки немає. Додайте їх у Налаштування › Медіа."
-  },
   "Nothing downloaded yet.": {
     "ru": "Пока ничего не скачано.",
     "uk": "Поки нічого не завантажено."
@@ -10226,10 +10198,6 @@
   "Lowest folder: {path}": {
     "ru": "Меньше всего места: {path}",
     "uk": "Найменше місця: {path}"
-  },
-  "No root folder yet": {
-    "ru": "Корневой папки ещё нет",
-    "uk": "Кореневої теки ще немає"
   },
   "Open storage": {
     "ru": "Открыть хранилище",
@@ -12863,10 +12831,6 @@
     "ru": "Не работает",
     "uk": "Не працює"
   },
-  "Root folders are kept on it; move them first": {
-    "ru": "На нём хранятся корневые папки; сначала перенесите их",
-    "uk": "На ньому зберігаються кореневі теки; спершу перенесіть їх"
-  },
   "Secret keys are stored encrypted and never shown again. A storage that root folders use can't be removed; move those folders first. Workers don't need these: they upload through short-lived links from this server.": {
     "ru": "Секретные ключи хранятся в зашифрованном виде и больше не показываются. Хранилище, которое используют корневые папки, нельзя удалить: сначала перенесите эти папки. Обработчикам эти данные не нужны: они загружают файлы по краткосрочным ссылкам от этого сервера.",
     "uk": "Секретні ключі зберігаються зашифрованими й більше не показуються. Сховище, яке використовують кореневі теки, не можна видалити: спершу перенесіть ці теки. Обробникам ці дані не потрібні: вони завантажують файли за короткочасними посиланнями від цього сервера."
@@ -12987,17 +12951,9 @@
     "ru": "Хранилища",
     "uk": "Сховища"
   },
-  "Storages and root folders' storages are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.": {
-    "ru": "Хранилища и хранилища корневых папок задаются в {file} и MANGARR_STORAGE_LOCKED. Меняйте их там; они применяются при запуске mangarr.",
-    "uk": "Сховища та сховища кореневих тек задаються в {file} і MANGARR_STORAGE_LOCKED. Змінюйте їх там; вони застосовуються під час запуску mangarr."
-  },
   "Where": {
     "ru": "Где",
     "uk": "Де"
-  },
-  "Where root folders are kept. New root folders go on the primary unless you pick another.": {
-    "ru": "Где хранятся корневые папки. Новые корневые папки попадают в основное хранилище, если не выбрать другое.",
-    "uk": "Де зберігаються кореневі теки. Нові кореневі теки потрапляють в основне сховище, якщо не вибрати інше."
   },
   "Works": {
     "ru": "Работает",
@@ -13346,5 +13302,41 @@
   "{language} · {count} chapters": {
     "ru": "{language} · глав: {count}",
     "uk": "{language} · розділів: {count}"
+  },
+  "Add a library": {
+    "ru": "Добавьте библиотеку",
+    "uk": "Додайте бібліотеку"
+  },
+  "Moving to a folder another Komga/Kavita library reads resets read progress there; mangarr writes readers' progress back once the server has scanned the new location (readers need linked accounts).": {
+    "ru": "Перенос в папку, которую читает другая библиотека Komga/Kavita, сбрасывает там прогресс чтения; mangarr возвращает прогресс читателей, когда сервер просканирует новое место (нужны привязанные аккаунты).",
+    "uk": "Перенесення до теки, яку читає інша бібліотека Komga/Kavita, скидає там прогрес читання; mangarr повертає прогрес читачів, коли сервер просканує нове місце (потрібні прив'язані акаунти)."
+  },
+  "Downloads pause when a library has less.": {
+    "ru": "Загрузки приостанавливаются, когда в библиотеке остаётся меньше.",
+    "uk": "Завантаження призупиняються, коли в бібліотеці залишається менше."
+  },
+  "Where libraries are kept. New libraries go on the primary unless you pick another.": {
+    "ru": "Где хранятся библиотеки. Новые библиотеки попадают в основное хранилище, если не выбрать другое.",
+    "uk": "Де зберігаються бібліотеки. Нові бібліотеки потрапляють до основного сховища, якщо не вибрати інше."
+  },
+  "Libraries are kept on it; move them first": {
+    "ru": "В нём хранятся библиотеки; сначала перенесите их",
+    "uk": "У ньому зберігаються бібліотеки; спершу перенесіть їх"
+  },
+  "No library yet": {
+    "ru": "Библиотек пока нет",
+    "uk": "Бібліотек поки немає"
+  },
+  "No libraries yet. Add one in Settings › Media.": {
+    "ru": "Библиотек пока нет. Добавьте её в Настройки › Медиа.",
+    "uk": "Бібліотек поки немає. Додайте її в Налаштування › Медіа."
+  },
+  "Library above": {
+    "ru": "Библиотека выше",
+    "uk": "Бібліотека вище"
+  },
+  "Storages and where each library is kept are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.": {
+    "ru": "Хранилища и место каждой библиотеки задаются в {file} и MANGARR_STORAGE_LOCKED. Меняйте их там; они применяются при запуске mangarr.",
+    "uk": "Сховища й місце кожної бібліотеки задаються в {file} і MANGARR_STORAGE_LOCKED. Змінюйте їх там; вони застосовуються під час запуску mangarr."
   }
 }

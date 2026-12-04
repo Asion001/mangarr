@@ -77,7 +77,7 @@ func (s *Service) adopt(ctx context.Context, pv *model.Series, req AddRequest) (
 	rf, err := s.lib.RootFolder(ctx, pv.RootFolderID)
 	if req.RootFolderID > 0 {
 		if rf, err = s.lib.RootFolder(ctx, req.RootFolderID); err != nil {
-			return nil, ValidationError{"root folder not found"}
+			return nil, ValidationError{"library not found"}
 		}
 	} else if err != nil {
 		if rf, err = s.lib.FolderForLanguage(ctx, firstNonEmpty(library.NormalizeLanguage(req.Language), pv.Language)); err != nil {

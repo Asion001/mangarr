@@ -393,7 +393,7 @@ func (s *Server) registerImports() {
 				return nil, importError(err)
 			}
 			if imp.Options.RootFolderID == 0 {
-				return nil, huma.Error400BadRequest("choose a root folder first")
+				return nil, huma.Error400BadRequest("choose a library first")
 			}
 			return runCmd(ctx, in.ID, map[string]any{})
 		})

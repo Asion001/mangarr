@@ -89,7 +89,7 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 	}
 	opts := imp.Options
 	if opts.RootFolderID == 0 {
-		return res, errors.New("choose a root folder first")
+		return res, errors.New("choose a library first")
 	}
 	var entries []model.ImportEntry
 	if err := s.DB.NewSelect().Model(&entries).Where("import_id = ? AND selected = ? AND state IN (?)", id, true,

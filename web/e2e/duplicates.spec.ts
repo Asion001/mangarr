@@ -133,6 +133,7 @@ test("a title in two libraries is kept in one or moved", async ({ page }) => {
   await other.getByRole("button", { name: "Move both to Manga…" }).click();
   await page.getByRole("button", { name: "Move", exact: true }).click();
   await expect.poll(() => calls.find((c) => c.path === "/api/v1/series/701")?.body).toEqual({ rootFolderId: 1, moveFiles: true });
+  await expect.poll(() => calls.find((c) => c.path === "/api/v1/duplicates/scan")?.body).toEqual({ seriesIds: [700, 701] });
 
   await other.getByRole("button", { name: "Keep as is" }).click();
   await expect.poll(() => calls.find((c) => c.path === "/api/v1/duplicates/9/dismissed")?.body).toEqual({ dismissed: true });

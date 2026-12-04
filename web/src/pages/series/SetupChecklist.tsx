@@ -120,10 +120,10 @@ export function SetupChecklist() {
     },
     {
       id: "root",
-      title: t("Choose a root folder"),
+      title: t("Add a library"),
       kind: "required",
       body: t("Downloaded chapters are saved here as CBZ. Mount the same folder read-only into Komga or Kavita."),
-      done: !missing("Root folders"),
+      done: !missing("Libraries"),
       action: (
         <form
           className="flex flex-wrap gap-2"

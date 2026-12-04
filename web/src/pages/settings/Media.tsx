@@ -54,7 +54,7 @@ export function MediaPage() {
                 onChange={(v) => patch({ renameFolderOnTitleChange: v })}
                 label={t("Rename a series folder when its title changes")}
               />
-              <Field env={lock("minFreeSpaceMb")} label={t("Minimum free space (MB)")} help={t("Downloads pause when a root folder has less.")}>
+              <Field env={lock("minFreeSpaceMb")} label={t("Minimum free space (MB)")} help={t("Downloads pause when a library has less.")}>
                 <Input type="number" value={m.minFreeSpaceMb} onChange={(e) => patch({ minFreeSpaceMb: Number(e.target.value) })} />
               </Field>
               <Field env={lock("fileMode")} label={t("File permissions")} help={t("Octal, e.g. 0664")}>

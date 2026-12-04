@@ -416,7 +416,7 @@ export function MassEditBar({
             </>
           }
         >
-          <Field label={t("Root folder")}>
+          <Field label={t("Library")}>
             <Select
               value={rootId}
               onChange={(e) => setRootId(Number(e.target.value))}
@@ -436,7 +436,7 @@ export function MassEditBar({
               label={t("Move the files (off: they were already moved by hand)")}
             />
           </div>
-          <p className="mt-3 text-xs text-muted">{t("Moving to a root folder in another Komga/Kavita library resets read progress there; mangarr writes readers' progress back once the server has scanned the new location (readers need linked accounts).")}</p>
+          <p className="mt-3 text-xs text-muted">{t("Moving to a folder another Komga/Kavita library reads resets read progress there; mangarr writes readers' progress back once the server has scanned the new location (readers need linked accounts).")}</p>
         </Modal>
       )}
       {renaming && <RenameModal seriesIds={ids} onClose={() => setRenaming(false)} />}

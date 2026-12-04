@@ -54,7 +54,7 @@ func (s *Server) registerLibraryAccess() {
 			Body LibraryAccess
 		}) (*struct{ Body LibraryAccess }, error) {
 			if _, err := s.app.Library.RootFolder(ctx, in.ID); err != nil {
-				return nil, huma.Error404NotFound("root folder not found")
+				return nil, huma.Error404NotFound("library not found")
 			}
 			rows, err := s.accessRows(ctx, in.ID, in.Body.Entries)
 			if err != nil {
@@ -155,7 +155,7 @@ func (s *Server) registerLibraryAccessOverview() {
 		Summary: "Add or change one library access entry"},
 		func(ctx context.Context, in *struct{ Body LibraryAccessRow }) (*struct{}, error) {
 			if _, err := s.app.Library.RootFolder(ctx, in.Body.RootFolderID); err != nil {
-				return nil, huma.Error404NotFound("root folder not found")
+				return nil, huma.Error404NotFound("library not found")
 			}
 			rows, err := s.accessRows(ctx, in.Body.RootFolderID, []LibraryAccessEntry{in.Body.LibraryAccessEntry})
 			if err != nil {
@@ -209,7 +209,7 @@ func deleteAccessEntry(ctx context.Context, db bun.IDB, r LibraryAccessRow) erro
 func (s *Server) libraryAccess(ctx context.Context, id int64) (*LibraryAccess, error) {
 	rf, err := s.app.Library.RootFolder(ctx, id)
 	if err != nil {
-		return nil, huma.Error404NotFound("root folder not found")
+		return nil, huma.Error404NotFound("library not found")
 	}
 	var rows []model.LibraryAccess
 	if err := s.app.DB.NewSelect().Model(&rows).Where("root_folder_id = ?", id).Order("id").Scan(ctx); err != nil {

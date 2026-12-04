@@ -83,7 +83,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
           <span className="flex items-center gap-2">
             {t("Storages")} {locked && <Badge>{t("Locked")}</Badge>}
           </span>
-          <span className="text-xs font-normal text-muted">{t("Where root folders are kept. New root folders go on the primary unless you pick another.")}</span>
+          <span className="text-xs font-normal text-muted">{t("Where libraries are kept. New libraries go on the primary unless you pick another.")}</span>
         </span>
       }
       className="mb-6"
@@ -97,7 +97,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
     >
       {locked && (
         <p className="mb-3 rounded-md border border-border bg-bg p-3 text-sm text-muted">
-          {t("Storages and root folders' storages are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.", { file: settings?.file ?? "storage.json" })}
+          {t("Storages and where each library is kept are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.", { file: settings?.file ?? "storage.json" })}
         </p>
       )}
       {isLoading && <Loading />}
@@ -108,7 +108,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
               <Th>{t("Name")}</Th>
               <Th>{t("Kind")}</Th>
               <Th>{t("Where")}</Th>
-              <Th>{t("Root folders")}</Th>
+              <Th>{t("Libraries")}</Th>
               <Th>{t("Status")}</Th>
               <Th />
             </tr>
@@ -152,7 +152,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
                         <Pencil className="size-4" />
                       </IconButton>
                       <IconButton
-                        title={s.primary ? tr("Make another storage the primary first") : s.rootFolders > 0 ? tr("Root folders are kept on it; move them first") : tr("Remove")}
+                        title={s.primary ? tr("Make another storage the primary first") : s.rootFolders > 0 ? tr("Libraries are kept on it; move them first") : tr("Remove")}
                         disabled={s.primary || s.rootFolders > 0}
                         onClick={() => void remove(s)}
                       >
