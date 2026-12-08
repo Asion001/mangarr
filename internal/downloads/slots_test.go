@@ -3,6 +3,7 @@ package downloads
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -84,6 +85,36 @@ func TestDispatchQueryWithBlockedSources(t *testing.T) {
 		m.dispatch(t.Context())
 		if strings.Contains(logs.String(), "download queue") {
 			t.Fatalf("window query failed: %s", logs.String())
+		}
+	})
+}
+
+// TestStopRemovedFreesSlots: a job whose queue entry was deleted under it
+// (its series was deleted) is cancelled, so it gives its slot back; the
+// others keep running.
+func TestStopRemovedFreesSlots(t *testing.T) {
+	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
+		q, chapters := rankFixture(t, d, 2)
+		jobs := enqueueRankJobs(t, q, chapters)
+		m := &Manager{db: d, log: slog.New(slog.NewTextHandler(io.Discard, nil)), queue: NewQueue(nil, nil),
+			running: map[int64]context.CancelFunc{}, runningKind: map[int64]string{}, runningSrc: map[string]int{}, slots: map[int64]*jobSlots{}}
+		ctxs := map[int64]context.Context{}
+		m.mu.Lock()
+		for _, j := range jobs {
+			ctx, cancel := context.WithCancel(t.Context())
+			ctxs[j.ID] = ctx
+			m.hold(j.ID, model.JobKindReprocess, "", cancel)
+		}
+		m.mu.Unlock()
+		if _, err := d.NewDelete().Model((*model.DownloadJob)(nil)).Where("id = ?", jobs[0].ID).Exec(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		m.stopRemoved(t.Context())
+		if ctxs[jobs[0].ID].Err() == nil {
+			t.Fatal("the removed job is still running")
+		}
+		if ctxs[jobs[1].ID].Err() != nil {
+			t.Fatal("a job still in the queue was stopped")
 		}
 	})
 }
