@@ -194,7 +194,9 @@ function LibraryEditor({
   const toast = useToast();
   const { data: overview } = useLibraryAccess();
   const managed = !!library?.managedBy;
-  const was = String(library?.storageId ?? "");
+  const primary = storages.find((s) => s.primary);
+  // the primary storage is the "" option: a library on it shows it picked
+  const was = library?.storageId && library.storageId !== primary?.id ? String(library.storageId) : "";
   const [name, setName] = useState(library?.name ?? "");
   const [path, setPath] = useState(library?.relativePath ?? "");
   const [storage, setStorage] = useState(was);
@@ -211,7 +213,6 @@ function LibraryEditor({
     if (library && overview && entries === null) setEntries(accessEntries(overview, library.id));
   }, [library, overview, entries]);
   const saved = storages.filter((s) => !s.primary);
-  const primary = storages.find((s) => s.primary);
   const storageOf = (id: string) => (id ? storages.find((s) => String(s.id) === id) : primary);
   const moved = !!library && (path.replace(/\/+$/, "") !== library.relativePath.replace(/\/+$/, "") || storage !== was);
   const cleanPath = path.trim();

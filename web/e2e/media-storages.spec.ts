@@ -42,6 +42,14 @@ test('root folders show their storage, and a new folder can go on a new S3 stora
  await expect(page.getByText('archive · AWS eu-central-1').filter({visible:true})).toBeVisible();
  await expect(page.getByText('Primary',{exact:true}).filter({visible:true})).toBeVisible();
 
+ // a library on the primary storage shows it picked
+ await folders.getByRole('button',{name:'Edit'}).filter({visible:true}).first().click();
+ const edit=page.getByRole('dialog',{name:'Edit library'});
+ await expect(edit.getByRole('radio',{name:/This server's disk/})).toBeChecked();
+ await expect(edit.getByText(/Move the titles there/)).toHaveCount(0);
+ await edit.getByRole('button',{name:'Cancel'}).click();
+ await expect(edit).toHaveCount(0);
+
  await page.getByRole('button',{name:'Add library'}).click();
  const editor=page.getByRole('dialog',{name:'Add library'});
  await editor.getByLabel('Name').fill('Novels');
