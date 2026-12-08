@@ -66,6 +66,8 @@ test("titles without metadata are linked in a batch", async ({ page }) => {
   await expect(page.getByText("2 have a match")).toBeVisible();
   await page.getByRole("button", { name: "Link 2 matches" }).click();
   await expect.poll(() => calls.find((c) => c.path.endsWith("/duplicates/link"))?.body).toEqual({ seriesIds: [302, 300] });
+  // linking clears the selection once it's done; picking before then is undone
+  await expect(page.getByText("Select all", { exact: true })).toBeVisible();
   // the rest are looked up again
   await page.getByRole("checkbox", { name: "Select Мой сосед-вампир" }).check();
   await page.getByRole("button", { name: "Search selected again" }).click();
