@@ -3,6 +3,7 @@ package processing
 import (
 	"archive/zip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -183,6 +184,11 @@ func (r *Remote) Process(ctx context.Context, cfg model.ProfileConfig, pages []d
 // made. Stopping here leaves the task with its worker: a server that stops
 // picks it up again when it starts, and a cancelled job cancels its tasks
 // itself.
+//
+// The ledger tells it when the task ends, but it also looks at the task now
+// and then: a task can vanish without anyone being told (its series was
+// deleted, which takes the job and its tasks with it), and a wait for that
+// would hold a processing slot until the server restarts.
 func (r *Remote) await(ctx context.Context, taskID int64, spec TaskSpec, pages []downloads.PageFile) (downloads.ProcessResult, error) {
 	res := downloads.ProcessResult{Pages: pages}
 	done := r.Tasks.Await(taskID)
@@ -191,22 +197,32 @@ func (r *Remote) await(ctx context.Context, taskID int64, spec TaskSpec, pages [
 	progress.Report(ctx, progress.Event{Stage: progress.StageWait, Total: len(pages)})
 
 	// a fast worker on shared storage may be done before Await was called
-	var t model.WorkerTask
-	if err := r.Tasks.DB().NewSelect().Model(&t).Column("state").Where("id = ?", taskID).Scan(ctx); err == nil && !t.Open() {
-		if t.State != model.TaskDone {
+	var waitErr error
+	for ended := false; !ended; {
+		var t model.WorkerTask
+		err := r.Tasks.DB().NewSelect().Model(&t).Column("state").Where("id = ?", taskID).Scan(ctx)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
 			os.Remove(spec.Output)
-			return res, r.failure(ctx, taskID, worktasks.ErrGivenUp)
-		}
-	} else {
-		select {
-		case err := <-done:
-			if err != nil {
-				os.Remove(spec.Output)
-				return res, r.failure(ctx, taskID, err)
+			return res, ErrTaskGone
+		case err == nil && !t.Open():
+			if t.State != model.TaskDone {
+				waitErr = worktasks.ErrGivenUp
 			}
+			ended = true
+			continue
+		}
+		select {
+		case waitErr = <-done:
+			ended = true
+		case <-time.After(awaitCheck):
 		case <-ctx.Done():
 			return res, ctx.Err()
 		}
+	}
+	if waitErr != nil {
+		os.Remove(spec.Output)
+		return res, r.failure(ctx, taskID, waitErr)
 	}
 	defer os.Remove(spec.Output)
 	out, err := collect(spec, pages)
@@ -216,6 +232,13 @@ func (r *Remote) await(ctx context.Context, taskID int64, spec TaskSpec, pages [
 	progress.Report(ctx, progress.Event{Stage: progress.StageEncode, Done: len(pages), Total: len(pages)})
 	return out, nil
 }
+
+// awaitCheck is how often a wait for a worker looks at its task itself.
+var awaitCheck = 30 * time.Second
+
+// ErrTaskGone: the processing task was deleted while a worker had it or it
+// waited for one, which only happens when its job went (with its series).
+var ErrTaskGone = errors.New("the processing task is gone: its job was removed")
 
 // samePages reports whether a task works on exactly these pages.
 func samePages(spec TaskSpec, pages []downloads.PageFile) bool {

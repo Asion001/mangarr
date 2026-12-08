@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/source"
@@ -94,6 +96,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 	slices.SortStableFunc(jobs, func(a, b queuedJob) int {
 		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
 	})
+	m.stopRemoved(ctx)
 	procWait := m.processingWait(ctx)
 	// jobs a worker downloads are not ours to run; one a worker processes
 	// runs to wait for it (see run)
@@ -211,6 +214,39 @@ func (m *Manager) processingWait(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+// stopRemoved cancels running jobs whose queue entry is gone: deleting a
+// series deletes its jobs (and their worker tasks) without telling the jobs
+// running for it, which would otherwise hold their slots — a chapter waiting
+// for a worker's processing waits for a task nobody will ever finish.
+func (m *Manager) stopRemoved(ctx context.Context) {
+	m.mu.Lock()
+	ids := make([]int64, 0, len(m.running))
+	for id := range m.running {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	var present []int64
+	if err := m.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("id").
+		Where("id IN (?)", bun.List(ids)).Scan(ctx, &present); err != nil {
+		return
+	}
+	still := make(map[int64]bool, len(present))
+	for _, id := range present {
+		still[id] = true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		if cancel, ok := m.running[id]; ok && !still[id] {
+			m.log.Info("stopping a job whose queue entry was removed", "job", id)
+			cancel()
+		}
+	}
 }
 
 // blockedSources lists the catalogs that can't start another chapter now:
