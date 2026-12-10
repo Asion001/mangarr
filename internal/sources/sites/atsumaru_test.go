@@ -46,6 +46,10 @@ func newAtsumaru(t *testing.T) *atsumaru {
 		if !strings.Contains(q.Get("filter_by"), "isAdult:=false") {
 			t.Errorf("adult titles are not filtered out: %q", q.Get("filter_by"))
 		}
+		// the live index answers 400 to a value-less filter such as "field:!=*"
+		if strings.Contains(q.Get("filter_by"), "!=*") {
+			t.Errorf("filter the index rejects: %q", q.Get("filter_by"))
+		}
 		_, _ = w.Write([]byte(atSearchJSON))
 	})
 	mux.HandleFunc("/api/home2/popular", func(w http.ResponseWriter, r *http.Request) {
