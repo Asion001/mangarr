@@ -247,7 +247,7 @@ func (s *Server) process(ctx context.Context, eng Engine, p Params, images []Ima
 		return nil, "", err
 	}
 	if engine == 0 {
-		out, err := s.finishAll(ctx, outDir, names, images, p)
+		out, _, err := s.finishAll(ctx, outDir, names, images, p)
 		return out, "", err
 	}
 	device, release, err := s.acquire(ctx)
@@ -268,8 +268,65 @@ func (s *Server) process(ctx context.Context, eng Engine, p Params, images []Ima
 	if runErr != nil {
 		return nil, device, runErr
 	}
-	out, err := s.finishAll(ctx, outDir, names, images, p)
-	return out, device, err
+	out, broken, err := s.finishAll(ctx, outDir, names, images, p)
+	if err != nil || len(broken) == 0 {
+		return out, device, err
+	}
+	s.redoOnCPU(ctx, eng, p, images, out, broken)
+	return out, device, nil
+}
+
+// cpuDevice is the ncnn tools' -g value for the CPU.
+const cpuDevice = "-1"
+
+// redoOnCPU upscales again on the CPU the pages the GPU broke (see
+// brokenUpscale): slower, but right. out holds those pages as they came in
+// until then, and keeps them so when the CPU breaks them as well or can't
+// run.
+func (s *Server) redoOnCPU(ctx context.Context, eng Engine, p Params, images, out []Image, broken []int) {
+	names := make([]string, len(broken))
+	for k, i := range broken {
+		names[k] = images[i].Name
+	}
+	runner, ok := s.runner.(DeviceRunner)
+	if !ok {
+		s.log.Warn("upscaler: the GPU broke pages; keeping them as they were", "model", eng.Name, "pages", names)
+		return
+	}
+	s.log.Warn("upscaler: the GPU broke pages; upscaling them on the CPU", "model", eng.Name, "pages", names)
+	sub := make([]Image, len(broken))
+	for k, i := range broken {
+		sub[k] = images[i]
+	}
+	work, err := os.MkdirTemp(s.cfg.TmpDir, tmpPrefix+"*")
+	if err != nil {
+		return
+	}
+	s.active.Store(work, struct{}{})
+	defer func() {
+		os.RemoveAll(work)
+		s.active.Delete(work)
+	}()
+	in, outDir := filepath.Join(work, "in"), filepath.Join(work, "out")
+	subNames, _, err := writeInput(sub, in, outDir, p.Scale)
+	if err == nil {
+		err = runner.RunDevice(ctx, eng, in, outDir, p.Scale, p.Noise, cpuDevice)
+	}
+	if err != nil {
+		s.log.Warn("upscaler: the CPU could not upscale the pages either; keeping them as they were", "model", eng.Name, "pages", names, "error", err)
+		return
+	}
+	redone, still, err := s.finishAll(ctx, outDir, subNames, sub, p)
+	if err != nil {
+		s.log.Warn("upscaler: keeping pages as they were", "model", eng.Name, "pages", names, "error", err)
+		return
+	}
+	for k, i := range broken {
+		out[i] = redone[k]
+	}
+	if len(still) > 0 {
+		s.log.Warn("upscaler: the CPU broke pages too; keeping them as they were", "model", eng.Name, "pages", len(still))
+	}
 }
 
 // MinEnginePixels is the smallest side a page goes to the engine with.
@@ -356,10 +413,12 @@ var errUnreadable = errors.New("the engine wrote no readable image")
 // finishAll finishes a batch's pages a few at a time: one after another,
 // resizing and encoding them took longer than the engine run itself. A page
 // the engine wrote nothing readable for is handed back as it came in,
-// unless that happened to every page of a batch of several.
-func (s *Server) finishAll(ctx context.Context, outDir string, names []string, images []Image, p Params) ([]Image, error) {
-	out := make([]Image, len(names))
+// unless that happened to every page of a batch of several. So is a page the
+// engine broke (brokenUpscale), and its index goes in broken.
+func (s *Server) finishAll(ctx context.Context, outDir string, names []string, images []Image, p Params) (out []Image, broken []int, err error) {
+	out = make([]Image, len(names))
 	errs := make([]error, len(names))
+	bad := make([]bool, len(names))
 	sem := make(chan struct{}, max(min(runtime.NumCPU()/2, 4), 1))
 	var wg sync.WaitGroup
 	for i, base := range names {
@@ -367,7 +426,12 @@ func (s *Server) finishAll(ctx context.Context, outDir string, names []string, i
 		wg.Add(1)
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			data, ext, err := s.finish(ctx, filepath.Join(outDir, base+".png"), p)
+			src := filepath.Join(outDir, base+".png")
+			if brokenUpscale(images[i].Data, src) {
+				bad[i] = true
+				return
+			}
+			data, ext, err := s.finish(ctx, src, p)
 			if err != nil {
 				errs[i] = fmt.Errorf("%s: %w", base, err)
 				return
@@ -393,9 +457,15 @@ func (s *Server) finishAll(ctx context.Context, outDir string, names []string, i
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return out, nil
+	for i, b := range bad {
+		if b {
+			out[i] = images[i]
+			broken = append(broken, i)
+		}
+	}
+	return out, broken, nil
 }
 
 // finish downsizes to MaxWidth and encodes to the requested format.
