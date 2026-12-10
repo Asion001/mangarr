@@ -89,8 +89,9 @@ func (a *atsumaru) Search(ctx context.Context, query string, page int) (sourceki
 	if q == "" {
 		q = "*"
 	}
-	filters := []string{"hidden:!=true", "medium:!=[`Novel`]", "views:>0",
-		"(mbContentRating:=[`Safe`,`Suggestive`,`Erotica`] || mbContentRating:!=*)"}
+	// The index no longer takes "field:!=*", so unrated titles are kept the
+	// way the site's own search keeps them: by excluding the one rating.
+	filters := []string{"hidden:!=true", "medium:!=[`Novel`]", "views:>0", "mbContentRating:!=[`Pornographic`]"}
 	if !a.adult {
 		filters = append(filters, "isAdult:=false")
 	}
