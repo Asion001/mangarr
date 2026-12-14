@@ -362,4 +362,14 @@ func TestUpgradeImportsTheBucket(t *testing.T) {
 	if rf.StorageID == nil || *rf.StorageID != list[0].ID {
 		t.Fatalf("the root folder's storage: %v", rf.StorageID)
 	}
+	// the disk storage, removed while the bucket is the primary, stays gone
+	if err := e.App.Storages.Delete(e.Ctx, list[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.App.Storages.Ensure(e.Ctx, &cfg, log); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := e.App.Storages.List(e.Ctx); len(list) != 1 {
+		t.Fatalf("the removed disk storage came back: %+v", list)
+	}
 }
