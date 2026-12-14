@@ -117,11 +117,36 @@ func (d *DB) Migrate(ctx context.Context) error {
 	if v, err := p.GetDBVersion(ctx); err == nil && v > 0 && v < BaselineVersion {
 		return fmt.Errorf("the database is at schema version %d, from a development build before 0.9.0: start mangarr 0.9.0 on it once to bring it to version %d, then this version", v, BaselineVersion)
 	}
+	if v, err := p.GetDBVersion(ctx); err == nil && v >= BaselineVersion && v < dropAgeRatingVersion {
+		d.noteRatingLimits(ctx)
+	}
 	res, err := p.Up(ctx)
 	for _, r := range res {
 		slog.Info("applied migration", "version", r.Source.Version, "path", r.Source.Path, "duration", r.Duration)
 	}
 	return err
+}
+
+// dropAgeRatingVersion is the migration that removes the groups' age
+// rating limit.
+const dropAgeRatingVersion = 59
+
+// noteRatingLimits names, in the upgrade log, each group that had an age
+// rating limit, since the upgrade drops it and the group may then see more:
+// what it shouldn't see goes into a library only some people see.
+func (d *DB) noteRatingLimits(ctx context.Context) {
+	rows, err := d.QueryContext(ctx, `SELECT name, max_rating FROM groups WHERE max_rating <> '' ORDER BY name`)
+	if err != nil {
+		slog.Warn("could not list the groups' age rating limits before removing them", "err", err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, rating string
+		if rows.Scan(&name, &rating) == nil {
+			slog.Warn("age ratings are removed: this group's rating limit no longer hides titles; put what it shouldn't see in a library it can't see", "group", name, "limit", rating)
+		}
+	}
 }
 
 // newProvider runs the migrations in fsys, and SQLite's Go migrations.

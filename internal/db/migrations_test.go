@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -882,6 +883,36 @@ func TestLanguageFoldersMergeIntoTheirLibrary(t *testing.T) {
 				if folder != want || (id == 1 && profile.Int64 != 1) {
 					t.Fatalf("import %d: folder %d profile %v, want folder %d", id, folder, profile, want)
 				}
+			}
+		})
+	}
+}
+
+// TestRatingLimitsNamedBeforeTheyAreDropped: upgrading past the migration
+// that drops age ratings logs each group that had a limit.
+func TestRatingLimitsNamedBeforeTheyAreDropped(t *testing.T) {
+	for _, dialect := range []Dialect{SQLite, Postgres} {
+		t.Run(string(dialect), func(t *testing.T) {
+			d := migrationTestDB(t, dialect)
+			ctx := t.Context()
+			if _, err := migrationProvider(t, d).UpTo(ctx, dropAgeRatingVersion-1); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.ExecContext(ctx, `INSERT INTO groups (id, name, builtin, max_rating, created_at) VALUES
+				(1, 'Users', 'users', '', '2024-01-02T03:04:05Z'),
+				(2, 'Kids', '', 'teen', '2024-01-02T03:04:05Z')`); err != nil {
+				t.Fatal(err)
+			}
+			var buf strings.Builder
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			defer slog.SetDefault(prev)
+			if err := d.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			log := buf.String()
+			if !strings.Contains(log, "group=Kids limit=teen") || strings.Contains(log, "group=Users") {
+				t.Fatalf("upgrade log does not name exactly the limited group:\n%s", log)
 			}
 		})
 	}
