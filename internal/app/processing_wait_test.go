@@ -32,8 +32,7 @@ func TestProcessingWaitsForAWorker(t *testing.T) {
 				{URL: "/c1", Name: "Chapter", Number: 1, Uploaded: time.Now()},
 				{URL: "/c2", Name: "Chapter", Number: 2, Uploaded: time.Now()},
 			}})
-			e := newTestApp(t, dsn)
-			e.App.Cfg.Processing = config.ProcessingWorkers
+			e := newTestApp(t, dsn, func(c *config.Config) { c.Processing = config.ProcessingWorkers })
 			mod := e.addFakeModule(t, name)
 			ser, err := e.App.Series.Add(e.Ctx, series.AddRequest{Title: "Ash Lanterns", RootFolderID: e.RFID, Monitor: model.MonitorNone,
 				Sources: []series.SourceLink{{ModuleID: mod, SourceID: "ash", URL: "/ash", SourceName: "Ash Source", Lang: "en"}}})
