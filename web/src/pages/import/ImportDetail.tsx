@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { ArrowLeft, Check, Download, Library, Play, RefreshCw, Search, Tags } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useProfiles, useRootFolders, useUsers } from "../../api/queries";
+import { LibraryButton, LibraryCards } from "../../components/LibraryPicker";
 import { Cover } from "../../components/Cover";
 import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Spinner, Switch, Table, Td, Th } from "../../components/ui";
 import { date, languageName } from "../../lib/format";
@@ -459,21 +460,16 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
   // an import of requests: nothing was read, the lists are who asked
   const requests = imp.format === "requests";
   const catRule = (c: string) => o.categories?.[c] ?? {};
+  const above = { label: tr("Library above"), detail: roots?.find((r) => r.id === o.rootFolderId)?.name ?? tr("not chosen") };
   const setCat = (c: string, patch: Partial<S["ImportCategory"]>) => save({ ...o, categories: { ...(o.categories ?? {}), [c]: { ...catRule(c), ...patch } } });
 
   return (
     <Card title={t("Import options")}>
+      <div className="mb-4">
+        <div className="mb-2 text-sm font-medium">{t("Library")}</div>
+        <LibraryCards value={o.rootFolderId} disabled={disabled} onChange={(id) => set("rootFolderId", id)} />
+      </div>
       <fieldset disabled={disabled} className="grid gap-4 md:grid-cols-3">
-        <Field label={t("Library")}>
-          <Select value={o.rootFolderId} onChange={(e) => set("rootFolderId", Number(e.target.value))}>
-            <option value={0}>{t("Choose…")}</option>
-            {roots?.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.path}
-              </option>
-            ))}
-          </Select>
-        </Field>
         <Field label={t("Profile")}>
           <Select value={o.profileId || profiles?.find((p) => p.isDefault)?.id || 0} onChange={(e) => set("profileId", Number(e.target.value))}>
             {profiles?.map((p) => (
@@ -534,14 +530,7 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
             {cats.map((c) => (
               <div key={c} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-40 truncate font-medium">{c}</span>
-                <Select className="w-auto max-w-full" disabled={disabled} value={catRule(c).rootFolderId ?? 0} onChange={(e) => setCat(c, { rootFolderId: Number(e.target.value) })}>
-                  <option value={0}>{t("Library above")}</option>
-                  {roots?.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.path}
-                    </option>
-                  ))}
-                </Select>
+                <LibraryButton disabled={disabled} value={catRule(c).rootFolderId ?? 0} inherit={above} onChange={(id) => setCat(c, { rootFolderId: id })} />
                 <Select className="w-auto max-w-full" disabled={disabled} value={catRule(c).profileId ?? 0} onChange={(e) => setCat(c, { profileId: Number(e.target.value) })}>
                   <option value={0}>{t("Profile above")}</option>
                   {profiles?.map((p) => (
