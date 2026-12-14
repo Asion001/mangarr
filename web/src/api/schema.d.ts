@@ -10341,6 +10341,7 @@ export interface components {
             label?: string;
             /** Format: int64 */
             pageConcurrency: number;
+            roles: string[];
             task?: components["schemas"]["WorkerTask"];
             update?: components["schemas"]["Offer"];
         };
