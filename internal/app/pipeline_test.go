@@ -31,10 +31,15 @@ type testEnv struct {
 	RFID int64
 }
 
-func newTestApp(t *testing.T, dsn string) *testEnv {
+// newTestApp starts an app on dsn; opts change its configuration before it
+// starts, since the running app reads it from its own goroutines.
+func newTestApp(t *testing.T, dsn string, opts ...func(*config.Config)) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := &config.Config{Listen: ":0", DataDir: filepath.Join(dir, "config"), DB: dsn, LogLevel: "error"}
+	for _, o := range opts {
+		o(cfg)
+	}
 	_, ring := logging.Setup("error", io.Discard)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx, cancel := context.WithCancel(context.Background())
