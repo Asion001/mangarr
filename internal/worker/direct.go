@@ -63,7 +63,7 @@ func (w *Worker) finishDirect(ctx context.Context, t Task, dir string, pages []k
 		sizeBefore += p.Size
 	}
 	var plan downloads.DirectPlan
-	body := withRequests(map[string]any{"pages": described, "canProcess": slices.Contains(w.welcome.Roles, "encode")}, res.Requests)
+	body := withRequests(map[string]any{"pages": described, "canProcess": slices.Contains(w.Roles(), "encode")}, res.Requests)
 	res.Requests = nil
 	if err := w.call(ctx, http.MethodPost, fmt.Sprintf("/api/v1/worker/tasks/%d/pages", t.ID), body, &plan); err != nil {
 		return res, fmt.Errorf("describing the pages: %w", err)

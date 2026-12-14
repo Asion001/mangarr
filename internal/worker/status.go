@@ -146,6 +146,16 @@ func (s *Status) welcome(w Welcome, models, devices []string) {
 	s.Set(StateReady, nil)
 }
 
+// setRoles records what the server lets the worker do now.
+func (s *Status) setRoles(roles []string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.hello.Roles = slices.Clone(roles)
+	s.mu.Unlock()
+}
+
 func (s *Status) begin(t Task) {
 	if s == nil {
 		return

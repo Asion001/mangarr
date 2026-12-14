@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -47,5 +48,42 @@ func TestLimitsFollowTheServer(t *testing.T) {
 	w.cfg.Concurrent = 1
 	if w.taskLimit() != 1 {
 		t.Fatalf("MANGARR_WORKER_CONCURRENT ignored: %d", w.taskLimit())
+	}
+}
+
+// TestRolesFollowTheServer: a lease asks for everything the worker offered
+// at hello, not only what it was allowed then, so a role given in System →
+// Workers while it runs reaches it on the next lease.
+func TestRolesFollowTheServer(t *testing.T) {
+	var asked []string
+	answer := map[string]any{"concurrent": 1, "roles": []string{"upscale", "encode", "download"}}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Kinds []string `json:"kinds"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		asked = body.Kinds
+		_ = json.NewEncoder(rw).Encode(answer)
+	}))
+	defer srv.Close()
+	w := &Worker{cfg: Config{ServerURL: srv.URL, Key: "test", HTTP: srv.Client()}, log: slog.New(slog.DiscardHandler)}
+	w.welcome.Roles = []string{"upscale", "encode"}
+	w.offers = []string{"download", "upscale", "encode"}
+	if _, err := w.lease(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 3 {
+		t.Fatalf("the lease asked for %v, want everything offered", asked)
+	}
+	if got := w.Roles(); len(got) != 3 || got[2] != "download" {
+		t.Fatalf("roles after the lease: %v", got)
+	}
+	// an older server says nothing about roles: the last ones stay
+	answer = map[string]any{}
+	if _, err := w.lease(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Roles(); len(got) != 3 {
+		t.Fatalf("an older server's answer changed the roles: %v", got)
 	}
 }

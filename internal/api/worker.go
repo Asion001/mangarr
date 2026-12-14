@@ -80,6 +80,10 @@ type WorkerTaskOutput struct {
 	Label           string `json:"label,omitempty"`
 	Concurrent      int    `json:"concurrent"`
 	PageConcurrency int    `json:"pageConcurrency"`
+	// Roles is what of the kinds it asked for it may do now: a worker that
+	// asks for all it offers learns of a role given or taken away in System
+	// → Workers without saying hello again.
+	Roles []string `json:"roles"`
 	// Update is this server's version when the worker should move to it.
 	Update *workerupdate.Offer `json:"update,omitempty"`
 }
@@ -197,7 +201,7 @@ func (s *Server) registerWorkerProtocol() {
 			}
 			kinds := allowedRoles(w, in.Body.Kinds)
 			dl, _ := s.app.Settings.Downloads(ctx)
-			out := WorkerTaskOutput{Concurrent: workerConcurrent(w, dl), PageConcurrency: w.PageConcurrency, Update: workerUpdate(w, dl)}
+			out := WorkerTaskOutput{Concurrent: workerConcurrent(w, dl), PageConcurrency: w.PageConcurrency, Roles: kinds, Update: workerUpdate(w, dl)}
 			deadline := time.Now().Add(workerPoll)
 			for {
 				task, err := s.app.Tasks.Claim(ctx, w.ID, kinds, dl.MaxWorkerTasks, dl.MaxConcurrentPerWorker)

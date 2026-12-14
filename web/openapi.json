@@ -16898,6 +16898,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "task": {
             "$ref": "#/components/schemas/WorkerTask"
           },
@@ -16907,7 +16913,8 @@
         },
         "required": [
           "concurrent",
-          "pageConcurrency"
+          "pageConcurrency",
+          "roles"
         ],
         "type": "object"
       },

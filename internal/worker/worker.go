@@ -103,6 +103,13 @@ type Worker struct {
 	concurrent atomic.Int64
 	pages      atomic.Int64
 
+	// offers is what this machine said at hello it can do; roles is the
+	// part of it the server lets it do, as of the last lease. A lease asks
+	// for everything offered, so a role given in System → Workers reaches a
+	// running worker without a restart.
+	offers []string
+	roles  atomic.Pointer[[]string]
+
 	// up is the upscaling engine on this machine (nil when it has none).
 	up *upscaler.Server
 	// enc re-encodes pages for the processing stage.
@@ -196,7 +203,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		w.status.Set(StateFailed, err)
 		return err
 	}
-	w.log.Info("worker ready", "name", w.welcome.Name, "roles", w.welcome.Roles, "server", w.cfg.ServerURL)
+	w.log.Info("worker ready", "name", w.welcome.Name, "roles", w.Roles(), "server", w.cfg.ServerURL)
 	var (
 		wg     sync.WaitGroup
 		active atomic.Int64
@@ -361,6 +368,8 @@ func (w *Worker) hello(ctx context.Context) error {
 				continue
 			}
 			w.welcome = out
+			w.offers = roles
+			w.setRoles(out.Roles)
 			w.concurrent.Store(int64(out.Concurrent))
 			w.pages.Store(int64(out.PageConcurrency))
 			w.status.welcome(out, models, devices)
@@ -409,11 +418,23 @@ func (w *Worker) lease(ctx context.Context) (*Task, error) {
 		Label           string `json:"label"`
 		Concurrent      *int   `json:"concurrent"`
 		PageConcurrency *int   `json:"pageConcurrency"`
+		// Roles is what it may do now; an older server leaves it out.
+		Roles *[]string `json:"roles"`
 		// Update says the server moved to a newer version.
 		Update *workerupdate.Offer `json:"update"`
 	}
-	if err := w.call(ctx, http.MethodPost, "/api/v1/worker/lease", map[string]any{"kinds": w.welcome.Roles}, &out); err != nil {
+	kinds := w.offers
+	if len(kinds) == 0 {
+		kinds = w.welcome.Roles
+	}
+	if err := w.call(ctx, http.MethodPost, "/api/v1/worker/lease", map[string]any{"kinds": kinds}, &out); err != nil {
 		return nil, err
+	}
+	if out.Roles != nil {
+		if !slices.Equal(*out.Roles, w.Roles()) {
+			w.log.Info("roles changed in System → Workers", "roles", *out.Roles)
+		}
+		w.setRoles(*out.Roles)
 	}
 	// an older server says nothing about limits: keep the ones from hello
 	if out.Concurrent != nil {
@@ -427,6 +448,20 @@ func (w *Worker) lease(ctx context.Context) (*Task, error) {
 	}
 	w.offered(out.Update)
 	return out.Task, nil
+}
+
+// Roles is what the server lets this worker do, as of the last word from it.
+func (w *Worker) Roles() []string {
+	if r := w.roles.Load(); r != nil {
+		return *r
+	}
+	return w.welcome.Roles
+}
+
+func (w *Worker) setRoles(r []string) {
+	r = slices.Clone(r)
+	w.roles.Store(&r)
+	w.status.setRoles(r)
 }
 
 // offered takes in what the server said about its version: an update this
