@@ -2,6 +2,8 @@ package native
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -229,5 +231,27 @@ func TestModuleDecodesScrambledPages(t *testing.T) {
 	body.Close()
 	if string(data) != "\x89PNG\r\n\x1a\n" || ct != "image/png" {
 		t.Fatalf("decoded %q as %q", data, ct)
+	}
+}
+
+func TestGoneMakesSiteNotFoundTheCores(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		gone bool
+	}{
+		"404":          {&sourcekit.StatusError{Code: http.StatusNotFound, URL: "https://x/chapter"}, true},
+		"410 wrapped":  {fmt.Errorf("pages: %w", &sourcekit.StatusError{Code: http.StatusGone}), true},
+		"site's own":   {fmt.Errorf("%w: the chapter has no pages", sourcekit.ErrNotFound), true},
+		"already core": {source.ErrNotFound, true},
+		"503 passes":   {&sourcekit.StatusError{Code: http.StatusServiceUnavailable}, false},
+		"other passes": {errors.New("connection reset"), false},
+	} {
+		got := gone(tc.err)
+		if errors.Is(got, source.ErrNotFound) != tc.gone {
+			t.Errorf("%s: gone(%v) is ErrNotFound = %v, want %v", name, tc.err, !tc.gone, tc.gone)
+		}
+		if !errors.Is(got, tc.err) && got != tc.err {
+			t.Errorf("%s: gone lost the site's error: %v", name, got)
+		}
 	}
 }

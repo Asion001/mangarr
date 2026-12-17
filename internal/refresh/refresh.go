@@ -263,6 +263,13 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 		ss.LastError = err.Error()
 		ss.NextCheckAt = b
 		_, _ = r.db.NewUpdate().Model(ss).Column("consecutive_failures", "backoff_until", "last_checked_at", "last_error", "next_check_at").WherePK().Exec(ctx)
+		if errors.Is(err, source.ErrNotFound) {
+			// the title is gone from the site (or lists no chapters): its
+			// releases can't be downloaded, so they stop being offered; a
+			// later sync that lists them again brings them back
+			_, _ = r.db.NewUpdate().Model((*model.ChapterRelease)(nil)).Set("removed = ?", true).
+				Where("series_source_id = ? AND removed = ?", ss.ID, false).Exec(ctx)
+		}
 		r.bus.Changed("seriessource", "updated", ss.ID)
 		return nil, 0, 0, err
 	}

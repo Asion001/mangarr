@@ -182,7 +182,7 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	}
 	d, err := s.Details(ctx, sourcekit.Ref{URL: ref.URL, ID: ref.EngineRef, Title: ref.TitleHint})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, gone(err)
 	}
 	details := &source.MangaDetails{
 		Manga: source.Manga{MangaRef: source.MangaRef{SourceID: ref.SourceID, URL: d.URL, EngineRef: d.ID, TitleHint: d.Title},
@@ -201,7 +201,7 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	}
 	chapters, err := s.Chapters(ctx, sourcekit.Ref{URL: details.URL, ID: details.EngineRef, Title: details.Title})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, gone(err)
 	}
 	out := make([]source.Chapter, 0, len(chapters))
 	for _, c := range chapters {
@@ -262,7 +262,7 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 	pages, err := s.Pages(ctx, sourcekit.PageRef{URL: ref.URL, ID: ref.EngineRef,
 		Manga: sourcekit.Ref{URL: ref.Manga.URL, ID: ref.Manga.EngineRef, Title: ref.Manga.TitleHint}})
 	if err != nil {
-		return nil, err
+		return nil, gone(err)
 	}
 	out := make([]source.Page, 0, len(pages))
 	for _, p := range pages {
@@ -274,6 +274,21 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 		out = append(out, source.Page{Index: p.Index, URL: u, SourceID: ref.Manga.SourceID, Width: p.Width, Height: p.Height})
 	}
 	return out, nil
+}
+
+// gone makes a site's "not found" the core's: the chapter is gone from the
+// site (its own ErrNotFound, or the site answering 404 or 410), so the
+// download blocklists the release and moves on instead of retrying it.
+func gone(err error) error {
+	var se *sourcekit.StatusError
+	if errors.Is(err, source.ErrNotFound) {
+		return err
+	}
+	if errors.Is(err, sourcekit.ErrNotFound) ||
+		(errors.As(err, &se) && (se.Code == http.StatusNotFound || se.Code == http.StatusGone)) {
+		return fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
+	return err
 }
 
 // decodeMark carries a page's Decode in its URL's fragment: it survives in
