@@ -376,6 +376,9 @@ func (c *Checker) checkSources(ctx context.Context, add func(Check)) {
 	var failing []row
 	_ = c.db.NewSelect().TableExpr("series_sources AS ss").ColumnExpr("ss.series_id, s.title, ss.module_id, ss.source_id, ss.source_name, ss.consecutive_failures, ss.last_error").
 		Join("JOIN series AS s ON s.id = ss.series_id").Where("ss.enabled = ? AND ss.consecutive_failures >= 3", true).
+		// an unmonitored series is never checked again, so its last failure
+		// would stay on the list long after the site came back
+		Where("s.monitored = ?", true).
 		OrderExpr("ss.consecutive_failures DESC").Limit(50).Scan(ctx, &failing)
 	// by catalog, not by name: two modules can have catalogs of the same name
 	bySource := map[string][]CheckItem{}

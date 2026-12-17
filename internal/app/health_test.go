@@ -59,3 +59,36 @@ func TestHealthFailingSourceLinksSeries(t *testing.T) {
 
 // TestHealthRootFolderWithoutLanguage: a folder start-up could not give a
 // language is listed until one is set.
+
+// TestHealthFailingSourceSkipsUnmonitored: an unmonitored series is never
+// checked again, so its stale failure stays off the warning.
+func TestHealthFailingSourceSkipsUnmonitored(t *testing.T) {
+	sc := fakesource.NewScenario("health-unmonitored")
+	sc.Sources = []source.SourceInfo{{ID: "A", Name: "MangaDex", Lang: "en"}}
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	e.anyLanguage(t)
+	mod := e.addFakeModule(t, "health-unmonitored")
+	var ids []int64
+	for _, title := range []string{"Watched", "Shelved"} {
+		ser, err := e.App.Series.Add(e.Ctx, series.AddRequest{Title: title, RootFolderID: e.RFID, Monitor: model.MonitorNone,
+			Sources: []series.SourceLink{{ModuleID: mod, SourceID: "A", URL: "/" + title, SourceName: "MangaDex", Lang: "en"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, ser.ID)
+	}
+	e.waitIdle(t)
+	_, _ = e.App.DB.NewUpdate().Model((*model.SeriesSource)(nil)).Set("consecutive_failures = 12").Set("last_error = 'HTTP 503'").Where("1 = 1").Exec(e.Ctx)
+	_, _ = e.App.DB.NewUpdate().Model((*model.Series)(nil)).Set("monitored = ?", true).Where("id = ?", ids[0]).Exec(e.Ctx)
+	_, _ = e.App.DB.NewUpdate().Model((*model.Series)(nil)).Set("monitored = ?", false).Where("id = ?", ids[1]).Exec(e.Ctx)
+	for _, c := range e.App.Health.Run(e.Ctx) {
+		if c.Source != "Sources" {
+			continue
+		}
+		if c.Message != "MangaDex keeps failing for 1 series" || len(c.Items) != 1 || c.Items[0].Label != "Watched" {
+			t.Fatalf("want only the monitored series listed, got %q %+v", c.Message, c.Items)
+		}
+		return
+	}
+	t.Fatal("no failing-source warning for the monitored series")
+}
