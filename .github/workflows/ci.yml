@@ -252,6 +252,50 @@ jobs:
             --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[30:] | .[].tagName' |
           while read -r tag; do gh release delete "$tag" --yes --cleanup-tag || echo "skipped $tag (removed by another run)"; done
 
+  # builds both images into the layer cache while the tests run, so images
+  # below, which waits for the tests, only has to push: a run is about five
+  # minutes shorter. Nothing is pushed from here.
+  images-cache:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      # the arm64 stages run under QEMU (libavif built from source, apt
+      # installs): about four minutes unless cached. mode=max keeps the
+      # intermediate stages too
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: full
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha,scope=full
+          cache-to: type=gha,scope=full,mode=max
+          # the same arguments as images below, or its layers would differ
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            BUILD=${{ github.run_number }}
+            COMMIT=${{ github.sha }}
+            UPDATE_URL=${{ env.UPDATE_URL }}
+            IMAGE=${{ env.IMAGE }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: slim
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha,scope=full
+          cache-to: type=gha,scope=slim
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            BUILD=${{ github.run_number }}
+            COMMIT=${{ github.sha }}
+            UPDATE_URL=${{ env.UPDATE_URL }}
+            IMAGE=${{ env.IMAGE }}
+
   images:
     needs: [test, web, generated]
     if: github.event_name == 'push'
@@ -286,12 +330,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          # the arm64 stages run under QEMU (libavif built from source, apt
-          # installs): about four minutes a run unless cached. mode=max keeps
-          # the intermediate stages too; the slim build below reuses them
-          # from this job's builder
+          # built by images-cache while the tests ran
           cache-from: type=gha,scope=full
-          cache-to: type=gha,scope=full,mode=max
           build-args: |
             VERSION=${{ github.ref_name }}
             BUILD=${{ github.run_number }}
@@ -316,6 +356,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta-slim.outputs.tags }}
+          cache-from: |
+            type=gha,scope=full
+            type=gha,scope=slim
           build-args: |
             VERSION=${{ github.ref_name }}
             BUILD=${{ github.run_number }}
