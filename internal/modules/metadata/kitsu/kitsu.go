@@ -24,7 +24,7 @@ import (
 
 const (
 	defaultEndpoint  = "https://kitsu.app/api/edge"
-	defaultUserAgent = "mangarr (https://github.com/Asion001/mangarr)"
+	defaultUserAgent = "manga-library/1.0" // identifies no one: no project name or link
 	siteURL          = "https://kitsu.app/manga/"
 )
 

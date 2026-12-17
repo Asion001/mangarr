@@ -208,7 +208,7 @@ type Agent interface {
 }
 
 // AppUserAgent names mangarr, for sites that ask to be told who is calling.
-const AppUserAgent = "mangarr (https://github.com/Asion001/mangarr)"
+const AppUserAgent = "manga-library/1.0" // identifies no one: no project name or link
 
 // UserAgentOf is the user agent to send a site.
 func UserAgentOf(s Site) string {

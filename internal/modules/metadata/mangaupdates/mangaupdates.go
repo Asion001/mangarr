@@ -24,7 +24,7 @@ import (
 
 const (
 	defaultEndpoint  = "https://api.mangaupdates.com"
-	defaultUserAgent = "mangarr (https://github.com/Asion001/mangarr)"
+	defaultUserAgent = "manga-library/1.0" // identifies no one: no project name or link
 	// maxTags keeps the most voted categories; a popular series has hundreds.
 	maxTags = 25
 )

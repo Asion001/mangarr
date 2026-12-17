@@ -21,7 +21,7 @@ import (
 
 const (
 	defaultEndpoint  = "https://shikimori.io"
-	defaultUserAgent = "mangarr (https://github.com/Asion001/mangarr)"
+	defaultUserAgent = "manga-library/1.0" // identifies no one: no project name or link
 )
 
 // oldEndpoints are Shikimori's former domains, saved as the endpoint by
