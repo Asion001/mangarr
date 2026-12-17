@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,7 +23,9 @@ var counter atomic.Int64
 // SQLite returns a migrated SQLite database in a temp dir.
 func SQLite(t testing.TB) *db.DB {
 	t.Helper()
-	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(t.TempDir(), "test.db"))
+	path := filepath.Join(t.TempDir(), "test.db")
+	copySQLiteTemplate(t, path)
+	d, err := db.Open(context.Background(), "sqlite://"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +50,7 @@ func Postgres(t testing.TB) *db.DB {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("mangarr_test_%d_%d", time.Now().UnixNano()%1e9, counter.Add(1))
-	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name+" TEMPLATE "+postgresTemplate(t, base)); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(base)
@@ -80,7 +83,9 @@ func Name(d *db.DB) string { return strings.ToLower(string(d.Kind)) }
 // when MANGARR_TEST_POSTGRES is set, a freshly created Postgres database.
 func DSNs(t *testing.T) map[string]string {
 	t.Helper()
-	out := map[string]string{"sqlite": "sqlite://" + filepath.Join(t.TempDir(), "app.db")}
+	path := filepath.Join(t.TempDir(), "app.db")
+	copySQLiteTemplate(t, path)
+	out := map[string]string{"sqlite": "sqlite://" + path}
 	base := os.Getenv("MANGARR_TEST_POSTGRES")
 	if base == "" {
 		return out
@@ -91,7 +96,7 @@ func DSNs(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("mangarr_app_%d_%d", time.Now().UnixNano()%1e9, counter.Add(1))
-	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name+" TEMPLATE "+postgresTemplate(t, base)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -102,4 +107,121 @@ func DSNs(t *testing.T) map[string]string {
 	u.Path = "/" + name
 	out["postgres"] = u.String()
 	return out
+}
+
+// Migrating a fresh database runs every migration, which takes seconds
+// under -race; each test package migrates one template SQLite file once
+// and copies it.
+var sqliteTemplate struct {
+	once sync.Once
+	data []byte
+	err  error
+}
+
+func copySQLiteTemplate(t testing.TB, path string) {
+	t.Helper()
+	sqliteTemplate.once.Do(func() {
+		dir, err := os.MkdirTemp("", "mangarr-dbtest-")
+		if err != nil {
+			sqliteTemplate.err = err
+			return
+		}
+		defer os.RemoveAll(dir)
+		file := filepath.Join(dir, "template.db")
+		ctx := context.Background()
+		d, err := db.Open(ctx, "sqlite://"+file)
+		if err != nil {
+			sqliteTemplate.err = err
+			return
+		}
+		if err := d.Migrate(ctx); err != nil {
+			_ = d.Close()
+			sqliteTemplate.err = err
+			return
+		}
+		if err := d.Close(); err != nil {
+			sqliteTemplate.err = err
+			return
+		}
+		sqliteTemplate.data, sqliteTemplate.err = os.ReadFile(file)
+	})
+	if sqliteTemplate.err != nil {
+		t.Fatal(sqliteTemplate.err)
+	}
+	if err := os.WriteFile(path, sqliteTemplate.data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The Postgres counterpart: a migrated database, made once per test
+// package, that the tests' databases are created from. It outlives the
+// package (nothing runs once the tests end), so templates over an hour old,
+// left by earlier runs, are dropped when a new one is made.
+var pgTemplate struct {
+	once sync.Once
+	name string
+	err  error
+}
+
+func postgresTemplate(t testing.TB, base string) string {
+	t.Helper()
+	pgTemplate.once.Do(func() {
+		pgTemplate.name, pgTemplate.err = makePostgresTemplate(base)
+	})
+	if pgTemplate.err != nil {
+		t.Fatal(pgTemplate.err)
+	}
+	return pgTemplate.name
+}
+
+func makePostgresTemplate(base string) (string, error) {
+	ctx := context.Background()
+	admin, err := db.Open(ctx, base)
+	if err != nil {
+		return "", err
+	}
+	defer admin.Close()
+	now := time.Now()
+	rows, err := admin.QueryContext(ctx, "SELECT datname FROM pg_database WHERE datname LIKE 'mangarr_tpl_%'")
+	if err != nil {
+		return "", err
+	}
+	var stale []string
+	for rows.Next() {
+		var old string
+		if err := rows.Scan(&old); err != nil {
+			rows.Close()
+			return "", err
+		}
+		var made, n int64
+		if _, err := fmt.Sscanf(old, "mangarr_tpl_%d_%d", &made, &n); err == nil && now.Unix()-made > 3600 {
+			stale = append(stale, old)
+		}
+	}
+	rows.Close()
+	for _, old := range stale {
+		_, _ = admin.ExecContext(ctx, "DROP DATABASE IF EXISTS "+old+" WITH (FORCE)")
+	}
+	name := fmt.Sprintf("mangarr_tpl_%d_%d", now.Unix(), now.UnixNano()%1e9)
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", err
+	}
+	u.Path = "/" + name
+	d, err := db.Open(ctx, u.String())
+	if err != nil {
+		return "", err
+	}
+	if err := d.Migrate(ctx); err != nil {
+		_ = d.Close()
+		return "", err
+	}
+	// CREATE DATABASE ... TEMPLATE refuses while anyone is connected to it
+	if err := d.Close(); err != nil {
+		return "", err
+	}
+	return name, nil
 }

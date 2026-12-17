@@ -286,6 +286,12 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          # the arm64 stages run under QEMU (libavif built from source, apt
+          # installs): about four minutes a run unless cached. mode=max keeps
+          # the intermediate stages too; the slim build below reuses them
+          # from this job's builder
+          cache-from: type=gha,scope=full
+          cache-to: type=gha,scope=full,mode=max
           build-args: |
             VERSION=${{ github.ref_name }}
             BUILD=${{ github.run_number }}
