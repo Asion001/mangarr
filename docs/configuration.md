@@ -288,7 +288,7 @@ MANGARR_MODULE_KOMGA_API_KEY=...
 | Suffix | Type | Description |
 |---|---|---|
 | `_ENDPOINT` | string | API endpoint |
-| `_USER_AGENT` | string | User-Agent. MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by mangarr's |
+| `_USER_AGENT` | string | User-Agent. MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by a plain one |
 
 ### `metadata/mangaupdates` — MangaUpdates
 

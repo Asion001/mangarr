@@ -182,7 +182,7 @@ func TestBrowserUserAgentIsReplaced(t *testing.T) {
 		t.Fatalf("test with a browser User-Agent set: %v", err)
 	}
 	if sent != defaultUserAgent {
-		t.Fatalf("sent User-Agent %q, want mangarr's", sent)
+		t.Fatalf("sent User-Agent %q, want the default", sent)
 	}
 	if got := userAgent("my-mirror-client/1.0"); got != "my-mirror-client/1.0" {
 		t.Fatalf("a non-browser User-Agent was replaced: %q", got)

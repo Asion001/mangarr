@@ -27,14 +27,14 @@ import (
 
 const (
 	defaultEndpoint  = "https://api.mangadex.org"
-	defaultUserAgent = "mangarr (https://github.com/Asion001/mangarr)"
+	defaultUserAgent = "manga-library/1.0" // identifies no one: no project name or link
 	coversURL        = "https://uploads.mangadex.org/covers/"
 	siteURL          = "https://mangadex.org/title/"
 )
 
 type Settings struct {
 	Endpoint  string `json:"endpoint" label:"API endpoint" type:"url" order:"1" advanced:"true"`
-	UserAgent string `json:"userAgent" label:"User-Agent" order:"2" help:"MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by mangarr's." advanced:"true"`
+	UserAgent string `json:"userAgent" label:"User-Agent" order:"2" help:"MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by a plain one." advanced:"true"`
 }
 
 func init() {
@@ -318,7 +318,7 @@ func (m *Module) fetch(ctx context.Context, path string, out any) error {
 }
 
 // userAgent is the User-Agent sent: MangaDex sends anything that looks like
-// a browser to a bot check, so a browser's string is replaced by mangarr's.
+// a browser to a bot check, so a browser's string is replaced by a plain one.
 func userAgent(configured string) string {
 	if ua := strings.TrimSpace(configured); ua != "" && !strings.HasPrefix(ua, "Mozilla/") {
 		return ua
