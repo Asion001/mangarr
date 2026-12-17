@@ -112,6 +112,12 @@ func run() error {
 	}
 	log, ring := logging.Setup(cfg.LogLevel, out)
 	log.Info("starting mangarr", "version", version.Version, "build", version.Build, "commit", version.Commit, "data", cfg.DataDir, "listen", cfg.Listen)
+	// a soft heap limit, as workers have: without one the heap grows to twice
+	// what it holds before the collector runs, and a burst of page resizes
+	// then takes the container past its memory limit
+	if limit := worker.SetMemoryLimit(os.Getenv); limit > 0 {
+		log.Info("go heap limited to half the container's memory", "mb", limit>>20)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

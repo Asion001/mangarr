@@ -56,10 +56,18 @@ type Deliverer struct {
 	Quality int
 	// progressive encodes progressive JPEG (nil when no encoder is installed).
 	progressive *cjpeg
+	// shrinking holds a slot for each resize under way (nil: no cap).
+	shrinking chan struct{}
 }
 
+// maxResizes is how many pages are resized at once. Decoding a page takes
+// several times its file size (a tall upscaled page tens of megabytes), and
+// a reader asks for a dozen pages at a time: unbounded, that burst can push
+// the server past its memory limit.
+const maxResizes = 2
+
 func New(cache *diskcache.Store, log *slog.Logger) *Deliverer {
-	d := &Deliverer{Cache: cache, Log: log, Quality: 82, progressive: findCjpeg()}
+	d := &Deliverer{Cache: cache, Log: log, Quality: 82, progressive: findCjpeg(), shrinking: make(chan struct{}, maxResizes)}
 	if d.progressive != nil && log != nil {
 		log.Info("progressive JPEG encoder found", "bin", d.progressive.bin)
 	}
@@ -99,7 +107,12 @@ func (d *Deliverer) Variant(ctx context.Context, id string, width int, load func
 		if err != nil {
 			return nil, "", err
 		}
+		release, err := d.slot(ctx)
+		if err != nil {
+			return nil, "", err
+		}
 		small, ct, err := d.resize(ctx, src, width)
+		release()
 		if errors.Is(err, errKeepOriginal) {
 			return io.NopCloser(strings.NewReader("-")), keepMarker, nil
 		}
@@ -118,6 +131,19 @@ func (d *Deliverer) Variant(ctx context.Context, id string, width int, load func
 		return nil, "", false
 	}
 	return out, ct, true
+}
+
+// slot waits for a free resize slot; release gives it back.
+func (d *Deliverer) slot(ctx context.Context) (release func(), err error) {
+	if d.shrinking == nil {
+		return func() {}, nil
+	}
+	select {
+	case d.shrinking <- struct{}{}:
+		return func() { <-d.shrinking }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // errKeepOriginal means the page is better sent unchanged.
