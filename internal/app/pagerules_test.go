@@ -15,12 +15,21 @@ import (
 // fakeCatalog is one fake module whose pages are w px wide.
 func fakeCatalog(t *testing.T, e *testEnv, name string, w int) int64 {
 	t.Helper()
+	id, _ := fakeCatalogScenario(t, e, name, w, false)
+	return id
+}
+
+// fakeCatalogScenario is fakeCatalog with its scenario, optionally listing
+// the pages' sizes in the page list.
+func fakeCatalogScenario(t *testing.T, e *testEnv, name string, w int, listSizes bool) (int64, *fakesource.Scenario) {
+	t.Helper()
 	sc := fakesource.NewScenario(name)
 	sc.PageWidth = w
+	sc.ListSizes = listSizes
 	sc.Sources = []source.SourceInfo{{ID: name, Name: name, Lang: "en"}}
 	sc.AddManga(&fakesource.Manga{SourceID: name, URL: "/m", Title: "Rules", Status: source.StatusOngoing,
 		Chapters: []fakesource.Chapter{{URL: "/c1", Name: "Chapter 1", Number: 1, Uploaded: time.Now(), Pages: 3}}})
-	return e.addFakeModule(t, name)
+	return e.addFakeModule(t, name), sc
 }
 
 func addWith(t *testing.T, e *testEnv, title string, profileID int64, mods map[int64]string, order []int64) *model.Series {
@@ -90,6 +99,39 @@ func TestLowResolutionReleases(t *testing.T) {
 	only := addWith(t, e, "Low Only", prof.ID, map[int64]string{low: "low-res"}, []int64{low})
 	waitFor(t, 30*time.Second, "the only release, kept", func() bool { return len(e.chapterFiles(t, only.ID)) == 1 })
 	if f := e.chapterFiles(t, only.ID)["1"]; f.AvgWidth != 300 {
+		t.Fatalf("the only release should be kept: %+v", f)
+	}
+}
+
+// TestLowResolutionFromListedSizes: when the source lists page sizes, a
+// narrow release is turned down from its page list, without downloading a
+// page of it, and the wider one is downloaded instead.
+func TestLowResolutionFromListedSizes(t *testing.T) {
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	var prof model.Profile
+	_ = e.App.DB.NewSelect().Model(&prof).Where("is_default = ?", true).Scan(e.Ctx)
+	prof.Config.LowRes = model.LowResRule{Width: 720, Action: model.LowResRetry}
+	if _, err := e.App.DB.NewUpdate().Model(&prof).WherePK().Exec(e.Ctx); err != nil {
+		t.Fatal(err)
+	}
+	low, lowSc := fakeCatalogScenario(t, e, "listed-low", 690, true)
+	high := fakeCatalog(t, e, "listed-high", 800)
+
+	ser := addWith(t, e, "Listed Low First", prof.ID, map[int64]string{low: "listed-low", high: "listed-high"}, []int64{low, high})
+	waitFor(t, 30*time.Second, "wider release", func() bool { return len(e.chapterFiles(t, ser.ID)) == 1 })
+	if f := e.chapterFiles(t, ser.ID)["1"]; f.AvgWidth != 800 {
+		t.Fatalf("should have taken the wider source: %+v\n%s", f, jobsAndHistory(t, e, ser.ID))
+	}
+	if r := blocklistReasons(t, e, ser.ID); !strings.Contains(r, "the source lists most pages 690 px wide") {
+		t.Fatalf("low-res release should be blocklisted from its page list, got %q", r)
+	}
+	if n := lowSc.FetchCount(); n != 0 {
+		t.Fatalf("fetched %d pages of the narrow release", n)
+	}
+
+	only := addWith(t, e, "Listed Low Only", prof.ID, map[int64]string{low: "listed-low"}, []int64{low})
+	waitFor(t, 30*time.Second, "the only release, kept", func() bool { return len(e.chapterFiles(t, only.ID)) == 1 })
+	if f := e.chapterFiles(t, only.ID)["1"]; f.AvgWidth != 690 {
 		t.Fatalf("the only release should be kept: %+v", f)
 	}
 }

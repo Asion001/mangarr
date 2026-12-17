@@ -52,6 +52,8 @@ type Scenario struct {
 	Sources   []source.SourceInfo
 	Mangas    map[string]*Manga // key: sourceID|url
 	PageWidth int
+	// ListSizes puts the pages' sizes in the page list, as some sites do.
+	ListSizes bool
 	Fetches   int
 	// Searches counts Search calls; SearchDelay slows them down; SearchErr
 	// makes searches of a catalog fail.
@@ -334,6 +336,13 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 	pages := make([]source.Page, n)
 	for i := range pages {
 		pages[i] = source.Page{Index: i, URL: fmt.Sprintf("%s#%d", c.URL, i)}
+		if m.sc.ListSizes {
+			w := m.sc.PageWidth
+			if w == 0 {
+				w = 200
+			}
+			pages[i].Width, pages[i].Height = w, w*3/2
+		}
 	}
 	return pages, nil
 }

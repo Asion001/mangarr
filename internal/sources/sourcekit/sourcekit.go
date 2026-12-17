@@ -112,6 +112,10 @@ type PageImage struct {
 	// real image (a scramble seed, a key), for sites that implement Decoder.
 	// A page with it can only be fetched through mangarr, not by a worker.
 	Decode string
+	// Width and Height are the image's size when the site lists it (0 when
+	// not): mangarr can then turn down a low-resolution release before
+	// downloading it.
+	Width, Height int
 }
 
 // Results is one page of results.

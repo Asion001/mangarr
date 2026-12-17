@@ -271,7 +271,7 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 		if p.Decode != "" {
 			u += decodeMark + url.QueryEscape(p.Decode)
 		}
-		out = append(out, source.Page{Index: p.Index, URL: u, SourceID: ref.Manga.SourceID})
+		out = append(out, source.Page{Index: p.Index, URL: u, SourceID: ref.Manga.SourceID, Width: p.Width, Height: p.Height})
 	}
 	return out, nil
 }

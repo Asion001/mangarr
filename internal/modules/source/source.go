@@ -92,6 +92,9 @@ type Page struct {
 	URL   string `json:"url"`
 	// SourceID is the catalog the page belongs to (set by the core).
 	SourceID string `json:"sourceId,omitempty"`
+	// Width and Height are the image's size when the site lists it.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
 }
 
 // Module is the required interface of source modules.

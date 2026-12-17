@@ -156,25 +156,13 @@ func (m *Manager) requeue(ctx context.Context, job *model.DownloadJob) {
 // make. It returns source.ErrUnsupported when the module's pages can only
 // be fetched here.
 func (m *Manager) pageSpecs(ctx context.Context, jc *jobCtx) ([]PageSpec, error) {
-	mod, ref, err := m.sourceFor(ctx, jc)
+	mod, list, err := m.listPages(ctx, jc)
 	if err != nil {
 		return nil, err
 	}
 	fetchable, ok := mod.(source.Fetchable)
 	if !ok {
 		return nil, source.ErrUnsupported
-	}
-	pctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	list, err := mod.Pages(pctx, ref)
-	cancel()
-	if err != nil {
-		if errors.Is(err, source.ErrNotFound) {
-			return nil, permanent(err)
-		}
-		return nil, classify(err)
-	}
-	if min := jc.profile.Config.MinPages; min > 0 && len(list) < min {
-		return nil, permanent(fmt.Errorf("chapter has %d pages, profile requires at least %d", len(list), min))
 	}
 	out := make([]PageSpec, 0, len(list))
 	for i, p := range list {

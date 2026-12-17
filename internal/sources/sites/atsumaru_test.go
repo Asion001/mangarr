@@ -32,7 +32,7 @@ const (
 	  {"id":"E5PXRSUC","scanlationMangaId":"team-1","title":"Prologue 1","number":1,"createdAt":1752583810864}]}`
 
 	atReadJSON = `{"readChapter":{"id":"KrQuF","pages":[
-	  {"image":"/static/pages/team-1/KrQuF/0.webp"},{"image":"pages/team-1/KrQuF/1.webp"}]}}`
+	  {"image":"/static/pages/team-1/KrQuF/0.webp","width":690,"height":12000},{"image":"pages/team-1/KrQuF/1.webp"}]}}`
 )
 
 func newAtsumaru(t *testing.T) *atsumaru {
@@ -125,6 +125,9 @@ func TestAtsumaru(t *testing.T) {
 	if pages[0].URL != "https://cdn.example/static/pages/team-1/KrQuF/0.webp" ||
 		pages[1].URL != "https://cdn.example/static/pages/team-1/KrQuF/1.webp" {
 		t.Fatalf("pages %+v", pages)
+	}
+	if pages[0].Width != 690 || pages[0].Height != 12000 || pages[1].Width != 0 {
+		t.Fatalf("page sizes %+v", pages)
 	}
 	if pages[0].Headers["Referer"] == "" {
 		t.Fatalf("page headers %+v", pages[0].Headers)

@@ -325,7 +325,9 @@ func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 	var out struct {
 		ReadChapter struct {
 			Pages []struct {
-				Image string `json:"image"`
+				Image  string `json:"image"`
+				Width  int    `json:"width"`
+				Height int    `json:"height"`
 			} `json:"pages"`
 		} `json:"readChapter"`
 	}
@@ -340,7 +342,7 @@ func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 		if u == "" {
 			continue
 		}
-		pages = append(pages, sourcekit.PageImage{Index: len(pages), URL: u,
+		pages = append(pages, sourcekit.PageImage{Index: len(pages), URL: u, Width: p.Width, Height: p.Height,
 			Headers: map[string]string{"Referer": a.site + "/", "Accept": "image/avif,image/webp,*/*"}})
 	}
 	if len(pages) == 0 {

@@ -2,7 +2,6 @@ package downloads
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -84,23 +83,11 @@ func (m *Manager) otherModuleFor(ctx context.Context, moduleID int64, sourceID s
 
 // fetchPages downloads and validates every page into workDir.
 func (m *Manager) fetchPages(ctx context.Context, jc *jobCtx, workDir string) ([]PageFile, error) {
-	mod, ref, err := m.sourceFor(ctx, jc)
+	mod, list, err := m.listPages(ctx, jc)
 	if err != nil {
 		return nil, err
 	}
 	dl, _ := m.settings.Downloads(ctx)
-	pctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	list, err := mod.Pages(pctx, ref)
-	cancel()
-	if err != nil {
-		if errors.Is(err, source.ErrNotFound) {
-			return nil, permanent(err)
-		}
-		return nil, classify(err)
-	}
-	if min := jc.profile.Config.MinPages; min > 0 && len(list) < min {
-		return nil, permanent(fmt.Errorf("chapter has %d pages, profile requires at least %d", len(list), min))
-	}
 	pages := make([]PageFile, len(list))
 	conc := dl.PageConcurrency
 	if conc <= 0 {
