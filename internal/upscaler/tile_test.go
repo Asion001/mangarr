@@ -51,6 +51,9 @@ func TestDeviceMemory(t *testing.T) {
 	if got := deviceMemory(mems, names, "0"); got != 128 {
 		t.Errorf("0: %d", got)
 	}
+	if got := deviceMemory(mems, names, "-1"); got != 0 {
+		t.Fatalf("cpu = %d, want 0", got)
+	}
 	if got := deviceMemory(mems, names, "5"); got != 0 {
 		t.Errorf("unknown index: %d", got)
 	}

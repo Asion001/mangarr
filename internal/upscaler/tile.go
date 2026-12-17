@@ -145,10 +145,11 @@ func memoryOf(mems []gpuMem, name string) int {
 
 // deviceMemory is the memory of the device a batch runs on: an index from
 // the GPU setting, or for auto the one the tools pick by default (the first
-// discrete GPU, which is the first with memory of its own).
+// discrete GPU, which is the first with memory of its own). The CPU (-1)
+// has none.
 func deviceMemory(mems []gpuMem, names []string, device string) int {
 	if i, err := strconv.Atoi(device); err == nil {
-		if i < len(names) {
+		if i >= 0 && i < len(names) {
 			return memoryOf(mems, names[i])
 		}
 		return 0
