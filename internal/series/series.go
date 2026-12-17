@@ -775,10 +775,16 @@ func (s *Service) RefreshMetadata(ctx context.Context, id int64) (bool, error) {
 	}
 	resolved, err := s.agg.ResolveRefs(ctx, refs, nil)
 	if err != nil {
+		if resolved != nil && dropGone(ser, resolved.Gone) {
+			_, _ = s.db.NewUpdate().Model(ser).Column("metadata").WherePK().Exec(ctx)
+		}
 		return false, err
 	}
 	oldCover, before := ser.Metadata.CoverURL, sharedPrint(ser)
 	changed := metadataagg.Apply(ser, resolved)
+	if dropGone(ser, resolved.Gone) {
+		changed = true
+	}
 	if first := s.firstEdition(ctx, ser); first != nil {
 		// the title's shared info is its first edition's; only the text is this one's
 		overlayShared(ser, first)
@@ -801,6 +807,19 @@ func (s *Service) RefreshMetadata(ctx context.Context, id int64) (bool, error) {
 	}
 	_, _ = s.ShareMetadata(ctx, ser.WorkID)
 	return changed, nil
+}
+
+// dropGone forgets the ids of providers that no longer have the series, so
+// they aren't asked again on every refresh. It reports whether any went.
+func dropGone(ser *model.Series, gone []string) bool {
+	dropped := false
+	for _, p := range gone {
+		if _, ok := ser.Metadata.ExternalIDs[p]; ok {
+			delete(ser.Metadata.ExternalIDs, p)
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 // PendingMetadata lists series added since then that know their metadata

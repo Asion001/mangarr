@@ -291,6 +291,10 @@ type Resolved struct {
 	// Missing are providers of known refs that could not be reached: what
 	// they supplied before stays, rather than going to a lower provider.
 	Missing []string
+	// Gone are providers that no longer have their known ref (it was
+	// removed or merged there): the ref is dropped rather than asked for
+	// again on every refresh.
+	Gone []string
 	// Ratings are the providers' community scores, by provider.
 	Ratings map[string]model.Rating
 }
@@ -510,17 +514,26 @@ func (a *Aggregator) RefFor(ids map[string]string) *Ref {
 	return nil
 }
 
-// ResolveRefs re-fetches known refs (used by metadata refresh).
+// ErrNoMetadata means no provider answered for any of the refs.
+var ErrNoMetadata = errors.New("no metadata available")
+
+// ResolveRefs re-fetches known refs (used by metadata refresh). With
+// ErrNoMetadata it may still return a Resolved naming the Gone refs.
 func (a *Aggregator) ResolveRefs(ctx context.Context, refs []Ref, fallback *source.MangaDetails) (*Resolved, error) {
 	var parts []metadata.SeriesMetadata
 	var got []Ref
-	var missing []string
+	var missing, gone []string
 	for _, m := range modules.ActiveAs[metadata.Module](a.mods, modules.KindMetadata) {
 		for _, r := range refs {
 			if r.Provider != m.Def.Implementation {
 				continue
 			}
 			md, err := m.Instance.Get(ctx, r.ID)
+			if errors.Is(err, metadata.ErrNotFound) {
+				a.log.Info("metadata provider no longer has this series; dropping the link", "provider", r.Provider, "id", r.ID)
+				missing, gone = append(missing, r.Provider), append(gone, r.Provider)
+				continue
+			}
 			if err != nil {
 				a.log.Warn("metadata refresh failed", "provider", r.Provider, "id", r.ID, "err", err)
 				missing = append(missing, r.Provider)
@@ -532,13 +545,17 @@ func (a *Aggregator) ResolveRefs(ctx context.Context, refs []Ref, fallback *sour
 		}
 	}
 	if len(parts) == 0 && fallback == nil {
-		return nil, errors.New("no metadata available")
+		if len(gone) > 0 {
+			// nothing to apply, but the caller still drops the gone refs
+			return &Resolved{Gone: gone, Missing: missing}, ErrNoMetadata
+		}
+		return nil, ErrNoMetadata
 	}
 	if fallback != nil {
 		parts = append(parts, FromSource(fallback))
 	}
 	merged, prov := Merge(parts)
-	return &Resolved{Metadata: merged, Provenance: prov, Refs: got, Missing: missing, Ratings: ratings(parts)}, nil
+	return &Resolved{Metadata: merged, Provenance: prov, Refs: got, Missing: missing, Gone: gone, Ratings: ratings(parts)}, nil
 }
 
 func (a *Aggregator) enrichFrom(ctx context.Context, m modules.Typed[metadata.Module], primary metadata.SeriesMetadata) *metadata.SeriesMetadata {
