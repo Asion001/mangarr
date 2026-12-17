@@ -109,6 +109,13 @@ func DSNs(t *testing.T) map[string]string {
 	return out
 }
 
+// SQLiteFile writes a migrated SQLite database to path, for tests that
+// open the database themselves (an app started on "sqlite://"+path).
+func SQLiteFile(t testing.TB, path string) {
+	t.Helper()
+	copySQLiteTemplate(t, path)
+}
+
 // Migrating a fresh database runs every migration, which takes seconds
 // under -race; each test package migrates one template SQLite file once
 // and copies it.

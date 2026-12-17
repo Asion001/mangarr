@@ -14,6 +14,7 @@ import (
 	"github.com/Asion001/mangarr/internal/api"
 	"github.com/Asion001/mangarr/internal/app"
 	"github.com/Asion001/mangarr/internal/config"
+	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/logging"
 	_ "github.com/Asion001/mangarr/internal/modules/all"
 )
@@ -25,6 +26,7 @@ func newServer(t *testing.T, authDisabled bool) (*httptest.Server, *app.App) {
 // newServerWith is newServer with the config changed by edit.
 func newServerWith(t *testing.T, edit func(*config.Config)) (*httptest.Server, *app.App) {
 	dir := t.TempDir()
+	dbtest.SQLiteFile(t, filepath.Join(dir, "t.db"))
 	cfg := &config.Config{DataDir: dir, DB: "sqlite://" + filepath.Join(dir, "t.db")}
 	edit(cfg)
 	_, ring := logging.Setup("error", io.Discard)

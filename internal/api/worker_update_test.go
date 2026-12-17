@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Asion001/mangarr/internal/api"
 	"github.com/Asion001/mangarr/internal/settings"
 	"github.com/Asion001/mangarr/internal/version"
 )
@@ -19,6 +20,9 @@ func TestWorkerUpdateOffer(t *testing.T) {
 	version.Version, version.Build, version.Commit = "main", "120", "bbb"
 	version.UpdateURL = "https://example.test/build-{build}/{zip}"
 	t.Cleanup(func() { version.Version, version.Build, version.Commit, version.UpdateURL = oldV, oldB, oldC, oldU })
+
+	// the leases below find no work: answer at once instead of after 25 s
+	api.SetLeaseWait(t, 0)
 
 	srv, a := newServer(t, false)
 	ctx := context.Background()

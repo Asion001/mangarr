@@ -137,6 +137,9 @@ func offerFor(w *model.Worker) *workerupdate.Offer {
 // empty. Well under any sensible proxy timeout.
 const workerPoll = 25 * time.Second
 
+// leaseWait is how long a lease waits: workerPoll, shorter in tests.
+var leaseWait = workerPoll
+
 // pollEvery is how often the server looks for work while a worker waits.
 const pollEvery = time.Second
 
@@ -202,7 +205,7 @@ func (s *Server) registerWorkerProtocol() {
 			kinds := allowedRoles(w, in.Body.Kinds)
 			dl, _ := s.app.Settings.Downloads(ctx)
 			out := WorkerTaskOutput{Concurrent: workerConcurrent(w, dl), PageConcurrency: w.PageConcurrency, Roles: kinds, Update: workerUpdate(w, dl)}
-			deadline := time.Now().Add(workerPoll)
+			deadline := time.Now().Add(leaseWait)
 			for {
 				task, err := s.app.Tasks.Claim(ctx, w.ID, kinds, dl.MaxWorkerTasks, dl.MaxConcurrentPerWorker)
 				if err != nil {
