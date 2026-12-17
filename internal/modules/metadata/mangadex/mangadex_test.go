@@ -155,3 +155,42 @@ func TestWebPageIsAnOutage(t *testing.T) {
 		t.Fatalf("err = %v, want a retryable web-page error", err)
 	}
 }
+
+// TestBrowserUserAgentIsReplaced: MangaDex sends browser User-Agents to a bot
+// check, so a browser string in the settings goes out as mangarr's; and if
+// the bot check comes anyway, the error says so.
+func TestBrowserUserAgentIsReplaced(t *testing.T) {
+	var sent string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/edge/challenge" {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<!doctype html><html></html>"))
+			return
+		}
+		sent = r.Header.Get("User-Agent")
+		if strings.HasPrefix(sent, "Mozilla/") || r.URL.Query().Get("challenge") != "" {
+			http.Redirect(w, r, "/edge/challenge", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"result":"ok","data":[]}`))
+	}))
+	defer server.Close()
+	browser := "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+	m := &Module{s: &Settings{Endpoint: server.URL, UserAgent: browser}, http: server.Client()}
+	if err := m.Test(context.Background()); err != nil {
+		t.Fatalf("test with a browser User-Agent set: %v", err)
+	}
+	if sent != defaultUserAgent {
+		t.Fatalf("sent User-Agent %q, want mangarr's", sent)
+	}
+	if got := userAgent("my-mirror-client/1.0"); got != "my-mirror-client/1.0" {
+		t.Fatalf("a non-browser User-Agent was replaced: %q", got)
+	}
+
+	var out map[string]any
+	err := m.fetch(context.Background(), "/manga?challenge=1", &out)
+	if err == nil || metadata.Retryable(err) || !strings.Contains(err.Error(), "bot check") {
+		t.Fatalf("err = %v, want a bot-check error", err)
+	}
+}

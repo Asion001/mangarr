@@ -7,6 +7,7 @@ package mangadex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -33,7 +34,7 @@ const (
 
 type Settings struct {
 	Endpoint  string `json:"endpoint" label:"API endpoint" type:"url" order:"1" advanced:"true"`
-	UserAgent string `json:"userAgent" label:"User-Agent" order:"2" help:"MangaDex refuses requests without an identifiable User-Agent." advanced:"true"`
+	UserAgent string `json:"userAgent" label:"User-Agent" order:"2" help:"MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by mangarr's." advanced:"true"`
 }
 
 func init() {
@@ -292,12 +293,15 @@ func (m *Module) fetch(ctx context.Context, path string, out any) error {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", m.s.UserAgent)
+	req.Header.Set("User-Agent", userAgent(m.s.UserAgent))
 	resp, err := m.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("mangadex: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.Request != nil && strings.Contains(resp.Request.URL.Path, "/challenge") {
+		return errors.New("mangadex: sent to MangaDex's bot check instead of data (it does this to browser User-Agents)")
+	}
 	if resp.StatusCode == http.StatusNotFound {
 		return metadata.ErrNotFound
 	}
@@ -311,6 +315,15 @@ func (m *Module) fetch(ctx context.Context, path string, out any) error {
 		return fmt.Errorf("mangadex: %w", err)
 	}
 	return nil
+}
+
+// userAgent is the User-Agent sent: MangaDex sends anything that looks like
+// a browser to a bot check, so a browser's string is replaced by mangarr's.
+func userAgent(configured string) string {
+	if ua := strings.TrimSpace(configured); ua != "" && !strings.HasPrefix(ua, "Mozilla/") {
+		return ua
+	}
+	return defaultUserAgent
 }
 
 // titles are a series' names by language: MangaDex's codes ("en", "uk"),
