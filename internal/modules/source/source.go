@@ -174,6 +174,9 @@ var (
 	ErrUnauthorized = errors.New("the site didn't accept the sign-in token; copy a fresh one")
 	// ErrAccount means the account asked for can't be read; the error says why.
 	ErrAccount = errors.New("the account can't be read")
+	// ErrScrambled means the source gave a page list whose order can't be
+	// trusted; the chapter should come from another source.
+	ErrScrambled = errors.New("the source scrambled the page order")
 )
 
 // PageRequest is everything needed to fetch a page image, so another

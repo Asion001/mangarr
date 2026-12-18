@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -131,5 +132,90 @@ func TestAtsumaru(t *testing.T) {
 	}
 	if pages[0].Headers["Referer"] == "" {
 		t.Fatalf("page headers %+v", pages[0].Headers)
+	}
+}
+
+// TestAtsumaruScrambledPages: the site deals a scraper's page list out in a
+// shuffled order. Images named by their place are put back in order; a
+// chapter named by hash is refused while the canary chapter comes back
+// shuffled, and kept as listed when it comes back in order.
+func TestAtsumaruScrambledPages(t *testing.T) {
+	canary := `{"readChapter":{"pages":[{"image":"/static/pages/m/c/0.webp"},{"image":"/static/pages/m/c/1.webp"},{"image":"/static/pages/m/c/2.webp"}]}}`
+	canaryReads := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/read/chapter", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("chapterId") {
+		case "named":
+			_, _ = w.Write([]byte(`{"readChapter":{"pages":[
+			  {"number":0,"image":"/static/pages/m/named/2.webp","width":800,"height":1200},
+			  {"number":1,"image":"/static/pages/m/named/10.webp"},
+			  {"number":2,"image":"/static/pages/m/named/0.webp"},
+			  {"number":3,"image":"/static/pages/m/named/1.webp"}]}}`))
+		case "hashed":
+			_, _ = w.Write([]byte(`{"readChapter":{"pages":[
+			  {"number":0,"image":"/static/pages/m/hashed/b468.avif"},
+			  {"number":1,"image":"/static/pages/m/hashed/5a6e.avif"}]}}`))
+		case "canary":
+			canaryReads++
+			_, _ = w.Write([]byte(canary))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	ctx := context.Background()
+	newSite := func() *atsumaru {
+		return &atsumaru{c: sourcekit.NewClient(srv.Client()), site: srv.URL, cdn: "https://cdn.example", canary: [2]string{"m", "canary"}}
+	}
+	names := func(pages []sourcekit.PageImage) string {
+		var s []string
+		for _, p := range pages {
+			s = append(s, p.URL[strings.LastIndex(p.URL, "/")+1:])
+		}
+		return strings.Join(s, ",")
+	}
+
+	// in order: hashed pages are taken as listed
+	a := newSite()
+	pages, err := a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/hashed"})
+	if err != nil || names(pages) != "b468.avif,5a6e.avif" {
+		t.Fatalf("hashed, site not scrambling: %v %s", err, names(pages))
+	}
+
+	// shuffled: pages named by place go back in order, sizes with them
+	canary = `{"readChapter":{"pages":[{"image":"/static/pages/m/c/2.webp"},{"image":"/static/pages/m/c/0.webp"},{"image":"/static/pages/m/c/1.webp"}]}}`
+	a = newSite()
+	pages, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/named"})
+	if err != nil || names(pages) != "0.webp,1.webp,2.webp,10.webp" {
+		t.Fatalf("named: %v %s", err, names(pages))
+	}
+	for i, p := range pages {
+		if p.Index != i {
+			t.Fatalf("page %d has index %d", i, p.Index)
+		}
+	}
+	if pages[2].Width != 800 || pages[2].Height != 1200 || pages[0].Width != 0 {
+		t.Fatalf("sizes did not move with their pages: %+v", pages)
+	}
+	if canaryReads != 1 {
+		t.Fatalf("pages named by place read the canary (%d reads)", canaryReads-1)
+	}
+
+	// shuffled: hashed pages can't be put back, so they are refused
+	_, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/hashed"})
+	if !errors.Is(err, sourcekit.ErrScrambled) {
+		t.Fatalf("hashed, site scrambling: %v", err)
+	}
+	_, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/hashed"})
+	if !errors.Is(err, sourcekit.ErrScrambled) || canaryReads != 2 {
+		t.Fatalf("second read: %v, canary read %d times (one reading holds a while)", err, canaryReads)
+	}
+
+	// a canary gone from the site says nothing
+	a = newSite()
+	a.canary = [2]string{"m", "gone"}
+	if pages, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/hashed"}); err != nil || len(pages) != 2 {
+		t.Fatalf("canary gone: %v %s", err, names(pages))
 	}
 }

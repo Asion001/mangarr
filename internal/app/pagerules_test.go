@@ -135,3 +135,21 @@ func TestLowResolutionFromListedSizes(t *testing.T) {
 		t.Fatalf("the only release should be kept: %+v", f)
 	}
 }
+
+// TestScrambledPageListTriesTheNextSource: a source that answers with a
+// page list it shuffled (the order can't be trusted) is passed over at once
+// for the next source, instead of a chapter with its pages out of place.
+func TestScrambledPageListTriesTheNextSource(t *testing.T) {
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	shuffled, sc := fakeCatalogScenario(t, e, "shuffled", 150, false)
+	sc.Update(func() { sc.Mangas["shuffled|/m"].Chapters[0].FailWith = source.ErrScrambled })
+	real := fakeCatalog(t, e, "in-order", 200)
+	ser := addWith(t, e, "Shuffled First", 0, map[int64]string{shuffled: "shuffled", real: "in-order"}, []int64{shuffled, real})
+	waitFor(t, 30*time.Second, "download from the second source", func() bool { return len(e.chapterFiles(t, ser.ID)) == 1 })
+	if f := e.chapterFiles(t, ser.ID)["1"]; f.AvgWidth != 200 {
+		t.Fatalf("imported the wrong release: %+v\n%s", f, jobsAndHistory(t, e, ser.ID))
+	}
+	if r := blocklistReasons(t, e, ser.ID); !strings.Contains(r, "scrambled") {
+		t.Fatalf("shuffled release should be blocklisted with a reason, got %q", r)
+	}
+}

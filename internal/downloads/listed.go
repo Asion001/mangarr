@@ -32,7 +32,9 @@ func (m *Manager) listPages(ctx context.Context, jc *jobCtx) (source.Module, []s
 		list, err := mod.Pages(pctx, ref)
 		cancel()
 		if err != nil {
-			if errors.Is(err, source.ErrNotFound) {
+			if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrScrambled) {
+				// gone, or an order that would put the pages out of place:
+				// the next release, from another source, is the way on
 				return nil, nil, permanent(err)
 			}
 			return nil, nil, classify(err)

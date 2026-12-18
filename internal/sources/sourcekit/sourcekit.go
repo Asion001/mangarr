@@ -23,6 +23,11 @@ var ErrUnsupported = errors.New("not supported by this site")
 // ErrNotFound means the manga or chapter is gone from the site.
 var ErrNotFound = errors.New("not found at the site")
 
+// ErrScrambled means the site answered with a page list in an order that
+// can't be trusted (some sites shuffle pages for clients they take for
+// scrapers); another source should be used for the chapter.
+var ErrScrambled = errors.New("the site scrambled the page order")
+
 // Info describes a site. ID must stay stable forever: it identifies the
 // catalog in every library, and matching the id the Mihon/Tachiyomi
 // extension for the same site uses keeps backup imports working.

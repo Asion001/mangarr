@@ -1,11 +1,15 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Asion001/mangarr/internal/sources/sourcekit"
@@ -26,7 +30,7 @@ const (
 
 func init() {
 	sourcekit.Register(atsumaruID, func(d sourcekit.Deps) sourcekit.Site {
-		return &atsumaru{c: d.Client, site: atsumaruSite, cdn: atsumaruCDN}
+		return &atsumaru{c: d.Client, site: atsumaruSite, cdn: atsumaruCDN, canary: atsumaruCanary}
 	})
 }
 
@@ -37,7 +41,21 @@ type atsumaru struct {
 	site, cdn string
 	// adult includes titles the site marks 18+.
 	adult bool
+	// canary is a chapter (manga id, chapter id) whose pages are named by
+	// their place, used to tell whether the site is scrambling page lists.
+	canary [2]string
+
+	mu          sync.Mutex
+	scrambledAt time.Time // when the canary was last read
+	scrambled   bool      // what it said
 }
+
+// atsumaruCanary is chapter 1 of a long-finished series whose page images
+// are named 0.webp, 1.webp, ... in reading order.
+var atsumaruCanary = [2]string{"sIFGT", "dSFQegh5"}
+
+// atsumaruCanaryTTL is how long one reading of the canary holds.
+const atsumaruCanaryTTL = 10 * time.Minute
 
 func (a *atsumaru) Info() sourcekit.Info {
 	return sourcekit.Info{ID: atsumaruID, Name: "Atsumaru", Lang: "en", BaseURL: a.site, SupportsBrowse: true,
@@ -317,27 +335,34 @@ func (a *atsumaru) Chapters(ctx context.Context, ref sourcekit.Ref) ([]sourcekit
 	return chapters, nil
 }
 
+// Atsumaru scrambles page lists for clients it takes for scrapers (seen
+// from a datacenter address): every page keeps its place number, but the
+// images are dealt out in a shuffled order that stays the same per chapter,
+// so nothing in the answer tells. Images named by their place (0.webp,
+// 1.webp, ...) are put back in that order; a chapter whose images are named
+// by hash can't be, so its list is refused while the canary chapter shows
+// the site is scrambling, and the download goes to another source.
 func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit.PageImage, error) {
 	mangaID, chapterID := atsumaruChapterIDs(ch)
 	if mangaID == "" || chapterID == "" {
 		return nil, fmt.Errorf("%q is not a chapter url", ch.URL)
 	}
-	var out struct {
-		ReadChapter struct {
-			Pages []struct {
-				Image  string `json:"image"`
-				Width  int    `json:"width"`
-				Height int    `json:"height"`
-			} `json:"pages"`
-		} `json:"readChapter"`
-	}
-	req := sourcekit.Request{URL: a.site + "/api/read/chapter", Headers: a.headers(a.site + "/read/" + mangaID + "/" + chapterID),
-		Query: url.Values{"mangaId": {mangaID}, "chapterId": {chapterID}}}
-	if err := a.c.JSON(ctx, req, &out); err != nil {
+	list, err := a.readChapter(ctx, mangaID, chapterID)
+	if err != nil {
 		return nil, err
 	}
+	if !atsumaruPlaceOrder(list) {
+		scrambled, err := a.scrambling(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if scrambled {
+			return nil, fmt.Errorf("%w: Atsumaru is shuffling page lists for this server, and this chapter's pages can't be put back in order",
+				sourcekit.ErrScrambled)
+		}
+	}
 	var pages []sourcekit.PageImage
-	for _, p := range out.ReadChapter.Pages {
+	for _, p := range list {
 		u := a.image(p.Image)
 		if u == "" {
 			continue
@@ -349,6 +374,84 @@ func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 		return nil, fmt.Errorf("%w: the chapter has no pages", sourcekit.ErrNotFound)
 	}
 	return pages, nil
+}
+
+type atsumaruReadPage struct {
+	Image  string `json:"image"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+func (a *atsumaru) readChapter(ctx context.Context, mangaID, chapterID string) ([]atsumaruReadPage, error) {
+	var out struct {
+		ReadChapter struct {
+			Pages []atsumaruReadPage `json:"pages"`
+		} `json:"readChapter"`
+	}
+	req := sourcekit.Request{URL: a.site + "/api/read/chapter", Headers: a.headers(a.site + "/read/" + mangaID + "/" + chapterID),
+		Query: url.Values{"mangaId": {mangaID}, "chapterId": {chapterID}}}
+	if err := a.c.JSON(ctx, req, &out); err != nil {
+		return nil, err
+	}
+	return out.ReadChapter.Pages, nil
+}
+
+// atsumaruPlace is the place an image's name gives (7 for ".../7.webp").
+func atsumaruPlace(image string) (int, bool) {
+	base := path.Base(strings.TrimSpace(image))
+	n, err := strconv.Atoi(strings.TrimSuffix(base, path.Ext(base)))
+	return n, err == nil && n >= 0
+}
+
+// atsumaruPlaceOrder sorts list by the places its image names give, when
+// every image has one, and reports whether it did.
+func atsumaruPlaceOrder(list []atsumaruReadPage) bool {
+	for _, p := range list {
+		if _, ok := atsumaruPlace(p.Image); !ok {
+			return false
+		}
+	}
+	slices.SortStableFunc(list, func(x, y atsumaruReadPage) int {
+		nx, _ := atsumaruPlace(x.Image)
+		ny, _ := atsumaruPlace(y.Image)
+		return cmp.Compare(nx, ny)
+	})
+	return true
+}
+
+// scrambling reports whether the site is shuffling page lists for us: the
+// canary chapter's images, named by place, come back out of order. A canary
+// that can't be read (gone from the site) says nothing.
+func (a *atsumaru) scrambling(ctx context.Context) (bool, error) {
+	if a.canary[0] == "" {
+		return false, nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.scrambledAt.IsZero() && time.Since(a.scrambledAt) < atsumaruCanaryTTL {
+		return a.scrambled, nil
+	}
+	list, err := a.readChapter(ctx, a.canary[0], a.canary[1])
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		list = nil
+	}
+	scrambled, last := false, -1
+	for _, p := range list {
+		n, ok := atsumaruPlace(p.Image)
+		if !ok {
+			scrambled = false
+			break
+		}
+		if n < last {
+			scrambled = true
+		}
+		last = n
+	}
+	a.scrambled, a.scrambledAt = scrambled, time.Now()
+	return scrambled, nil
 }
 
 // image turns what the API reports into a CDN address. Paths come with and

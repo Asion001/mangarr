@@ -281,8 +281,11 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 // download blocklists the release and moves on instead of retrying it.
 func gone(err error) error {
 	var se *sourcekit.StatusError
-	if errors.Is(err, source.ErrNotFound) {
+	if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrScrambled) {
 		return err
+	}
+	if errors.Is(err, sourcekit.ErrScrambled) {
+		return fmt.Errorf("%w: %w", source.ErrScrambled, err)
 	}
 	if errors.Is(err, sourcekit.ErrNotFound) ||
 		(errors.As(err, &se) && (se.Code == http.StatusNotFound || se.Code == http.StatusGone)) {
