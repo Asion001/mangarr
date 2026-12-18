@@ -60,6 +60,8 @@ func main() {
 			os.Exit(bench(os.Args[2:]))
 		case "storage":
 			os.Exit(storage(os.Args[2:]))
+		case "repair":
+			os.Exit(repair(os.Args[2:]))
 		case "env":
 			if len(os.Args) > 2 && os.Args[2] == "--markdown" {
 				envcfg.WriteMarkdown(os.Stdout)
@@ -294,6 +296,38 @@ func bench(args []string) int {
 	}
 	if err := enc.Bench(context.Background(), args[1], formats, maxPages, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// repair runs `mangarr repair page-order`: it reads a JSON list of
+// app.PageOrder from stdin and puts those chapter files' pages in the
+// order given (for chapters a source sent with their pages shuffled).
+func repair(args []string) int {
+	if len(args) == 0 || args[0] != "page-order" {
+		fmt.Fprintln(os.Stderr, "usage: mangarr repair page-order [--dry-run] < orders.json")
+		return 2
+	}
+	fl := flag.NewFlagSet("repair page-order", flag.ContinueOnError)
+	dry := fl.Bool("dry-run", false, "check the orders and say what would move, without writing")
+	if err := fl.Parse(args[1:]); err != nil {
+		return 2
+	}
+	var orders []app.PageOrder
+	if err := json.NewDecoder(os.Stdin).Decode(&orders); err != nil {
+		fmt.Fprintln(os.Stderr, "repair page-order: reading the orders:", err)
+		return 2
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := app.RepairPageOrder(ctx, cfg, orders, *dry, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "repair page-order:", err)
 		return 1
 	}
 	return 0
