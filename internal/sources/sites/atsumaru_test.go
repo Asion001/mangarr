@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Asion001/mangarr/internal/sources/sourcekit"
 )
@@ -217,5 +220,134 @@ func TestAtsumaruScrambledPages(t *testing.T) {
 	a.canary = [2]string{"m", "gone"}
 	if pages, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/hashed"}); err != nil || len(pages) != 2 {
 		t.Fatalf("canary gone: %v %s", err, names(pages))
+	}
+}
+
+const (
+	atCanaryInOrder  = `{"readChapter":{"pages":[{"image":"/static/pages/m/c/0.webp"},{"image":"/static/pages/m/c/1.webp"},{"image":"/static/pages/m/c/2.webp"}]}}`
+	atCanaryShuffled = `{"readChapter":{"pages":[{"image":"/static/pages/m/c/2.webp"},{"image":"/static/pages/m/c/0.webp"},{"image":"/static/pages/m/c/1.webp"}]}}`
+)
+
+// newAtsumaruCanary is a site with chapters named by hash and a canary
+// answered by the given handler.
+func newAtsumaruCanary(t *testing.T, canary http.HandlerFunc) *atsumaru {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/read/chapter", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("chapterId") == "canary" {
+			canary(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"readChapter":{"pages":[{"image":"/static/pages/m/h/b468.avif"},{"image":"/static/pages/m/h/5a6e.avif"}]}}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return &atsumaru{c: sourcekit.NewClient(srv.Client()), site: srv.URL, cdn: "https://cdn.example", canary: [2]string{"m", "canary"}}
+}
+
+// TestAtsumaruScramblingStartsMidway: the site starts shuffling between two
+// chapters. The canary that was in order for the first one says nothing
+// about the second, whose list must not be taken as listed.
+func TestAtsumaruScramblingStartsMidway(t *testing.T) {
+	var shuffling atomic.Bool
+	a := newAtsumaruCanary(t, func(w http.ResponseWriter, _ *http.Request) {
+		if shuffling.Load() {
+			_, _ = w.Write([]byte(atCanaryShuffled))
+			return
+		}
+		_, _ = w.Write([]byte(atCanaryInOrder))
+	})
+	ctx := context.Background()
+	if pages, err := a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/one"}); err != nil || len(pages) != 2 {
+		t.Fatalf("before: %v %+v", err, pages)
+	}
+	shuffling.Store(true)
+	if pages, err := a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/two"}); !errors.Is(err, sourcekit.ErrScrambled) {
+		t.Fatalf("after: %v %+v", err, pages)
+	}
+	// it stops: believed again once the shuffled reading is old
+	shuffling.Store(false)
+	a.reading.asked = a.reading.asked.Add(-atsumaruCanaryTTL)
+	if pages, err := a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/two"}); err != nil || len(pages) != 2 {
+		t.Fatalf("recovered: %v %+v", err, pages)
+	}
+}
+
+// TestAtsumaruCanaryTurnedAway: a canary the site won't answer leaves the
+// order unknown, so the chapter fails (to be tried again) instead of being
+// taken as listed, and the error names the status for the core's throttling.
+func TestAtsumaruCanaryTurnedAway(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   string // in the error
+	}{
+		{"rate limited", http.StatusTooManyRequests, "slow down", "HTTP error 429"},
+		{"blocked", http.StatusForbidden, "no", "HTTP error 403"},
+		{"unavailable", http.StatusServiceUnavailable, "later", "HTTP error 503"},
+		{"no pages", http.StatusOK, `{"readChapter":{"pages":[]}}`, "without pages"},
+		{"not json", http.StatusOK, "<html></html>", "invalid character"},
+		{"server error", http.StatusInternalServerError, "oops", "HTTP error 500"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ok atomic.Bool
+			a := newAtsumaruCanary(t, func(w http.ResponseWriter, _ *http.Request) {
+				if ok.Load() {
+					_, _ = w.Write([]byte(atCanaryInOrder))
+					return
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			ctx := context.Background()
+			pages, err := a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/one"})
+			if err == nil {
+				t.Fatalf("took the list as listed: %+v", pages)
+			}
+			// neither may blocklist the release
+			if errors.Is(err, sourcekit.ErrScrambled) || errors.Is(err, sourcekit.ErrNotFound) {
+				t.Fatalf("unknown order reported as final: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %q doesn't say %q", err, tc.want)
+			}
+			// the core must read it as throttling, so the release isn't
+			// counted against and blocklisted
+			var se *sourcekit.StatusError
+			if !errors.As(err, &se) || (se.Code != http.StatusTooManyRequests && se.Code != http.StatusForbidden && se.Code != http.StatusServiceUnavailable) {
+				t.Fatalf("error %q isn't a throttling status", err)
+			}
+			// the failure isn't remembered for the next chapter
+			ok.Store(true)
+			if pages, err = a.Pages(ctx, sourcekit.PageRef{URL: "/read/m/one"}); err != nil || len(pages) != 2 {
+				t.Fatalf("retry: %v %+v", err, pages)
+			}
+		})
+	}
+}
+
+// TestAtsumaruCanaryShared: chapters whose lists came before the canary was
+// asked for share its one reading.
+func TestAtsumaruCanaryShared(t *testing.T) {
+	var reads atomic.Int32
+	a := newAtsumaruCanary(t, func(w http.ResponseWriter, _ *http.Request) {
+		reads.Add(1)
+		_, _ = w.Write([]byte(atCanaryInOrder))
+	})
+	answered := time.Now()
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if scrambled, err := a.scrambling(context.Background(), answered); err != nil || scrambled {
+				t.Errorf("scrambling = %v, %v", scrambled, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("canary read %d times", n)
 	}
 }
