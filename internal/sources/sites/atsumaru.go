@@ -3,7 +3,9 @@ package sites
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path"
 	"slices"
@@ -45,16 +47,24 @@ type atsumaru struct {
 	// their place, used to tell whether the site is scrambling page lists.
 	canary [2]string
 
-	mu          sync.Mutex
-	scrambledAt time.Time // when the canary was last read
-	scrambled   bool      // what it said
+	mu      sync.Mutex
+	reading atsumaruReading // the last one of the canary
+}
+
+// atsumaruReading is what one reading of the canary chapter said.
+type atsumaruReading struct {
+	asked     time.Time // when the request was sent
+	scrambled bool
+	err       error // the canary couldn't be read: nothing is known
 }
 
 // atsumaruCanary is chapter 1 of a long-finished series whose page images
 // are named 0.webp, 1.webp, ... in reading order.
 var atsumaruCanary = [2]string{"sIFGT", "dSFQegh5"}
 
-// atsumaruCanaryTTL is how long one reading of the canary holds.
+// atsumaruCanaryTTL is how long a canary that came back shuffled is believed
+// without asking again. One that came back in order is never believed for a
+// page list answered after it (see scrambling).
 const atsumaruCanaryTTL = 10 * time.Minute
 
 func (a *atsumaru) Info() sourcekit.Info {
@@ -336,12 +346,15 @@ func (a *atsumaru) Chapters(ctx context.Context, ref sourcekit.Ref) ([]sourcekit
 }
 
 // Atsumaru scrambles page lists for clients it takes for scrapers (seen
-// from a datacenter address): every page keeps its place number, but the
-// images are dealt out in a shuffled order that stays the same per chapter,
-// so nothing in the answer tells. Images named by their place (0.webp,
-// 1.webp, ...) are put back in that order; a chapter whose images are named
-// by hash can't be, so its list is refused while the canary chapter shows
-// the site is scrambling, and the download goes to another source.
+// from a datacenter address), from one request to the next: every page keeps
+// its place number, but the images are dealt out in a shuffled order that
+// stays the same per chapter, so nothing in the answer tells. Images named
+// by their place (0.webp, 1.webp, ...) are put back in that order; a chapter
+// whose images are named by hash can't be, so its list is refused while the
+// canary chapter shows the site is scrambling, and the download goes to
+// another source. When the canary can't be read the list isn't trusted
+// either: a 429 pauses the catalog like any other, and the chapter is tried
+// again later.
 func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit.PageImage, error) {
 	mangaID, chapterID := atsumaruChapterIDs(ch)
 	if mangaID == "" || chapterID == "" {
@@ -351,8 +364,9 @@ func (a *atsumaru) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 	if err != nil {
 		return nil, err
 	}
+	answered := time.Now()
 	if !atsumaruPlaceOrder(list) {
-		scrambled, err := a.scrambling(ctx)
+		scrambled, err := a.scrambling(ctx, answered)
 		if err != nil {
 			return nil, err
 		}
@@ -419,39 +433,70 @@ func atsumaruPlaceOrder(list []atsumaruReadPage) bool {
 	return true
 }
 
-// scrambling reports whether the site is shuffling page lists for us: the
-// canary chapter's images, named by place, come back out of order. A canary
-// that can't be read (gone from the site) says nothing.
-func (a *atsumaru) scrambling(ctx context.Context) (bool, error) {
+// scrambling reports whether a page list answered at the given time may be
+// shuffled. The site starts shuffling from one request to the next, so a
+// canary in order only vouches for lists answered before it was asked for;
+// chapters waiting here together share one reading. Shuffling is believed
+// for atsumaruCanaryTTL, so a site that had enough of us isn't asked more.
+func (a *atsumaru) scrambling(ctx context.Context, answered time.Time) (bool, error) {
 	if a.canary[0] == "" {
 		return false, nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.scrambledAt.IsZero() && time.Since(a.scrambledAt) < atsumaruCanaryTTL {
-		return a.scrambled, nil
+	if last := a.reading; !last.asked.IsZero() {
+		if last.scrambled && time.Since(last.asked) < atsumaruCanaryTTL {
+			return true, nil
+		}
+		if !last.asked.Before(answered) {
+			return last.scrambled, last.err
+		}
 	}
+	now := atsumaruReading{asked: time.Now()}
+	now.scrambled, now.err = a.readCanary(ctx)
+	if ctx.Err() != nil {
+		return false, ctx.Err() // says nothing to the others waiting
+	}
+	a.reading = now
+	return now.scrambled, now.err
+}
+
+// readCanary reports whether the canary chapter's images, named by place,
+// come back out of order. A canary gone from the site, or whose images are
+// no longer named by place, says nothing; any other failure is an error, as
+// being turned away here is how a rate limit shows.
+func (a *atsumaru) readCanary(ctx context.Context) (bool, error) {
 	list, err := a.readChapter(ctx, a.canary[0], a.canary[1])
 	if err != nil {
-		if ctx.Err() != nil {
-			return false, ctx.Err()
+		if atsumaruGone(err) {
+			return false, nil
 		}
-		list = nil
+		return false, fmt.Errorf("checking whether Atsumaru is shuffling page lists: %w", err)
+	}
+	if len(list) == 0 {
+		return false, errors.New("checking whether Atsumaru is shuffling page lists: the site answered without pages")
 	}
 	scrambled, last := false, -1
 	for _, p := range list {
 		n, ok := atsumaruPlace(p.Image)
 		if !ok {
-			scrambled = false
-			break
+			return false, nil
 		}
 		if n < last {
 			scrambled = true
 		}
 		last = n
 	}
-	a.scrambled, a.scrambledAt = scrambled, time.Now()
 	return scrambled, nil
+}
+
+// atsumaruGone reports whether err is the site saying it has no such chapter.
+func atsumaruGone(err error) bool {
+	var se *sourcekit.StatusError
+	if !errors.As(err, &se) || se.Challenged() {
+		return false
+	}
+	return se.Code == http.StatusBadRequest || se.Code == http.StatusNotFound || se.Code == http.StatusGone
 }
 
 // image turns what the API reports into a CDN address. Paths come with and
