@@ -246,3 +246,39 @@ test("empty library shelves can clear filters on a phone while keeping their sor
   await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
   await expect(page).not.toHaveURL(/inLibrary/);
 });
+
+test("a phone's browser tab loads more of a shelf only when you scroll to its end", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDiscover(page);
+  const cursors: (string | null)[] = [];
+  await page.route("**/api/v1/discover/popular?**", async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    cursors.push(cursor);
+    const from = Number(cursor ?? 0);
+    await route.fulfill({ json: { library: [], popular: Array.from({ length: 36 }, (_, i) => sourceItem(from + i)), sourceErrors: [], nextCursor: String(from + 36) } });
+  });
+  await page.goto("/discover/popular");
+  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 0", exact: true })).toBeVisible();
+  // the page scrolls here, not main: the old observer took main as its root and fetched every page
+  await page.waitForTimeout(1000);
+  expect(cursors.filter(Boolean)).toEqual([]);
+  await page.getByRole("button", { name: "Load more", exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 36", exact: true })).toBeAttached();
+  await page.waitForTimeout(500);
+  expect(cursors.filter(Boolean)).toEqual(["36"]);
+});
+
+test("Discover rows scroll out to the screen's edges and start in line with the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDiscover(page);
+  await page.goto("/discover");
+  const card = page.getByRole("link", { name: "Open series: Recommended One" });
+  await expect(card).toBeVisible();
+  const row = card.locator("xpath=..");
+  const heading = page.getByRole("heading", { name: "Recommendations" });
+  const [rowBox, cardBox, headingBox] = await Promise.all([row.boundingBox(), card.boundingBox(), heading.boundingBox()]);
+  expect(rowBox!.x).toBe(0);
+  expect(rowBox!.width).toBe(390);
+  expect(cardBox!.x).toBe(headingBox!.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

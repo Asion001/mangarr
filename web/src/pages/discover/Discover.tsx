@@ -6,6 +6,7 @@ import { Cover } from "../../components/Cover";
 import { Badge, Button, EmptyState, ErrorBox, PageHeader, ButtonLink } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { relative } from "../../lib/format";
+import { edgeRow } from "../../lib/scroll";
 import { t } from "../../lib/i18n/core";
 import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
@@ -46,7 +47,7 @@ function Shelf({ title, subtitle, icon, href, children }: { href: string; title:
         </div>
         <Link to={href} className="flex shrink-0 items-center gap-1 rounded-md py-2 text-sm font-medium text-accent-2 hover:underline">{t("See all")}<ArrowRight className="size-4" /></Link>
       </div>
-      <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3">{children}</div>
+      <div className={`${edgeRow} snap-x snap-mandatory gap-4 pb-3`}>{children}</div>
     </section>
   );
 }

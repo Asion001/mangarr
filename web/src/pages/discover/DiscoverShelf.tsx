@@ -9,6 +9,7 @@ import { languageName } from "../../lib/format";
 import { t, type MessageKey } from "../../lib/i18n/core";
 import { useUIMode } from "../../lib/uiPreferences";
 import { LibraryCard, SourceCard, useDiscover } from "./Discover";
+import { scrollBox } from "../../lib/scroll";
 import { shelfQueryOptions } from "./shelfQuery";
 import { parseShelfFilters, restoreShelfFilters, shelfParams, shelves, shelfSorts, shouldLoadShelfPage, type Shelf, type ShelfFilters } from "./shelfState";
 
@@ -73,7 +74,7 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
     if (!element || !canLoad) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMore({ cancelRefetch: false });
-    }, { root: element.closest("main"), rootMargin: "400px" });
+    }, { root: scrollBox(element), rootMargin: "400px" });
     observer.observe(element);
     return () => observer.disconnect();
   }, [canLoad, loadMore, pages.length]);
@@ -99,7 +100,7 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
         <ul className="mt-2 space-y-1 text-xs text-muted">{errors.map((error) => <li key={error.source}><span className="text-fg">{error.name}:</span> {error.error}</li>)}</ul>
         <Button size="sm" className="mt-3" onClick={restart} loading={query.isFetching}>{t("Retry sources")}</Button>
       </details>}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 [&>*]:[contain-intrinsic-size:auto_320px] [&>*]:[content-visibility:auto]" aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
         {library.map((item) => <LibraryCard key={item.seriesId} item={item} recommendation={shelf === "recommendations"} grid />)}
         {popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} manage={editing && manage} request={can("requests.create") && !manage} grid />)}
         {query.isPending && Array.from({ length: 12 }, (_, i) => <div key={i} aria-hidden className="animate-pulse"><div className="aspect-[2/3] rounded-md bg-panel" /><div className="mt-2 h-4 w-3/4 rounded bg-panel" /><div className="mt-2 h-3 w-1/2 rounded bg-panel" /></div>)}

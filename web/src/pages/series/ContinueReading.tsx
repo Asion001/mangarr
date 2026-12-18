@@ -9,6 +9,7 @@ import { useAuthStatus } from "../../api/queries";
 import { Cover } from "../../components/Cover";
 import { Badge, Progress } from "../../components/ui";
 import { relative } from "../../lib/format";
+import { edgeRow } from "../../lib/scroll";
 
 const fetchShelf = () => unwrap(api.GET("/api/v1/reading/shelf", { params: { query: { limit: 20 } } }));
 
@@ -45,7 +46,7 @@ export function ContinueReading() {
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
           <BookOpen className="size-4 text-info" />{" " + t("Continue reading")}<span className="font-normal text-muted">· {data.user}</span>
         </h2>
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div className={`${edgeRow} gap-3 pb-2`}>
           {data.items.map((it) => (
             <div key={it.seriesId} className="flex w-28 shrink-0 flex-col gap-1.5 sm:w-32" title={it.lastReadAt ? `last read ${relative(it.lastReadAt)}` : undefined}>
               <Link to={`/read/${it.next.chapterId}`} className="group relative" aria-label={`Read ${it.title} ch. ${it.next.number}`}>

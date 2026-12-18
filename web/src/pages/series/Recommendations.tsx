@@ -8,6 +8,7 @@ import { Cover } from "../../components/Cover";
 import { Badge, Button } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { genreName } from "../../lib/genres";
+import { edgeRow } from "../../lib/scroll";
 import { t } from "../../lib/i18n/core";
 import { AskModal } from "../requests/Requests";
 import { useOpenPreview } from "./Preview";
@@ -114,7 +115,7 @@ export function Recommendations({ seriesId }: { seriesId: number }) {
               </div>
             )}
           </div>
-          <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+          <div className={`${edgeRow} gap-4 pb-2`}>
             {similar.map((item) => (
               <Card key={item.existingSeriesId ? `s${item.existingSeriesId}` : `${item.moduleId}:${item.id}`} item={item} onAsk={setAsking} />
             ))}
