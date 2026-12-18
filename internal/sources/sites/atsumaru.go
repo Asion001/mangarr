@@ -465,16 +465,22 @@ func (a *atsumaru) scrambling(ctx context.Context, answered time.Time) (bool, er
 // come back out of order. A canary gone from the site, or whose images are
 // no longer named by place, says nothing; any other failure is an error, as
 // being turned away here is how a rate limit shows.
+//
+// Every failure reads as the site being unavailable, so the core backs the
+// catalog off and tries the chapter again later. An ordinary error would
+// count against the chapter's release instead, and after a few attempts
+// blocklist it, and with it every hash-named chapter while the canary is
+// broken.
 func (a *atsumaru) readCanary(ctx context.Context) (bool, error) {
 	list, err := a.readChapter(ctx, a.canary[0], a.canary[1])
 	if err != nil {
 		if atsumaruGone(err) {
 			return false, nil
 		}
-		return false, fmt.Errorf("checking whether Atsumaru is shuffling page lists: %w", err)
+		return false, atsumaruCanaryFailed(err)
 	}
 	if len(list) == 0 {
-		return false, errors.New("checking whether Atsumaru is shuffling page lists: the site answered without pages")
+		return false, atsumaruCanaryFailed(errors.New("the site answered without pages"))
 	}
 	scrambled, last := false, -1
 	for _, p := range list {
@@ -489,6 +495,22 @@ func (a *atsumaru) readCanary(ctx context.Context) (bool, error) {
 	}
 	return scrambled, nil
 }
+
+// atsumaruCanaryFailed is a canary that couldn't be read. A 429, 403 or 503
+// is passed on as it is; anything else is reported as a 503, which the
+// core's throttling reads as the site being unavailable.
+func atsumaruCanaryFailed(err error) error {
+	var se *sourcekit.StatusError
+	if errors.As(err, &se) && (se.Challenged() || se.Code == http.StatusTooManyRequests ||
+		se.Code == http.StatusForbidden || se.Code == http.StatusServiceUnavailable) {
+		return fmt.Errorf("checking whether Atsumaru is shuffling page lists: %w", err)
+	}
+	return fmt.Errorf("checking whether Atsumaru is shuffling page lists: %w", &sourcekit.StatusError{
+		Code: http.StatusServiceUnavailable, URL: atsumaruCanaryURL, Body: err.Error()})
+}
+
+// atsumaruCanaryURL names the canary in errors.
+const atsumaruCanaryURL = "atsumaru canary chapter"
 
 // atsumaruGone reports whether err is the site saying it has no such chapter.
 func atsumaruGone(err error) bool {

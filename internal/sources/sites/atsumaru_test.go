@@ -288,6 +288,7 @@ func TestAtsumaruCanaryTurnedAway(t *testing.T) {
 		{"unavailable", http.StatusServiceUnavailable, "later", "HTTP error 503"},
 		{"no pages", http.StatusOK, `{"readChapter":{"pages":[]}}`, "without pages"},
 		{"not json", http.StatusOK, "<html></html>", "invalid character"},
+		{"server error", http.StatusInternalServerError, "oops", "HTTP error 500"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var ok atomic.Bool
@@ -310,6 +311,12 @@ func TestAtsumaruCanaryTurnedAway(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %q doesn't say %q", err, tc.want)
+			}
+			// the core must read it as throttling, so the release isn't
+			// counted against and blocklisted
+			var se *sourcekit.StatusError
+			if !errors.As(err, &se) || (se.Code != http.StatusTooManyRequests && se.Code != http.StatusForbidden && se.Code != http.StatusServiceUnavailable) {
+				t.Fatalf("error %q isn't a throttling status", err)
 			}
 			// the failure isn't remembered for the next chapter
 			ok.Store(true)
