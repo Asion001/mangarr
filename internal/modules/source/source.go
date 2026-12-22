@@ -174,6 +174,9 @@ var (
 	ErrUnauthorized = errors.New("the site didn't accept the sign-in token; copy a fresh one")
 	// ErrAccount means the account asked for can't be read; the error says why.
 	ErrAccount = errors.New("the account can't be read")
+	// ErrNeedsAccount means the site has it but shows it to signed-in
+	// accounts only (see SignIns).
+	ErrNeedsAccount = errors.New("the site shows this only to signed-in accounts")
 	// ErrScrambled means the source gave a page list whose order can't be
 	// trusted; the chapter should come from another source.
 	ErrScrambled = errors.New("the source scrambled the page order")
@@ -280,4 +283,40 @@ type AccountEntry struct {
 	ChapterRef string `json:"chapterRef,omitempty"`
 	// ChapterPlace is that chapter's place in the title's list (1-based).
 	ChapterPlace int `json:"chapterPlace,omitempty"`
+}
+
+// SignIns is implemented by modules with sites that show a signed-in account
+// more than a guest. One account per catalog serves the whole server.
+type SignIns interface {
+	// SignIns lists the catalogs that take an account, with their state.
+	SignIns(ctx context.Context) []SignIn
+	// SignIn checks what was pasted with the site and keeps the sign-in.
+	SignIn(ctx context.Context, sourceID, pasted string) (SignIn, error)
+	// CheckSignIn asks the site whether the kept sign-in still works.
+	CheckSignIn(ctx context.Context, sourceID string) (SignIn, error)
+	// SignOut forgets the sign-in; the catalog is read as a guest again.
+	SignOut(ctx context.Context, sourceID string) (SignIn, error)
+}
+
+// States of a catalog's sign-in.
+const (
+	SignInNone    = "none"
+	SignInOK      = "ok"
+	SignInExpired = "expired"
+)
+
+// SignIn is a catalog's account as shown to an admin; never the token.
+type SignIn struct {
+	SourceID string `json:"sourceId"`
+	Name     string `json:"name"`
+	State    string `json:"state" enum:"none,ok,expired"`
+	User     string `json:"user,omitempty"`
+	// ExpiresAt is when the site said the sign-in ends.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
+	// ExpiredAt is when it was found to have ended.
+	ExpiredAt *time.Time `json:"expiredAt,omitempty"`
+	// Field names what is pasted to sign in; Steps say where to find it.
+	Field string   `json:"field"`
+	Steps []string `json:"steps"`
 }

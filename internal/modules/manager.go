@@ -298,6 +298,13 @@ func (m *Manager) Delete(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if l, ok := m.Get(id); ok {
+		if r, ok := l.Raw.(Remover); ok {
+			if err := r.Removed(); err != nil {
+				m.log.Warn("delete a removed module's files", "module", l.Def.Name, "err", err)
+			}
+		}
+	}
 	return m.Reload(ctx)
 }
 

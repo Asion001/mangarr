@@ -20,6 +20,9 @@ type CatalogHealth struct {
 	// failed their last check.
 	Series  int `json:"series"`
 	Failing int `json:"failing"`
+	// NeedAccount of those links are switched on and point at a title the
+	// site shows to signed-in accounts only.
+	NeedAccount int `json:"needAccount"`
 	// LastSuccessAt and LastCheckedAt are the latest of any link.
 	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
@@ -33,7 +36,7 @@ func (s *Server) registerCatalogHealth() {
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []CatalogHealth }, error) {
 			var links []model.SeriesSource
 			err := s.app.DB.NewSelect().Model(&links).
-				Column("series_id", "module_id", "source_id", "enabled", "consecutive_failures", "last_success_at", "last_checked_at").Scan(ctx)
+				Column("series_id", "module_id", "source_id", "enabled", "consecutive_failures", "fail_kind", "last_success_at", "last_checked_at").Scan(ctx)
 			if err != nil {
 				return nil, toHTTPError(err)
 			}
@@ -61,7 +64,11 @@ func catalogHealth(links []model.SeriesSource) []CatalogHealth {
 			seen[k][l.SeriesID] = true
 			h.Series++
 		}
-		if l.Enabled && l.ConsecutiveFailures > 0 {
+		switch {
+		case !l.Enabled:
+		case l.FailKind == model.FailNeedsAccount:
+			h.NeedAccount++
+		case l.ConsecutiveFailures > 0:
 			h.Failing++
 		}
 		h.LastSuccessAt = later(h.LastSuccessAt, l.LastSuccessAt)

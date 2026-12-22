@@ -11,6 +11,7 @@ import (
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/history"
 	"github.com/Asion001/mangarr/internal/model"
+	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/sourcegov"
 )
 
@@ -100,7 +101,11 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 		return
 	}
 	if job.Kind == model.JobKindDownload && job.ReleaseID != nil {
-		if berr := BlocklistRelease(bg, m.db, *job.ReleaseID, err.Error()); berr != nil {
+		if isPerm && errors.Is(perm.error, source.ErrNeedsAccount) && jc != nil && jc.link != nil {
+			// nothing is wrong with the release: it is withdrawn with the
+			// link's others until a check can see the title again
+			m.withdrawLink(bg, jc.link.ID, err)
+		} else if berr := BlocklistRelease(bg, m.db, *job.ReleaseID, err.Error()); berr != nil {
 			m.log.Warn("blocklist release", "err", berr)
 		}
 		if jc != nil && !job.PinRelease {
@@ -135,6 +140,21 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 	}
 	m.bus.Changed("queue", "updated", job.ID)
 	m.bus.Changed("chapter", "updated", job.ChapterID)
+}
+
+// withdrawLink stops offering a link's releases because the site hides the
+// title from us. The next check that sees it brings them back.
+func (m *Manager) withdrawLink(ctx context.Context, linkID int64, cause error) {
+	_, err := m.db.NewUpdate().Model((*model.ChapterRelease)(nil)).Set("removed = ?", true).
+		Where("series_source_id = ? AND removed = ?", linkID, false).Exec(ctx)
+	if err == nil {
+		_, err = m.db.NewUpdate().Model((*model.SeriesSource)(nil)).Set("fail_kind = ?", model.FailNeedsAccount).
+			Set("last_error = ?", cause.Error()).Where("id = ?", linkID).Exec(ctx)
+	}
+	if err != nil {
+		m.log.Warn("withdraw a hidden title's releases", "link", linkID, "err", err)
+	}
+	m.bus.Changed("seriessource", "updated", linkID)
 }
 
 // cooldownUntil returns when a throttled catalog may be used again (zero

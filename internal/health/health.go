@@ -18,6 +18,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/metadata"
+	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/settings"
 )
 
@@ -92,6 +93,11 @@ func moduleLink(kind string) string {
 // ReliabilityLink opens one catalog on the Sources → Reliability page.
 func ReliabilityLink(moduleID int64, sourceID string) string {
 	return "/sources/reliability?source=" + url.QueryEscape(fmt.Sprintf("%d:%s", moduleID, sourceID))
+}
+
+// AccountLink opens one catalog's account on the Sources page.
+func AccountLink(moduleID int64, sourceID string) string {
+	return "/sources/catalogs?account=" + url.QueryEscape(fmt.Sprintf("%d:%s", moduleID, sourceID))
 }
 
 func seriesItem(id int64, title, detail string) CheckItem {
@@ -376,6 +382,7 @@ func (c *Checker) checkSources(ctx context.Context, add func(Check)) {
 	var failing []row
 	_ = c.db.NewSelect().TableExpr("series_sources AS ss").ColumnExpr("ss.series_id, s.title, ss.module_id, ss.source_id, ss.source_name, ss.consecutive_failures, ss.last_error").
 		Join("JOIN series AS s ON s.id = ss.series_id").Where("ss.enabled = ? AND ss.consecutive_failures >= 3", true).
+		Where("ss.fail_kind = ''").
 		// an unmonitored series is never checked again, so its last failure
 		// would stay on the list long after the site came back
 		Where("s.monitored = ?", true).
@@ -400,6 +407,7 @@ func (c *Checker) checkSources(ctx context.Context, add func(Check)) {
 		add(Check{Source: "Sources", Type: Warning, Message: fmt.Sprintf("%s keeps failing for %d series", src, len(items)), Items: items,
 			Link: links[k], Action: "Show " + src + " reliability"})
 	}
+	c.checkHidden(ctx, add)
 	var orphans []model.Series
 	_ = c.db.NewSelect().Model(&orphans).Column("id", "title").
 		Where("monitored = ? AND NOT EXISTS (SELECT 1 FROM series_sources ss WHERE ss.series_id = series.id AND ss.enabled = ?)", true, true).
@@ -411,6 +419,101 @@ func (c *Checker) checkSources(ctx context.Context, add func(Check)) {
 		}
 		add(Check{Source: "Series", Type: Warning, Message: fmt.Sprintf("%d monitored series have no enabled source", len(orphans)), Items: items})
 	}
+}
+
+// checkHidden reports titles their site doesn't give us although it works:
+// the ones it no longer has, and the ones it shows to signed-in accounts
+// only. An ended sign-in is one error, however many series wait for it.
+func (c *Checker) checkHidden(ctx context.Context, add func(Check)) {
+	var rows []struct {
+		SeriesID   int64  `bun:"series_id"`
+		Title      string `bun:"title"`
+		ModuleID   int64  `bun:"module_id"`
+		SourceID   string `bun:"source_id"`
+		SourceName string `bun:"source_name"`
+		FailKind   string `bun:"fail_kind"`
+	}
+	_ = c.db.NewSelect().TableExpr("series_sources AS ss").ColumnExpr("ss.series_id, s.title, ss.module_id, ss.source_id, ss.source_name, ss.fail_kind").
+		Join("JOIN series AS s ON s.id = ss.series_id").Where("ss.enabled = ? AND s.monitored = ?", true, true).
+		// one "not found" can be the site having a bad moment
+		Where("ss.fail_kind = ? OR (ss.fail_kind = ? AND ss.consecutive_failures >= 3)", model.FailNeedsAccount, model.FailGone).
+		OrderExpr("s.title, ss.id").Scan(ctx, &rows)
+	type catalog struct {
+		moduleID     int64
+		sourceID     string
+		name         string
+		hidden, gone []CheckItem
+	}
+	by := map[string]*catalog{}
+	var order []string
+	get := func(moduleID int64, sourceID, name string) *catalog {
+		k := fmt.Sprintf("%d:%s", moduleID, sourceID)
+		if by[k] == nil {
+			by[k] = &catalog{moduleID: moduleID, sourceID: sourceID, name: name}
+			order = append(order, k)
+		}
+		return by[k]
+	}
+	for _, r := range rows {
+		cat := get(r.ModuleID, r.SourceID, r.SourceName)
+		if r.FailKind == model.FailGone {
+			cat.gone = append(cat.gone, seriesItem(r.SeriesID, r.Title, "removed from the site"))
+		} else {
+			cat.hidden = append(cat.hidden, seriesItem(r.SeriesID, r.Title, "needs an account"))
+		}
+	}
+	signIns := map[string]source.SignIn{}
+	for _, l := range c.mods.Active(modules.KindSource) {
+		m, _, err := modules.GetAs[source.SignIns](c.mods, l.Def.ID)
+		if err != nil {
+			continue
+		}
+		for _, in := range m.SignIns(ctx) {
+			signIns[fmt.Sprintf("%d:%s", l.Def.ID, in.SourceID)] = in
+			if in.State == source.SignInExpired {
+				get(l.Def.ID, in.SourceID, in.Name)
+			}
+		}
+	}
+	for _, k := range order {
+		cat := by[k]
+		n, in := len(cat.hidden), signIns[k]
+		// the catalogs' names carry their language ("MangaLib (RU)"), the
+		// site's own is what people know it by
+		name := cat.name
+		if in.Name != "" {
+			name = in.Name
+		}
+		hidden := Check{Source: "Sources", Items: cat.hidden, Link: AccountLink(cat.moduleID, cat.sourceID), Key: "account-" + k}
+		switch {
+		case in.State == source.SignInExpired:
+			hidden.Type, hidden.Action = Error, "Sign in again"
+			hidden.Message = name + " sign-in expired. It works as a guest until you sign in again."
+			if n > 0 {
+				hidden.Message = fmt.Sprintf("%s sign-in expired. %d series %s for it.", name, n, plural(n, "waits", "wait"))
+			}
+			add(hidden)
+		case n > 0 && in.State == source.SignInOK:
+			hidden.Type, hidden.Action = Warning, "Show the "+name+" account"
+			hidden.Message = fmt.Sprintf("%s doesn't show %d series to the signed-in account", name, n)
+			add(hidden)
+		case n > 0:
+			hidden.Type, hidden.Action = Warning, "Sign in to "+name
+			hidden.Message = fmt.Sprintf("%s hides %d series from guests. Sign in to open %s.", name, n, plural(n, "it", "them"))
+			add(hidden)
+		}
+		if g := len(cat.gone); g > 0 {
+			add(Check{Source: "Sources", Type: Warning, Message: fmt.Sprintf("%s no longer has %d series", name, g), Items: cat.gone,
+				Link: ReliabilityLink(cat.moduleID, cat.sourceID), Action: "Show " + name + " reliability", Key: "gone-" + k})
+		}
+	}
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func (c *Checker) checkQueue(ctx context.Context, add func(Check)) {

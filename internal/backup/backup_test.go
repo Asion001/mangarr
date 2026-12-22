@@ -186,6 +186,9 @@ func TestBackupCarriesSourceSettings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "sources", "native-3.json"), []byte(`{"lang":"en"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dataDir, "sources", "native-3-accounts.json"), []byte(`{"site":{"token":"x"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	svc := New(d, nil, dataDir)
 	b, err := svc.Create(ctx, "manual")
 	if err != nil {
@@ -202,5 +205,8 @@ func TestBackupCarriesSourceSettings(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(other, "sources", "native-3.json"))
 	if err != nil || string(got) != `{"lang":"en"}` {
 		t.Fatalf("restored source settings: %q, %v", got, err)
+	}
+	if st, err := os.Stat(filepath.Join(other, "sources", "native-3-accounts.json")); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("a restored site account must stay private: %v %v", st, err)
 	}
 }

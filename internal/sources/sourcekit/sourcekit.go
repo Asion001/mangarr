@@ -240,6 +240,37 @@ type AccountReader interface {
 	ReadAccount(ctx context.Context, token string) (Account, error)
 }
 
+// ErrNeedsAccount means the site has the title or chapter but doesn't show
+// it to whoever asked: a guest, or an account that may not see it.
+var ErrNeedsAccount = errors.New("the site shows this only to signed-in accounts")
+
+// ErrSignInExpired means the site no longer takes the saved sign-in.
+var ErrSignInExpired = errors.New("the saved sign-in is no longer accepted by the site")
+
+// SignedInSite is implemented by sites that show an account more than they
+// show a guest. The core keeps the token and hands it back after a restart;
+// the site sends it with its API calls only, never to image servers.
+type SignedInSite interface {
+	// SignInHelp says what to paste to sign in and where to find it.
+	SignInHelp() AccountHelp
+	// SignIn checks what was pasted with the site and returns what to keep.
+	// It doesn't start using it: UseToken does. ErrUnauthorized when the
+	// site turns it away, ErrAccount when it isn't a sign-in at all.
+	SignIn(ctx context.Context, pasted string) (SignedIn, error)
+	// CheckToken asks the site whether a token still signs in, and as whom.
+	CheckToken(ctx context.Context, token string) (user string, err error)
+	// UseToken signs the site's calls with token from now on ("" = guest).
+	UseToken(token string)
+}
+
+// SignedIn is a sign-in the site accepted.
+type SignedIn struct {
+	User  string
+	Token string
+	// ExpiresAt is when the site said it ends (nil when it didn't say).
+	ExpiresAt *time.Time
+}
+
 // AccountHelp tells a user how to sign in to read their account.
 type AccountHelp struct {
 	// Field names what is pasted ("Sign-in token").

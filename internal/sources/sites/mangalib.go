@@ -48,6 +48,8 @@ type mangalib struct {
 	mu      sync.Mutex
 	servers map[string]string
 	fetched time.Time
+	// token signs the API calls in ("" = guest); see mangalib_signin.go.
+	token string
 }
 
 func (m *mangalib) Info() sourcekit.Info {
@@ -149,7 +151,7 @@ func (m *mangalib) list(ctx context.Context, path string, q url.Values) (sourcek
 			HasNext bool `json:"has_next_page"`
 		} `json:"meta"`
 	}
-	if err := m.c.JSON(ctx, sourcekit.Request{URL: m.api + path, Query: q, Headers: m.headers()}, &out); err != nil {
+	if err := m.get(ctx, path, q, &out); err != nil {
 		return sourcekit.Results{}, err
 	}
 	res := sourcekit.Results{HasNext: out.Meta.HasNext}
@@ -224,8 +226,8 @@ func (m *mangalib) Details(ctx context.Context, ref sourcekit.Ref) (sourcekit.De
 			} `json:"rating"`
 		} `json:"data"`
 	}
-	if err := m.c.JSON(ctx, sourcekit.Request{URL: m.api + "/api/manga/" + slug, Query: q, Headers: m.headers()}, &out); err != nil {
-		return sourcekit.Details{}, err
+	if err := m.get(ctx, "/api/manga/"+slug, q, &out); err != nil {
+		return sourcekit.Details{}, m.hidden(ctx, slug, err)
 	}
 	if out.Data.SlugURL == "" {
 		return sourcekit.Details{}, fmt.Errorf("%w: %s", sourcekit.ErrNotFound, ref.URL)
@@ -342,7 +344,7 @@ func (m *mangalib) Chapters(ctx context.Context, ref sourcekit.Ref) ([]sourcekit
 			Branches []mangalibBranch `json:"branches"`
 		} `json:"data"`
 	}
-	if err := m.c.JSON(ctx, sourcekit.Request{URL: m.api + "/api/manga/" + slug + "/chapters", Headers: m.headers()}, &out); err != nil {
+	if err := m.get(ctx, "/api/manga/"+slug+"/chapters", nil, &out); err != nil {
 		return nil, err
 	}
 	var chapters []sourcekit.Chapter
@@ -413,8 +415,8 @@ func (m *mangalib) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 			} `json:"pages"`
 		} `json:"data"`
 	}
-	if err := m.c.JSON(ctx, sourcekit.Request{URL: m.api + "/api/manga/" + slug + "/chapter", Query: q, Headers: m.headers()}, &out); err != nil {
-		return nil, err
+	if err := m.get(ctx, "/api/manga/"+slug+"/chapter", q, &out); err != nil {
+		return nil, m.hidden(ctx, slug, err)
 	}
 	server, err := m.imageServer(ctx)
 	if err != nil {

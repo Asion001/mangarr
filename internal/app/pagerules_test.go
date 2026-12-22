@@ -153,3 +153,28 @@ func TestScrambledPageListTriesTheNextSource(t *testing.T) {
 		t.Fatalf("shuffled release should be blocklisted with a reason, got %q", r)
 	}
 }
+
+// TestHiddenTitleTriesTheNextSource: a source that turns out to show the
+// title to signed-in accounts only is passed over, but its release isn't
+// blocklisted, so signing in brings it back.
+func TestHiddenTitleTriesTheNextSource(t *testing.T) {
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	hidden, sc := fakeCatalogScenario(t, e, "members", 150, false)
+	sc.Update(func() { sc.Mangas["members|/m"].Chapters[0].FailWith = source.ErrNeedsAccount })
+	open := fakeCatalog(t, e, "open", 200)
+	ser := addWith(t, e, "Hidden First", 0, map[int64]string{hidden: "members", open: "open"}, []int64{hidden, open})
+	waitFor(t, 30*time.Second, "download from the second source", func() bool { return len(e.chapterFiles(t, ser.ID)) == 1 })
+	if f := e.chapterFiles(t, ser.ID)["1"]; f.AvgWidth != 200 {
+		t.Fatalf("imported the wrong release: %+v\n%s", f, jobsAndHistory(t, e, ser.ID))
+	}
+	if r := blocklistReasons(t, e, ser.ID); r != "" {
+		t.Fatalf("the hidden release was blocklisted: %q", r)
+	}
+	var ss model.SeriesSource
+	if err := e.App.DB.NewSelect().Model(&ss).Where("series_id = ? AND module_id = ?", ser.ID, hidden).Scan(e.Ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ss.FailKind != model.FailNeedsAccount || ss.ConsecutiveFailures != 0 {
+		t.Fatalf("the link should say it needs an account: %+v", ss)
+	}
+}

@@ -58,6 +58,7 @@ func init() {
 				m.byID[site.Info().ID] = site
 			}
 			m.loadOptions()
+			m.loadSignIns()
 			return m, nil
 		},
 	})
@@ -84,6 +85,10 @@ type Module struct {
 	// headers remembers what a page needed, so fetching it later (or handing
 	// it to a worker) sends the same request the site asked for.
 	headers map[string]map[string]string
+
+	// signIns are the kept site accounts, by site id (see signin.go).
+	signMu  sync.Mutex
+	signIns map[string]signIn
 }
 
 func (m *Module) Test(ctx context.Context) error {
@@ -126,7 +131,7 @@ func (m *Module) Search(ctx context.Context, sourceID, query string, page int) (
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.Search(ctx, query, page)
+	res, err := signed(m, sourceID, func() (sourcekit.Results, error) { return s.Search(ctx, query, page) })
 	if err != nil {
 		return nil, err
 	}
@@ -150,12 +155,12 @@ func (m *Module) browse(ctx context.Context, sourceID string, page int, popular 
 	if !ok {
 		return nil, source.ErrUnsupported
 	}
-	var res sourcekit.Results
-	if popular {
-		res, err = b.Popular(ctx, page)
-	} else {
-		res, err = b.Latest(ctx, page)
-	}
+	res, err := signed(m, sourceID, func() (sourcekit.Results, error) {
+		if popular {
+			return b.Popular(ctx, page)
+		}
+		return b.Latest(ctx, page)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +185,9 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	if err != nil {
 		return nil, nil, err
 	}
-	d, err := s.Details(ctx, sourcekit.Ref{URL: ref.URL, ID: ref.EngineRef, Title: ref.TitleHint})
+	d, err := signed(m, ref.SourceID, func() (sourcekit.Details, error) {
+		return s.Details(ctx, sourcekit.Ref{URL: ref.URL, ID: ref.EngineRef, Title: ref.TitleHint})
+	})
 	if err != nil {
 		return nil, nil, gone(err)
 	}
@@ -199,7 +206,9 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	if !withChapters {
 		return details, nil, nil
 	}
-	chapters, err := s.Chapters(ctx, sourcekit.Ref{URL: details.URL, ID: details.EngineRef, Title: details.Title})
+	chapters, err := signed(m, ref.SourceID, func() ([]sourcekit.Chapter, error) {
+		return s.Chapters(ctx, sourcekit.Ref{URL: details.URL, ID: details.EngineRef, Title: details.Title})
+	})
 	if err != nil {
 		return nil, nil, gone(err)
 	}
@@ -259,8 +268,10 @@ func (m *Module) Pages(ctx context.Context, ref source.ChapterRef) ([]source.Pag
 	if err != nil {
 		return nil, err
 	}
-	pages, err := s.Pages(ctx, sourcekit.PageRef{URL: ref.URL, ID: ref.EngineRef,
-		Manga: sourcekit.Ref{URL: ref.Manga.URL, ID: ref.Manga.EngineRef, Title: ref.Manga.TitleHint}})
+	pages, err := signed(m, ref.Manga.SourceID, func() ([]sourcekit.PageImage, error) {
+		return s.Pages(ctx, sourcekit.PageRef{URL: ref.URL, ID: ref.EngineRef,
+			Manga: sourcekit.Ref{URL: ref.Manga.URL, ID: ref.Manga.EngineRef, Title: ref.Manga.TitleHint}})
+	})
 	if err != nil {
 		return nil, gone(err)
 	}
@@ -283,6 +294,9 @@ func gone(err error) error {
 	var se *sourcekit.StatusError
 	if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrScrambled) {
 		return err
+	}
+	if errors.Is(err, sourcekit.ErrNeedsAccount) {
+		return source.ErrNeedsAccount
 	}
 	if errors.Is(err, sourcekit.ErrScrambled) {
 		return fmt.Errorf("%w: %w", source.ErrScrambled, err)
@@ -587,14 +601,8 @@ func (m *Module) ReadAccount(ctx context.Context, sourceID, token string) (*sour
 		return nil, fmt.Errorf("%w: %s accounts can't be read", source.ErrUnsupported, s.Info().Name)
 	}
 	acc, err := a.ReadAccount(ctx, token)
-	if errors.Is(err, sourcekit.ErrUnauthorized) {
-		return nil, source.ErrUnauthorized
-	}
-	if errors.Is(err, sourcekit.ErrAccount) {
-		return nil, fmt.Errorf("%w%s", source.ErrAccount, strings.TrimPrefix(err.Error(), sourcekit.ErrAccount.Error()))
-	}
 	if err != nil {
-		return nil, err
+		return nil, accountError(err)
 	}
 	out := &source.Account{User: acc.User, Lists: []source.AccountList{}, Entries: []source.AccountEntry{}}
 	for _, l := range acc.Lists {

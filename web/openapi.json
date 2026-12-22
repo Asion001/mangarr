@@ -1535,6 +1535,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "needAccount": {
+            "format": "int64",
+            "type": "integer"
+          },
           "series": {
             "format": "int64",
             "type": "integer"
@@ -1547,7 +1551,8 @@
           "moduleId",
           "sourceId",
           "series",
-          "failing"
+          "failing",
+          "needAccount"
         ],
         "type": "object"
       },
@@ -12796,6 +12801,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "failKind": {
+            "type": "string"
+          },
           "files": {
             "format": "int64",
             "type": "integer"
@@ -13893,6 +13901,21 @@
         ],
         "type": "object"
       },
+      "Source-account-sign-inRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "signIn": {
+            "description": "The sign-in data of the site; checked with it, kept on this server and never returned",
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "signIn"
+        ],
+        "type": "object"
+      },
       "Source-preferences-setRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14243,6 +14266,62 @@
         "required": [
           "scope",
           "sources"
+        ],
+        "type": "object"
+      },
+      "SourceSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "moduleId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "ok",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "moduleId",
+          "sourceId",
+          "name",
+          "state",
+          "field",
+          "steps"
         ],
         "type": "object"
       },
@@ -30105,6 +30184,40 @@
         ]
       }
     },
+    "/api/v1/sources/accounts": {
+      "get": {
+        "operationId": "source-accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceSignIn"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Catalogs that can be read signed in, and whether they are",
+        "tags": [
+          "Sources"
+        ]
+      }
+    },
     "/api/v1/sources/defaults-search": {
       "post": {
         "operationId": "sources-defaults-search",
@@ -30271,6 +30384,164 @@
           }
         },
         "summary": "Search several catalogs at once: scope=active (enabled, default languages), all, or source=moduleId:sourceId (repeatable)",
+        "tags": [
+          "Sources"
+        ]
+      }
+    },
+    "/api/v1/sources/{moduleId}/{sourceId}/account": {
+      "delete": {
+        "operationId": "source-account-sign-out",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget a catalog's sign-in and read it as a guest",
+        "tags": [
+          "Sources"
+        ]
+      },
+      "put": {
+        "operationId": "source-account-sign-in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Source-account-sign-inRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign a catalog in with an account of its site, for the whole server",
+        "tags": [
+          "Sources"
+        ]
+      }
+    },
+    "/api/v1/sources/{moduleId}/{sourceId}/account/check": {
+      "post": {
+        "operationId": "source-account-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask the site whether the saved sign-in still works",
         "tags": [
           "Sources"
         ]

@@ -16,8 +16,8 @@ import (
 const dataPrefix = "data/"
 
 // dataDirs are the parts of the data dir that hold settings rather than
-// caches (each native source's site options), so they travel with the
-// database.
+// caches (each native source's site options and accounts), so they travel
+// with the database, which holds the other modules' secrets.
 var dataDirs = []string{"sources"}
 
 func (s *Service) addDataFiles(zw *zip.Writer) error {
@@ -33,7 +33,7 @@ func (s *Service) addDataFiles(zw *zip.Writer) error {
 			return err
 		}
 		for _, e := range entries {
-			if !e.Type().IsRegular() {
+			if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") { // a dot file is one being written
 				continue
 			}
 			if err := addFile(zw, dataPrefix+dir+"/"+e.Name(), filepath.Join(s.dataDir, dir, e.Name())); err != nil {
@@ -78,7 +78,9 @@ func unpackData(f *zip.File, dst string) error {
 	}
 	defer rc.Close()
 	tmp := dst + ".partial"
-	out, err := os.Create(tmp)
+	// private to the server's user: a site account's sign-in is among them
+	_ = os.Remove(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}

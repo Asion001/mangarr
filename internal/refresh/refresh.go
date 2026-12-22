@@ -249,6 +249,17 @@ func (r *Refresher) recentDetails(s *model.Series, ss *model.SeriesSource) *sour
 	return d
 }
 
+// failKind is what kind of answer a failed check got (model.Fail*).
+func failKind(err error) string {
+	switch {
+	case errors.Is(err, source.ErrNeedsAccount):
+		return model.FailNeedsAccount
+	case errors.Is(err, source.ErrNotFound):
+		return model.FailGone
+	}
+	return ""
+}
+
 // syncSource fetches one source and upserts chapters/releases.
 func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.SeriesSource) (*source.MangaDetails, int, int, error) {
 	unlock := r.lockSource(ss.SourceID)
@@ -256,17 +267,26 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 
 	now := time.Now().UTC()
 	fail := func(err error) (*source.MangaDetails, int, int, error) {
-		ss.ConsecutiveFailures++
-		b := now.Add(Backoff(ss.ConsecutiveFailures))
-		ss.BackoffUntil = &b
+		ss.FailKind = failKind(err)
+		var b time.Time
+		if ss.FailKind == model.FailNeedsAccount {
+			// the site works, it just doesn't show this title: asked again
+			// once a day, and as soon as someone signs in
+			b = now.Add(jitter(24 * time.Hour))
+			ss.ConsecutiveFailures, ss.BackoffUntil = 0, nil
+		} else {
+			ss.ConsecutiveFailures++
+			b = now.Add(Backoff(ss.ConsecutiveFailures))
+			ss.BackoffUntil = &b
+		}
 		ss.LastCheckedAt = &now
 		ss.LastError = err.Error()
 		ss.NextCheckAt = b
-		_, _ = r.db.NewUpdate().Model(ss).Column("consecutive_failures", "backoff_until", "last_checked_at", "last_error", "next_check_at").WherePK().Exec(ctx)
-		if errors.Is(err, source.ErrNotFound) {
-			// the title is gone from the site (or lists no chapters): its
-			// releases can't be downloaded, so they stop being offered; a
-			// later sync that lists them again brings them back
+		_, _ = r.db.NewUpdate().Model(ss).Column("consecutive_failures", "backoff_until", "last_checked_at", "last_error", "fail_kind", "next_check_at").WherePK().Exec(ctx)
+		if ss.FailKind != "" {
+			// the title is gone from the site (or lists no chapters), or is
+			// hidden from us: its releases can't be downloaded, so they stop
+			// being offered; a later sync that lists them again brings them back
 			_, _ = r.db.NewUpdate().Model((*model.ChapterRelease)(nil)).Set("removed = ?", true).
 				Where("series_source_id = ? AND removed = ?", ss.ID, false).Exec(ctx)
 		}
@@ -447,10 +467,10 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 			ss.Rating = det.Rating
 		}
 		ss.LastCheckedAt, ss.LastSuccessAt = &now, &now
-		ss.ConsecutiveFailures, ss.BackoffUntil, ss.LastError = 0, nil, ""
+		ss.ConsecutiveFailures, ss.BackoffUntil, ss.LastError, ss.FailKind = 0, nil, "", ""
 		ss.NextCheckAt = nextCheck
 		_, err := tx.NewUpdate().Model(ss).Column("engine_ref", "title", "web_url", "rating", "last_checked_at", "last_success_at",
-			"consecutive_failures", "backoff_until", "last_error", "next_check_at").WherePK().Exec(ctx)
+			"consecutive_failures", "backoff_until", "last_error", "fail_kind", "next_check_at").WherePK().Exec(ctx)
 		return err
 	})
 	if err != nil {

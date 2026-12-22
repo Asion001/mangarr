@@ -100,6 +100,18 @@ links to both.
 - **A catalog's own settings** are in its ⋯ menu, with its request speed:
   the language its titles come in, which of its page servers to read from,
   whether adult titles are included — whatever that site offers.
+- **An account for a site that hides titles.** Without one a catalog is read
+  as a guest. MangaLib hides some titles from guests; System → Status and the
+  catalog's row then say how many of your series need an account. An admin
+  signs in once for the whole server, in the catalog's settings: sign in at
+  mangalib.me in a computer browser, open the developer tools (F12) →
+  Application (Storage in Firefox) → Local Storage, and paste the value of
+  `auth`. mangarr keeps only the access token from it, in a file of the data
+  folder that only the server's user can read, and sends it to MangaLib's API
+  alone, not to its image servers or to workers. It is never shown again.
+  Backups include it, like the other modules' keys.
+  When it expires, Status says so once and MangaLib works as a guest until
+  you sign in again.
 - **Search defaults** (the languages searched, hiding NSFW catalogs) are in
   Settings → Search & throttling.
 - **Sites behind a browser check** need FlareSolverr; set its address on the

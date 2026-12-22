@@ -47,6 +47,14 @@ type Instance interface {
 // Closer is implemented by instances holding resources.
 type Closer interface{ Close() error }
 
+// SecretHolder is implemented by instances keeping credentials outside their
+// settings, so logs and diagnostics can mask them.
+type SecretHolder interface{ Secrets() []string }
+
+// Remover is implemented by instances with files of their own to delete when
+// their definition is.
+type Remover interface{ Removed() error }
+
 // Deps are handed to implementations when an instance is built.
 type Deps struct {
 	ID      int64

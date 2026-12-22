@@ -779,8 +779,11 @@ type SeriesSource struct {
 	ConsecutiveFailures  int        `bun:"consecutive_failures,notnull" json:"consecutiveFailures"`
 	BackoffUntil         *time.Time `bun:"backoff_until" json:"backoffUntil,omitempty"`
 	LastError            string     `bun:"last_error,notnull" json:"lastError"`
-	CreatedAt            time.Time  `bun:"created_at,notnull" json:"createdAt"`
-	EffectivePriority    *int       `bun:"-" json:"effectivePriority,omitempty"`
+	// FailKind says what the last check's failure was, when that matters
+	// (Fail*); empty after a success or any other error.
+	FailKind          string    `bun:"fail_kind,notnull" json:"failKind,omitempty"`
+	CreatedAt         time.Time `bun:"created_at,notnull" json:"createdAt"`
+	EffectivePriority *int      `bun:"-" json:"effectivePriority,omitempty"`
 	// Chapters and Files are filled in series details: the chapters this
 	// link offers, and the chapter files that were downloaded from it.
 	Chapters *int `bun:"-" json:"chapters,omitempty"`
@@ -788,6 +791,14 @@ type SeriesSource struct {
 	// Rating is the site's community score for the title, when it shows one.
 	Rating *Rating `bun:"rating,type:jsonb" json:"rating,omitempty"`
 }
+
+// Kinds of failed checks of a series source.
+const (
+	// FailGone: the site no longer has the title, or lists no chapters.
+	FailGone = "gone"
+	// FailNeedsAccount: the site shows the title to signed-in accounts only.
+	FailNeedsAccount = "needs_account"
+)
 
 // Rating is a site's community score for a title, in the site's own scale.
 type Rating struct {

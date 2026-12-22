@@ -45,6 +45,8 @@ type Manga struct {
 	Title    string
 	Status   string
 	Chapters []Chapter
+	// NeedsAccount hides the title unless the catalog is signed in.
+	NeedsAccount bool
 }
 
 type Scenario struct {
@@ -88,6 +90,12 @@ type Scenario struct {
 	// first catalog's account answers AccountToken.
 	Account      *source.Account
 	AccountToken string
+	// SignInToken makes the first catalog take a sign-in (source.SignIns),
+	// with this token; SignInEnded turns it away from then on.
+	SignInToken string
+	SignInEnded bool
+	signedIn    bool
+	expired     bool
 }
 
 // Extension is an installable package offering catalogs.
@@ -194,6 +202,9 @@ func init() {
 			if sc.Account != nil {
 				return &AccountModule{Module{sc: sc}}, nil
 			}
+			if sc.SignInToken != "" {
+				return &SignInModule{Module{sc: sc}}, nil
+			}
 			return &Module{sc: sc}, nil
 		},
 	})
@@ -261,6 +272,64 @@ func (m *AccountModule) ReadAccount(ctx context.Context, sourceID, token string)
 	return &a, nil
 }
 
+// SignInModule is a Module whose first catalog takes a sign-in.
+type SignInModule struct{ Module }
+
+// status describes the sign-in (sc.mu held).
+func (m *SignInModule) status() source.SignIn {
+	c := m.sc.Sources[0]
+	s := source.SignIn{SourceID: c.ID, Name: c.Name, State: source.SignInNone, Field: "Token", Steps: []string{"Paste it."}}
+	now := time.Now().UTC()
+	switch {
+	case m.sc.signedIn:
+		s.State, s.User, s.CheckedAt = source.SignInOK, "reader", &now
+	case m.sc.expired:
+		s.State, s.User, s.ExpiredAt = source.SignInExpired, "reader", &now
+	}
+	return s
+}
+
+func (m *SignInModule) SignIns(ctx context.Context) []source.SignIn {
+	m.sc.mu.Lock()
+	defer m.sc.mu.Unlock()
+	return []source.SignIn{m.status()}
+}
+
+func (m *SignInModule) SignIn(ctx context.Context, sourceID, pasted string) (source.SignIn, error) {
+	m.sc.mu.Lock()
+	defer m.sc.mu.Unlock()
+	if sourceID != m.sc.Sources[0].ID {
+		return source.SignIn{}, source.ErrUnsupported
+	}
+	if pasted != m.sc.SignInToken || m.sc.SignInEnded {
+		return source.SignIn{}, source.ErrUnauthorized
+	}
+	m.sc.signedIn, m.sc.expired = true, false
+	return m.status(), nil
+}
+
+func (m *SignInModule) CheckSignIn(ctx context.Context, sourceID string) (source.SignIn, error) {
+	m.sc.mu.Lock()
+	defer m.sc.mu.Unlock()
+	m.sc.checkSignIn()
+	return m.status(), nil
+}
+
+func (m *SignInModule) SignOut(ctx context.Context, sourceID string) (source.SignIn, error) {
+	m.sc.mu.Lock()
+	defer m.sc.mu.Unlock()
+	m.sc.signedIn, m.sc.expired = false, false
+	return m.status(), nil
+}
+
+// checkSignIn drops a sign-in that has ended (mu held).
+func (s *Scenario) checkSignIn() bool {
+	if s.signedIn && s.SignInEnded {
+		s.signedIn, s.expired = false, true
+	}
+	return s.signedIn
+}
+
 func (m *Module) Sources(ctx context.Context) ([]source.SourceInfo, error) {
 	m.sc.mu.Lock()
 	defer m.sc.mu.Unlock()
@@ -295,6 +364,9 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	mg := m.sc.Mangas[ref.SourceID+"|"+ref.URL]
 	if mg == nil {
 		return nil, nil, source.ErrNotFound
+	}
+	if mg.NeedsAccount && !m.sc.checkSignIn() {
+		return nil, nil, source.ErrNeedsAccount
 	}
 	det := &source.MangaDetails{Manga: source.Manga{MangaRef: source.MangaRef{SourceID: ref.SourceID, URL: ref.URL, EngineRef: "e-" + ref.URL}, Title: mg.Title},
 		Status: mg.Status, Author: "Fake Author", Genres: []string{"Action"}, Description: "fake description"}

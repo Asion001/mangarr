@@ -51,6 +51,11 @@ func (a *App) Secrets(ctx context.Context) []string {
 			}
 		}
 	}
+	for _, l := range a.Modules.All("") {
+		if h, ok := l.Raw.(modules.SecretHolder); ok {
+			out = append(out, h.Secrets()...)
+		}
+	}
 	var accounts []model.LibraryAccount
 	_ = a.DB.NewSelect().Model(&accounts).Scan(ctx)
 	for _, acc := range accounts {

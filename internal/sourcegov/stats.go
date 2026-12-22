@@ -1,9 +1,12 @@
 package sourcegov
 
 import (
+	"errors"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/Asion001/mangarr/internal/modules/source"
 )
 
 // LatencyBounds are the upper bounds (ms) of the response-time buckets a
@@ -127,8 +130,8 @@ func (s *Stats) record(k Key, at time.Time, what string, d time.Duration, err er
 	t.Requests++
 	t.TotalMs += d.Milliseconds()
 	t.Latency[latencyBucket(d)]++
-	if err == nil {
-		return
+	if err == nil || errors.Is(err, source.ErrNeedsAccount) {
+		return // the site answered; it only wants someone signed in
 	}
 	t.Failures++
 	if throttled {

@@ -3976,6 +3976,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogs that can be read signed in, and whether they are */
+        get: operations["source-accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/defaults-search": {
         parameters: {
             query?: never;
@@ -4021,6 +4038,41 @@ export interface paths {
         get: operations["sources-search"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{moduleId}/{sourceId}/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sign a catalog in with an account of its site, for the whole server */
+        put: operations["source-account-sign-in"];
+        post?: never;
+        /** Forget a catalog's sign-in and read it as a guest */
+        delete: operations["source-account-sign-out"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{moduleId}/{sourceId}/account/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the site whether the saved sign-in still works */
+        post: operations["source-account-check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5651,6 +5703,8 @@ export interface components {
             lastSuccessAt?: string;
             /** Format: int64 */
             moduleId: number;
+            /** Format: int64 */
+            needAccount: number;
             /** Format: int64 */
             series: number;
             sourceId: string;
@@ -9036,6 +9090,7 @@ export interface components {
             /** Format: int64 */
             effectivePriority?: number;
             enabled: boolean;
+            failKind?: string;
             /** Format: int64 */
             files?: number;
             /** Format: int64 */
@@ -9379,6 +9434,10 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        "Source-account-sign-inRequest": {
+            /** @description The sign-in data of the site; checked with it, kept on this server and never returned */
+            signIn: string;
+        };
         "Source-preferences-setRequest": {
             /** Format: int64 */
             position: number;
@@ -9474,6 +9533,23 @@ export interface components {
         SourcePriorityList: {
             scope: string;
             sources: string[];
+        };
+        SourceSignIn: {
+            /** Format: date-time */
+            checkedAt?: string;
+            /** Format: date-time */
+            expiredAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            field: string;
+            /** Format: int64 */
+            moduleId: number;
+            name: string;
+            sourceId: string;
+            /** @enum {string} */
+            state: "none" | "ok" | "expired";
+            steps: string[];
+            user?: string;
         };
         SourceUpdate: {
             /** Format: int64 */
@@ -19727,6 +19803,35 @@ export interface operations {
             };
         };
     };
+    "source-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSignIn"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "sources-defaults-search": {
         parameters: {
             query?: never;
@@ -19816,6 +19921,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResultGroup"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "source-account-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: number;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Source-account-sign-inRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSignIn"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "source-account-sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: number;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSignIn"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "source-account-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: number;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSignIn"];
                 };
             };
             /** @description Error */
