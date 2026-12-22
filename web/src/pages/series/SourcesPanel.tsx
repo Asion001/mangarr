@@ -89,6 +89,7 @@ export function SourcesPanel({ series }: { series: Series }) {
   const linked = sources.map((s) => ({ moduleId: s.moduleId, sourceId: s.sourceId, url: s.mangaUrl }));
   const status = (ss: SeriesSource) =>
     !ss.enabled ? <Badge>{t("off")}</Badge>
+    : ss.failKind === "needs_account" ? <Badge tone="warn">{t("needs an account")}</Badge>
     : ss.consecutiveFailures > 0 ? <Badge tone="err">{t("{count} failures", { count: ss.consecutiveFailures })}</Badge>
     : ss.lastSuccessAt ? <Badge tone="ok">{t("ok")}</Badge>
     : <Badge>{t("pending")}</Badge>;
@@ -153,7 +154,12 @@ export function SourcesPanel({ series }: { series: Series }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                {ss.lastError && <p className="break-words text-xs text-err">{ss.lastError}</p>}
+                {ss.lastError &&
+                  (ss.failKind === "needs_account" ? (
+                    <p className="text-xs text-warn">{t("The site shows this title to signed-in accounts only.")}</p>
+                  ) : (
+                    <p className="break-words text-xs text-err">{ss.lastError}</p>
+                  ))}
               </div>
               <Switch checked={ss.enabled} onChange={(v) => update(ss, { enabled: v })} label={<span className="sr-only">{t("Enabled")}</span>} />
               <Menu

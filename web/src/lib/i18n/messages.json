@@ -13342,5 +13342,125 @@
   "Storages and where each library is kept are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.": {
     "ru": "Хранилища и место каждой библиотеки задаются в {file} и MANGARR_STORAGE_LOCKED. Меняйте их там; они применяются при запуске mangarr.",
     "uk": "Сховища й місце кожної бібліотеки задаються в {file} і MANGARR_STORAGE_LOCKED. Змінюйте їх там; вони застосовуються під час запуску mangarr."
+  },
+  "1 series needs an account": {
+    "ru": "Нужен аккаунт: 1 серия",
+    "uk": "Потрібен акаунт: 1 серія"
+  },
+  "{n} series need an account": {
+    "ru": "Нужен аккаунт, серий: {n}",
+    "uk": "Потрібен акаунт, серій: {n}"
+  },
+  "Signed in as {name}": {
+    "ru": "Вход выполнен: {name}",
+    "uk": "Вхід виконано: {name}"
+  },
+  "Sign-in expired": {
+    "ru": "Вход истёк",
+    "uk": "Вхід завершився"
+  },
+  "Sign-in expired {when}": {
+    "ru": "Вход истёк {when}",
+    "uk": "Вхід завершився {when}"
+  },
+  "Sign-in expires {date}": {
+    "ru": "Вход действует до {date}",
+    "uk": "Вхід дійсний до {date}"
+  },
+  "Checked {when}": {
+    "ru": "Проверено {when}",
+    "uk": "Перевірено {when}"
+  },
+  "Checking the series that needed the account…": {
+    "ru": "Проверяем серии, которым нужен был аккаунт…",
+    "uk": "Перевіряємо серії, яким потрібен був акаунт…"
+  },
+  "Couldn't sign in": {
+    "ru": "Не удалось войти",
+    "uk": "Не вдалося увійти"
+  },
+  "The sign-in works": {
+    "ru": "Вход работает",
+    "uk": "Вхід працює"
+  },
+  "Not signed in": {
+    "ru": "Вход не выполнен",
+    "uk": "Вхід не виконано"
+  },
+  "Series {site} doesn't show to this account: {n}.": {
+    "ru": "{site} не показывает этому аккаунту серий: {n}.",
+    "uk": "{site} не показує цьому акаунту серій: {n}."
+  },
+  "{site} works as a guest until you sign in again.": {
+    "ru": "{site} работает как для гостя, пока вы не войдёте снова.",
+    "uk": "{site} працює як для гостя, доки ви не ввійдете знову."
+  },
+  "1 series that needs the account is waiting, and isn't counted as failing.": {
+    "ru": "Одна серия, которой нужен аккаунт, ждёт входа и не считается сбойной.",
+    "uk": "Одна серія, якій потрібен акаунт, чекає на вхід і не вважається збійною."
+  },
+  "{n} series that need the account are waiting, and aren't counted as failing.": {
+    "ru": "Серии, которым нужен аккаунт ({n}), ждут входа и не считаются сбойными.",
+    "uk": "Серії, яким потрібен акаунт ({n}), чекають на вхід і не вважаються збійними."
+  },
+  "{site} hides some titles from guests.": {
+    "ru": "{site} скрывает часть тайтлов от гостей.",
+    "uk": "{site} приховує частину тайтлів від гостей."
+  },
+  "{n} of your series can't be opened without an account.": {
+    "ru": "Без аккаунта не открываются ваши серии: {n}.",
+    "uk": "Без акаунта не відкриваються ваші серії: {n}."
+  },
+  "Everything else works as before.": {
+    "ru": "Всё остальное работает как раньше.",
+    "uk": "Усе інше працює як раніше."
+  },
+  "Saved on this server, sent only to {site}, and never shown again. Your password isn't needed.": {
+    "ru": "Хранится на этом сервере, отправляется только на {site} и больше не показывается. Пароль не нужен.",
+    "uk": "Зберігається на цьому сервері, надсилається лише на {site} і більше не показується. Пароль не потрібен."
+  },
+  "Paste the value of auth": {
+    "ru": "Вставьте значение auth",
+    "uk": "Вставте значення auth"
+  },
+  "Check and save": {
+    "ru": "Проверить и сохранить",
+    "uk": "Перевірити й зберегти"
+  },
+  "Replace…": {
+    "ru": "Заменить…",
+    "uk": "Замінити…"
+  },
+  "Sign in…": {
+    "ru": "Войти…",
+    "uk": "Увійти…"
+  },
+  "Sign in again…": {
+    "ru": "Войти снова…",
+    "uk": "Увійти знову…"
+  },
+  "needs an account": {
+    "ru": "нужен аккаунт",
+    "uk": "потрібен акаунт"
+  },
+  "The site shows this title to signed-in accounts only.": {
+    "ru": "Сайт показывает этот тайтл только после входа в аккаунт.",
+    "uk": "Сайт показує цей тайтл лише після входу в акаунт."
+  },
+  "Sign-in data": {
+    "ru": "Данные входа",
+    "uk": "Дані входу"
+  },
+  "Sign in at mangalib.me in a computer browser.": {
+    "ru": "Войдите на mangalib.me в браузере на компьютере.",
+    "uk": "Увійдіть на mangalib.me у браузері на комп'ютері."
+  },
+  "Open the developer tools (F12), then Application (Storage in Firefox), then Local Storage, then the site.": {
+    "ru": "Откройте инструменты разработчика (F12), затем Application (Хранилище в Firefox), затем Local Storage и сайт.",
+    "uk": "Відкрийте інструменти розробника (F12), потім Application (Сховище у Firefox), потім Local Storage і сайт."
+  },
+  "Copy the value of auth and paste it here.": {
+    "ru": "Скопируйте значение auth и вставьте его сюда.",
+    "uk": "Скопіюйте значення auth і вставте його сюди."
   }
 }

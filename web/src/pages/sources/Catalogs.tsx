@@ -1,6 +1,6 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Check, ChevronRight, GripVertical, MoreHorizontal } from "lucide-react";
@@ -10,6 +10,7 @@ import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Menu, Modal, Selec
 import { languageMatches, languageName, relative, sortLanguages } from "../../lib/format";
 import { LanguageMenu, useSearchLanguages } from "../../components/LanguageChooser";
 import { useToast } from "../../lib/toast";
+import { needAccountText, useSourceAccounts } from "./SourceAccount";
 import { SourceSettings } from "./SourceSettings";
 
 type Patch = { enabled?: boolean; priority?: number; throttle?: S["ThrottleConfig"]; clearCooldown?: boolean };
@@ -37,7 +38,11 @@ export function Catalogs({ module }: { module: ModuleResource }) {
   const health = useQuery({ queryKey: ["catalogs-health"], queryFn: () => unwrap(api.GET("/api/v1/catalogs/health")), staleTime: 30_000 });
   const { data: series } = useSeriesList();
   const [scope, setScope] = useState("global");
-  const [settings, setSettings] = useState<Catalog | null>(null);
+  const [settings, setSettings] = useState<{ catalog: Catalog; signIn?: boolean } | null>(null);
+  const accounts = useSourceAccounts();
+  // health checks link to a catalog's account
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("account");
   const [showOff, setShowOff] = useState(false);
   const [offFilter, setOffFilter] = useState("");
   const [dragging, setDragging] = useState<number | null>(null);
@@ -48,6 +53,12 @@ export function Catalogs({ module }: { module: ModuleResource }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
   const mine = useMemo(() => (data?.items ?? []).filter((c) => c.moduleId === module.id && !c.hidden), [data, module.id]);
+  const linked = wanted ? mine.find((c) => key(c) === wanted) : undefined;
+  const opened = settings ?? (linked ? { catalog: linked, signIn: false } : null);
+  const closeSettings = () => {
+    setSettings(null);
+    if (wanted) setParams((cur) => (cur.delete("account"), cur), { replace: true });
+  };
   const byGlobal = useMemo(() => [...mine].sort((a, b) => a.priority - b.priority || a.displayName.localeCompare(b.displayName)), [mine]);
   const healthOf = useMemo(() => new Map((health.data ?? []).map((h) => [`${h.moduleId}:${h.sourceId}`, h])), [health.data]);
 
@@ -146,8 +157,9 @@ export function Catalogs({ module }: { module: ModuleResource }) {
     if (h.failing)
       return {
         tone: "err" as const,
-        text: t("{failing} of {n} links failing", { failing: h.failing, n: h.series }) + (h.lastSuccessAt ? ` · ${t("last success {when}", { when: relative(h.lastSuccessAt) })}` : ""),
+        text: t("{failing} of {n} links failing", { failing: h.failing, n: h.series }) + (h.needAccount ? ` · ${needAccountText(h.needAccount)}` : "") + (h.lastSuccessAt ? ` · ${t("last success {when}", { when: relative(h.lastSuccessAt) })}` : ""),
       };
+    if (h.needAccount) return { tone: "warn" as const, text: needAccountText(h.needAccount) };
     return { tone: "ok" as const, text: t("All links fine") + (h.lastCheckedAt ? ` · ${t("checked {when}", { when: relative(h.lastCheckedAt) })}` : "") };
   };
 
@@ -218,6 +230,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
           {shownOn.map(({ c, i }, n) => {
             const st = status(c);
             const h = healthOf.get(key(c));
+            const account = accounts.get(key(c));
             return (
               <li
                 key={key(c)}
@@ -250,6 +263,8 @@ export function Catalogs({ module }: { module: ModuleResource }) {
                     <Badge>{languageName(c.lang)}</Badge>
                     {c.nsfw && <Badge tone="warn">18+</Badge>}
                     {c.throttle?.preset && <Badge>{tr(c.throttle.preset)}</Badge>}
+                    {account?.state === "ok" && <Badge tone="ok">{t("Signed in")}</Badge>}
+                    {account?.state === "expired" && <Badge tone="err">{t("Sign-in expired")}</Badge>}
                   </div>
                   <span className="text-xs text-muted">{[t("{n} series", { n: h?.series ?? 0 }), c.moduleName, c.extension].filter(Boolean).join(" · ")}</span>
                 </div>
@@ -257,6 +272,9 @@ export function Catalogs({ module }: { module: ModuleResource }) {
                   <span aria-hidden="true" className={clsx("size-2 shrink-0 rounded-full", { ok: "bg-ok", warn: "bg-warn", err: "bg-err", muted: "bg-border" }[st.tone])} />
                   <span className={clsx("min-w-0 flex-1", { ok: "text-fg/80", warn: "text-warn", err: "text-err", muted: "text-muted" }[st.tone])}>{st.text}</span>
                   {c.cooldownUntil && <Button size="sm" onClick={() => update({ [key(c)]: { clearCooldown: true } })}>{t("Resume now")}</Button>}
+                  {!c.cooldownUntil && account && account.state !== "ok" && (!!h?.needAccount || account.state === "expired") && (
+                    <Button size="sm" onClick={() => setSettings({ catalog: c, signIn: true })}>{t("Sign in…")}</Button>
+                  )}
                 </div>
                 <Switch checked={c.enabled} onChange={(v) => update({ [key(c)]: { enabled: v } })} label={<span className="sr-only">{t("On")}</span>} />
                 <Menu
@@ -264,7 +282,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
                   label={<><MoreHorizontal className="size-4" /><span className="sr-only">{t("More for {source}", { source: c.displayName })}</span></>}
                   items={[
                     { label: tr("Browse this catalog"), onSelect: () => nav(`/sources/browse?catalog=${encodeURIComponent(c.id)}`) },
-                    { label: tr("Catalog settings…"), onSelect: () => setSettings(c), hidden: !module.capabilities.includes("preferences") },
+                    { label: tr("Catalog settings…"), onSelect: () => setSettings({ catalog: c }), hidden: !module.capabilities.includes("preferences") },
                     { section: tr("Request speed") },
                     ...speeds.map((s) => ({
                       label: tr(s.label),
@@ -314,7 +332,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
           </div>
         )}
       </section>
-      {settings && <SourceSettings moduleId={settings.moduleId} sourceId={settings.id} title={settings.displayName} onClose={() => setSettings(null)} />}
+      {opened && <SourceSettings moduleId={opened.catalog.moduleId} sourceId={opened.catalog.id} title={opened.catalog.displayName} signIn={opened.signIn} onClose={closeSettings} />}
       {reviewing && <CustomOrderReview seriesIds={customSeries.map((s) => s.id)} onClose={() => setReviewing(false)} />}
     </div>
   );

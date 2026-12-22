@@ -29,7 +29,7 @@ export function SourcesPage() {
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const mods = modules ?? [];
-  const moduleId = Number(params.get("module") ?? 0);
+  const moduleId = Number(params.get("module") ?? params.get("account")?.split(":")[0] ?? 0);
   const current = mods.find((m) => m.id === moduleId) ?? mods[0];
   const [switching, setSwitching] = useState(false);
   const { data: catalogs } = useCatalogs();

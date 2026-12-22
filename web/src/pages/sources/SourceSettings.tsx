@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
 import { ErrorBox, Input, Loading, Modal, Select, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
+import { SourceAccount, useSourceAccounts } from "./SourceAccount";
 
 /**
  * SourceSettings edits one catalog's own settings (its language, its content
- * rating, whichever server it reads from — whatever the site offers).
+ * rating, whichever server it reads from — whatever the site offers) and,
+ * where the site has one, the account it is read with.
  */
-export function SourceSettings({ moduleId, sourceId, title, onClose }: { moduleId: number; sourceId: string; title: string; onClose: () => void }) {
+export function SourceSettings({ moduleId, sourceId, title, signIn, onClose }: { moduleId: number; sourceId: string; title: string; signIn?: boolean; onClose: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const key = ["prefs", moduleId, sourceId];
@@ -16,6 +18,9 @@ export function SourceSettings({ moduleId, sourceId, title, onClose }: { moduleI
     queryKey: key,
     queryFn: () => unwrap(api.GET("/api/v1/sources/{moduleId}/{sourceId}/preferences", { params: { path: { moduleId, sourceId } } })),
   });
+  const account = useSourceAccounts().get(`${moduleId}:${sourceId}`);
+  const health = useQuery({ queryKey: ["catalogs-health"], queryFn: () => unwrap(api.GET("/api/v1/catalogs/health")), staleTime: 30_000, enabled: !!account });
+  const waiting = (Array.isArray(health.data) ? health.data : []).find((h) => h.moduleId === moduleId && h.sourceId === sourceId)?.needAccount ?? 0;
   const set = async (position: number, type: string, value: unknown) => {
     try {
       await unwrap(api.PUT("/api/v1/sources/{moduleId}/{sourceId}/preferences", { params: { path: { moduleId, sourceId } }, body: { position, type, value } }));
@@ -28,7 +33,8 @@ export function SourceSettings({ moduleId, sourceId, title, onClose }: { moduleI
     <Modal open onClose={onClose} title={`${title} settings`}>
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
-      {data?.length === 0 && <p className="text-sm text-muted">{t("This source has no settings.")}</p>}
+      {account && <div className="mb-4"><SourceAccount account={account} waiting={waiting} startOpen={signIn} /></div>}
+      {data?.length === 0 && !account && <p className="text-sm text-muted">{t("This source has no settings.")}</p>}
       <div className="flex flex-col gap-4">
         {data
           ?.filter((p) => p.visible)
