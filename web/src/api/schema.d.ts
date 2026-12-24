@@ -7344,7 +7344,7 @@ export interface components {
         Metadata: {
             comicInfoScore: boolean;
             /** @enum {string} */
-            libraryScore: "average" | "primary" | "off";
+            libraryScore: "average" | "primary" | "off" | "anilist" | "kitsu" | "mangadex" | "mangalib" | "mangaupdates" | "shikimori";
             mapToPrimary: boolean;
         };
         MetadataCover: {
@@ -8969,6 +8969,9 @@ export interface components {
                 [key: string]: string;
             };
             locks?: string[];
+            lookups?: {
+                [key: string]: string;
+            };
             provenance?: {
                 [key: string]: string;
             };

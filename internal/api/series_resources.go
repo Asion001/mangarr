@@ -363,7 +363,11 @@ func (s *Server) libraryScore(ctx context.Context, md model.SeriesMetadata) *flo
 	switch cfg.LibraryScore {
 	case settings.ScoreOff:
 		return nil
-	case settings.ScorePrimary:
+	case settings.ScoreAverage, "":
+	default: // the picked provider's first, then by priority
+		if p := cfg.ScoreProvider(); p != "" {
+			order = append(order, p)
+		}
 		for _, m := range s.app.Metadata.Modules() {
 			order = append(order, m.Provider)
 		}

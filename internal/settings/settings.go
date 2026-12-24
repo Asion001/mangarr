@@ -191,8 +191,9 @@ func DefaultDuplicates() Duplicates { return Duplicates{AutoGroup: true} }
 type Metadata struct {
 	MapToPrimary bool `json:"mapToPrimary" desc:"Look a title found at a lower metadata provider up at the primary one (the first by priority) too, so its info comes from the primary one first."`
 	// LibraryScore is the score on library cards: the providers' average,
-	// the primary provider's (then the next by priority), or none.
-	LibraryScore string `json:"libraryScore" enum:"average,primary,off" desc:"Score shown in the library: the average of the providers, the primary provider's, or none."`
+	// the primary provider's or a named provider's (then the next by
+	// priority), or none.
+	LibraryScore string `json:"libraryScore" enum:"average,primary,off,anilist,kitsu,mangadex,mangalib,mangaupdates,shikimori" desc:"Score shown in the library: the average of the providers, the primary provider's, one provider's by name (such as mangalib), or none."`
 	// ComicInfoScore writes the score to ComicInfo.xml as CommunityRating.
 	ComicInfoScore bool `json:"comicInfoScore" desc:"Write the score to ComicInfo.xml as CommunityRating (0–5), for Komga, Kavita and reading apps."`
 }
@@ -203,6 +204,16 @@ const (
 	ScorePrimary = "primary"
 	ScoreOff     = "off"
 )
+
+// ScoreProvider is the provider picked by name for the library's score, ""
+// when the score isn't one provider's.
+func (m Metadata) ScoreProvider() string {
+	switch m.LibraryScore {
+	case ScoreAverage, ScorePrimary, ScoreOff:
+		return ""
+	}
+	return m.LibraryScore
+}
 
 func DefaultMetadata() Metadata {
 	return Metadata{MapToPrimary: true, LibraryScore: ScoreAverage, ComicInfoScore: true}

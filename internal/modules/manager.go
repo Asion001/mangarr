@@ -122,7 +122,7 @@ func (m *Manager) build(d model.ProviderDefinition) *Loaded {
 	inst, err := impl.New(Deps{
 		ID: d.ID, Name: d.Name, HTTP: hc,
 		Log:     m.log.With("module", d.Kind+"/"+d.Implementation, "instance", d.Name),
-		DataDir: m.dataDir,
+		DataDir: m.dataDir, SourceToken: m.sourceToken,
 	}, settings)
 	if err != nil {
 		l.Err = err
@@ -136,6 +136,18 @@ func (m *Manager) build(d model.ProviderDefinition) *Loaded {
 		l.Instance = dec(d, l.Instance)
 	}
 	return l
+}
+
+// sourceToken is the sign-in an active source module keeps for a catalog.
+func (m *Manager) sourceToken(sourceID string) string {
+	for _, l := range m.Active(KindSource) {
+		if s, ok := l.Raw.(SourceTokens); ok {
+			if t := s.SourceToken(sourceID); t != "" {
+				return t
+			}
+		}
+	}
+	return ""
 }
 
 // All returns every loaded definition (including disabled/broken), sorted.

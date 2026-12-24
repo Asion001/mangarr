@@ -113,7 +113,7 @@ export function ModulesPage({ kind }: { kind: string }) {
       />
       {kind === "notify" && <MessengerBots />}
       {kind === "metadata" && <MapToPrimary primary={primary?.name} />}
-      {kind === "metadata" && <Ratings primary={primary?.name} />}
+      {kind === "metadata" && <Ratings primary={primary} mods={mods ?? []} />}
       {kind === "notify" && (
         <div className="mb-3">
           <h2 className="text-base font-semibold">{tr("Broadcast targets")}</h2>
@@ -205,13 +205,26 @@ function MapToPrimary({ primary }: { primary?: string }) {
 }
 
 /** Ratings chooses which score the library shows, and whether ComicInfo gets it. */
-function Ratings({ primary }: { primary?: string }) {
+function Ratings({ primary, mods }: { primary?: ModuleResource; mods: ModuleResource[] }) {
   const cfg = useSettingsDoc<S["Metadata"]>("metadata");
   if (!cfg.value) return null;
   const v = cfg.value;
-  const choices: { value: S["Metadata"]["libraryScore"]; label: string; hint?: string }[] = [
+  type Score = S["Metadata"]["libraryScore"];
+  // every other working provider can be picked by name; a picked one stays listed when it is the primary or switched off
+  const named = new Map<string, string>();
+  for (const m of [...mods].sort((a, b) => a.priority - b.priority || a.id - b.id)) {
+    const picked = m.implementation === v.libraryScore;
+    if ((picked || (m.enabled && !m.error && m.implementation !== primary?.implementation)) && !named.has(m.implementation)) named.set(m.implementation, m.name);
+  }
+  if (!["average", "primary", "off"].includes(v.libraryScore) && !named.has(v.libraryScore)) named.set(v.libraryScore, v.libraryScore);
+  const choices: { value: Score; label: string; hint?: string }[] = [
     { value: "average", label: tr("Average of the providers"), hint: tr("Each score turned into 0–10, then averaged. Providers rated by fewer than 20 people are left out.") },
-    { value: "primary", label: tr("The primary provider's"), hint: tr("{primary}, then the next provider by priority when it has none.", { primary: primary ?? tr("The primary provider") }) },
+    { value: "primary", label: tr("The primary provider's"), hint: tr("{primary}, then the next provider by priority when it has none.", { primary: primary?.name ?? tr("The primary provider") }) },
+    ...[...named].map(([value, name]) => ({
+      value: value as Score,
+      label: name,
+      hint: value === v.libraryScore ? tr("Then the next provider by priority when it has none. Titles not linked to it yet are looked up there when their info is refreshed (once a day).") : undefined,
+    })),
     { value: "off", label: tr("Don't show scores on cards") },
   ];
   const locked = !!cfg.lock("libraryScore");

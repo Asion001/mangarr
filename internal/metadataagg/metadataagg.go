@@ -50,6 +50,9 @@ type Aggregator struct {
 	// HideAdult says whether searches leave adult (18+) titles out; off when
 	// nil.
 	HideAdult func(ctx context.Context) bool
+	// ScoreProvider names the provider picked for the library's score, ""
+	// when none is; titles not linked to it are looked up there.
+	ScoreProvider func(ctx context.Context) string
 }
 
 func New(m *modules.Manager, log *slog.Logger) *Aggregator { return &Aggregator{mods: m, log: log} }
@@ -362,7 +365,7 @@ func (a *Aggregator) ResolveLanguage(ctx context.Context, primary Ref, fallback 
 	if top := mods[0]; top.Def.ID != primary.ModuleID && a.mapToPrimary(ctx) && !slices.ContainsFunc(refs, func(r Ref) bool { return r.ModuleID == top.Def.ID }) {
 		// what the other providers found tells the primary one more than
 		// the match's own name: their ids and every name they know
-		if c, _, _ := a.findAt(ctx, top, known(parts)); c != nil {
+		if c, _, _, _ := a.findAt(ctx, top, known(parts)); c != nil {
 			if md, err := top.Instance.Get(ctx, c.ID); err == nil {
 				parts = append([]metadata.SeriesMetadata{*md}, parts...)
 				refs = append(refs, Ref{ModuleID: top.Def.ID, Provider: md.Provider, ID: md.ID})
@@ -445,14 +448,74 @@ func (a *Aggregator) FindAtPrimary(ctx context.Context, k Known) (c *Candidate, 
 	if len(mods) == 0 {
 		return nil, "", "", 0
 	}
-	c, how, score = a.findAt(ctx, mods[0], k)
+	c, how, score, _ = a.findAt(ctx, mods[0], k)
 	if c != nil && how == FoundByID {
 		detail = c.foundBy
 	}
 	return c, how, detail, score
 }
 
-func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module], k Known) (*Candidate, string, float64) {
+// SourceRefs are the providers' records that a title's source links point
+// at, for providers that are a catalog as well.
+func (a *Aggregator) SourceRefs(links []model.SeriesSource) []Ref {
+	var out []Ref
+	for _, m := range modules.ActiveAs[metadata.SourceLinked](a.mods, modules.KindMetadata) {
+		for _, l := range links {
+			if id := m.Instance.IDFromSource(l.SourceID, l.MangaURL); id != "" {
+				out = append(out, Ref{ModuleID: m.Def.ID, Provider: m.Def.Implementation, ID: id})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// ScoreModule is the provider picked for the library's score, nil when none
+// is picked or it is off.
+func (a *Aggregator) ScoreModule(ctx context.Context) *Module {
+	if a.ScoreProvider == nil {
+		return nil
+	}
+	picked := a.ScoreProvider(ctx)
+	for _, m := range a.Modules() {
+		if m.Provider == picked {
+			return &m
+		}
+	}
+	return nil
+}
+
+// LookupKey names a search at a provider in SeriesMetadata.Lookups: one made
+// as a guest doesn't count once the provider is signed in.
+func (a *Aggregator) LookupKey(m Module) string {
+	for _, x := range modules.ActiveAs[metadata.AccountReader](a.mods, modules.KindMetadata) {
+		if x.Def.ID == m.ID && x.Instance.SignedIn() {
+			return m.Provider + ":account"
+		}
+	}
+	return m.Provider
+}
+
+// FindAtModule looks a title up at one provider, by ids and then by names.
+// It returns nil without an error only when the provider was asked and
+// doesn't have it.
+func (a *Aggregator) FindAtModule(ctx context.Context, moduleID int64, k Known) (*Ref, error) {
+	for _, m := range modules.ActiveAs[metadata.Module](a.mods, modules.KindMetadata) {
+		if m.Def.ID != moduleID {
+			continue
+		}
+		c, _, _, err := a.findAt(ctx, m, k)
+		if c == nil {
+			return nil, err
+		}
+		return &Ref{ModuleID: c.ModuleID, Provider: c.Provider, ID: c.ID}, nil
+	}
+	return nil, errors.New("metadata module not found or disabled")
+}
+
+// findAt's error is why a title that wasn't found may still be there.
+func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module], k Known) (*Candidate, string, float64, error) {
+	var failed error
 	if el, ok := m.Instance.(metadata.ExternalLookup); ok {
 		keys := make([]string, 0, len(k.IDs))
 		for key := range k.IDs {
@@ -461,7 +524,7 @@ func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module
 		sort.Strings(keys)
 		for _, key := range keys {
 			if md, err := el.LookupExternal(ctx, key, k.IDs[key]); err == nil && md != nil && md.ID != "" {
-				return &Candidate{SeriesMetadata: *md, ModuleID: m.Def.ID, ModuleName: m.Def.Name, foundBy: key}, FoundByID, 1
+				return &Candidate{SeriesMetadata: *md, ModuleID: m.Def.ID, ModuleName: m.Def.Name, foundBy: key}, FoundByID, 1, nil
 			}
 		}
 	}
@@ -477,6 +540,7 @@ func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module
 	for _, q := range names[:min(len(names), 3)] {
 		list, err := m.Instance.Search(sctx, q, 5)
 		if err != nil {
+			failed = err
 			continue
 		}
 		for _, md := range withoutAdult(list, hide) {
@@ -497,10 +561,10 @@ func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module
 			}
 		}
 		if score >= NameThreshold {
-			return best, FoundByName, score
+			return best, FoundByName, score, nil
 		}
 	}
-	return nil, "", 0
+	return nil, "", 0, failed
 }
 
 // RefFor picks the first active metadata module that knows one of these
@@ -580,7 +644,11 @@ func (a *Aggregator) enrichFrom(ctx context.Context, m modules.Typed[metadata.Mo
 		want[Normalize(t)] = true
 	}
 	for _, c := range list {
-		if !want[Normalize(c.Title)] {
+		named := want[Normalize(c.Title)]
+		for _, t := range c.Titles { // its other main names (romanized, Russian)
+			named = named || want[Normalize(t)]
+		}
+		if !named {
 			continue
 		}
 		if primary.Year > 0 && c.Year > 0 && abs(primary.Year-c.Year) > 1 {

@@ -72,6 +72,18 @@ type ExternalLookup interface {
 	LookupExternal(ctx context.Context, provider, id string) (*SeriesMetadata, error)
 }
 
+// SourceLinked is implemented by providers that are a source catalog as
+// well, so a title following that catalog is already matched.
+type SourceLinked interface {
+	// IDFromSource is the provider's id of the title a source link points
+	// at, "" when the link is to another catalog.
+	IDFromSource(sourceID, mangaURL string) string
+}
+
+// AccountReader is implemented by providers that show more titles to a
+// signed-in account than to a guest.
+type AccountReader interface{ SignedIn() bool }
+
 // Cover is one of the covers a provider has for a series.
 type Cover struct {
 	URL string `json:"url"`

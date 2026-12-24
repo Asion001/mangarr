@@ -19,7 +19,7 @@ type Ref = { moduleId: number; provider: string; id: string };
 type Tab = "review" | "libraries" | "metadata" | "primary" | "auto" | "dismissed";
 type Primary = NonNullable<S["DuplicatesList"]["primary"]>;
 
-const providerName = (p: string) => ({ anilist: "AniList", shikimori: "Shikimori", mal: "MyAnimeList", mangaupdates: "MangaUpdates", kitsu: "Kitsu", mangadex: "MangaDex" })[p] ?? p;
+const providerName = (p: string) => ({ anilist: "AniList", shikimori: "Shikimori", mal: "MyAnimeList", mangaupdates: "MangaUpdates", kitsu: "Kitsu", mangadex: "MangaDex", mangalib: "MangaLib" })[p] ?? p;
 
 /** reason says in words why two titles look like one work. */
 function reason(r: Finding["reasons"][number]): string {

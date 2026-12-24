@@ -68,7 +68,7 @@ when it loads pages. mangarr itself speaks HTTP/1.1 and cleartext HTTP/2
 5. Settings → Metadata → *AniList* (and *Shikimori* for Russian titles and
    synopses, *MangaUpdates* for manhwa, manhua and novels AniList lacks,
    *MangaDex* for Ukrainian and other localized titles, *Kitsu* as another
-   fallback).
+   fallback, *MangaLib* for its readers' scores and Russian titles).
 6. Settings → Library servers → *Komga*:
    - URL `http://komga:25600`, an **admin** API key (Komga → Account →
      API keys).
@@ -174,7 +174,7 @@ its editions, so a chapter read in one language counts in the other.
 ### Metadata
 
 Settings → Metadata lists the providers (AniList, MangaUpdates, MangaDex,
-Kitsu, Shikimori) in priority order; the first one is the **primary**.
+Kitsu, Shikimori, MangaLib) in priority order; the first one is the **primary**.
 Searches ask them one at a time by priority, and a title's fields are merged
 from every provider it is linked to, with your own edits locked.
 
@@ -184,7 +184,11 @@ from every provider it is linked to, with your own edits locked.
   a refresh keeps them; *Back to automatic* hands them back.
 - **Ratings**: each provider's community score is kept on the title, and
   Settings → Metadata picks the score the library shows (the providers'
-  average, the primary's, or none), optionally written to ComicInfo.
+  average, the primary's, one you pick such as MangaLib, or none), optionally
+  written to ComicInfo. Titles not linked to the picked provider yet are looked
+  up there by name at their next daily refresh, or taken from the MangaLib
+  source they follow. MangaLib hides many titles (18+, licensed) from guests:
+  sign its catalog in (Sources) to get their scores too.
 - **Library check** (in the menu) finds duplicate titles, titles without
   metadata, titles linked only to lower providers (with what the primary
   has for them, to move them over in a batch), and titles kept in several

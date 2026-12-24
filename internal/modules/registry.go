@@ -51,6 +51,10 @@ type Closer interface{ Close() error }
 // settings, so logs and diagnostics can mask them.
 type SecretHolder interface{ Secrets() []string }
 
+// SourceTokens is implemented by source modules that keep sign-ins, for
+// Deps.SourceToken.
+type SourceTokens interface{ SourceToken(sourceID string) string }
+
 // Remover is implemented by instances with files of their own to delete when
 // their definition is.
 type Remover interface{ Removed() error }
@@ -62,6 +66,9 @@ type Deps struct {
 	HTTP    *http.Client
 	Log     *slog.Logger
 	DataDir string
+	// SourceToken is the sign-in the source modules keep for a catalog, ""
+	// when there is none (for a provider that is that site too).
+	SourceToken func(sourceID string) string
 }
 
 type Implementation struct {

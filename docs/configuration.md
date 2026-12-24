@@ -139,7 +139,7 @@ Read wherever the engine runs: in the server, or on a worker with the upscale ro
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `MANGARR_METADATA_MAP_TO_PRIMARY` | bool | `true` | Look a title found at a lower metadata provider up at the primary one (the first by priority) too, so its info comes from the primary one first. |
-| `MANGARR_METADATA_LIBRARY_SCORE` | string | `average` | Score shown in the library: the average of the providers, the primary provider's, or none. |
+| `MANGARR_METADATA_LIBRARY_SCORE` | string | `average` | Score shown in the library: the average of the providers, the primary provider's, one provider's by name (such as mangalib), or none. |
 | `MANGARR_METADATA_COMIC_INFO_SCORE` | bool | `true` | Write the score to ComicInfo.xml as CommunityRating (0–5), for Komga, Kavita and reading apps. |
 
 ### readsync
@@ -289,6 +289,13 @@ MANGARR_MODULE_KOMGA_API_KEY=...
 |---|---|---|
 | `_ENDPOINT` | string | API endpoint |
 | `_USER_AGENT` | string | User-Agent. MangaDex refuses requests without an identifiable User-Agent, and sends browser ones (Mozilla/...) to a bot check, so those are replaced by a plain one |
+
+### `metadata/mangalib` — MangaLib
+
+| Suffix | Type | Description |
+|---|---|---|
+| `_ENDPOINT` | string | API endpoint |
+| `_USER_AGENT` | string | User-Agent |
 
 ### `metadata/mangaupdates` — MangaUpdates
 

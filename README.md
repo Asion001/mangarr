@@ -58,8 +58,8 @@ draws them).
     (Keiyoushi extensions, FlareSolverr, extension manager, per-source
     settings) for the rest. Identities are portable `(sourceId, url)`, so
     *Switch engine* moves an existing library from one to the other.
-  - `metadata` — **AniList**, **MangaUpdates**, **MangaDex**, **Kitsu** and
-    **Shikimori**; searched by priority and merged field by field with
+  - `metadata` — **AniList**, **MangaUpdates**, **MangaDex**, **Kitsu**,
+    **Shikimori** and **MangaLib**; searched by priority and merged field by field with
     provenance and user locks, with community scores, and a *Library check*
     for duplicates, titles without metadata and titles kept in several
     libraries.

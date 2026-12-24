@@ -6941,7 +6941,13 @@
             "enum": [
               "average",
               "primary",
-              "off"
+              "off",
+              "anilist",
+              "kitsu",
+              "mangadex",
+              "mangalib",
+              "mangaupdates",
+              "shikimori"
             ],
             "type": "string"
           },
@@ -12394,6 +12400,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "lookups": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": "object"
           },
           "provenance": {
             "additionalProperties": {

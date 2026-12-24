@@ -58,6 +58,10 @@ func (a *App) wire(ctx context.Context) error {
 		cfg, _ := a.Settings.Sources(ctx)
 		return cfg.HideNSFW
 	}
+	a.Metadata.ScoreProvider = func(ctx context.Context) string {
+		cfg, _ := a.Settings.Metadata(ctx)
+		return cfg.ScoreProvider()
+	}
 	a.DLQueue = downloads.NewQueue(a.DB, a.Bus)
 	a.Searcher = downloads.NewSearcher(a.DB, a.DLQueue, log.With("component", "search"))
 	a.Refresher = refresh.New(a.DB, a.Bus, a.Modules, a.Settings, a.Searcher, a.Library, log.With("component", "refresh"))

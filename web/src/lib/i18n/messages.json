@@ -11495,6 +11495,10 @@
     "ru": "Основного источника",
     "uk": "Основного джерела"
   },
+  "Then the next provider by priority when it has none. Titles not linked to it yet are looked up there when their info is refreshed (once a day).": {
+    "ru": "Если там нет — следующий источник по приоритету. Тайтлы, ещё не связанные с ним, ищутся там при обновлении информации (раз в день).",
+    "uk": "Якщо там немає — наступне джерело за пріоритетом. Тайтли, ще не пов’язані з ним, шукаються там під час оновлення інформації (раз на день)."
+  },
   "{primary}, then the next provider by priority when it has none.": {
     "ru": "{primary}, а если там нет — следующий источник по приоритету.",
     "uk": "{primary}, а якщо там немає — наступне джерело за пріоритетом."

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -773,6 +774,8 @@ func (s *Service) RefreshMetadata(ctx context.Context, id int64) (bool, error) {
 	if len(refs) == 0 {
 		return false, nil
 	}
+	first := s.firstEdition(ctx, ser)
+	refs = append(refs, s.unlinkedRefs(ctx, ser, first == nil)...)
 	resolved, err := s.agg.ResolveRefs(ctx, refs, nil)
 	if err != nil {
 		if resolved != nil && dropGone(ser, resolved.Gone) {
@@ -785,7 +788,7 @@ func (s *Service) RefreshMetadata(ctx context.Context, id int64) (bool, error) {
 	if dropGone(ser, resolved.Gone) {
 		changed = true
 	}
-	if first := s.firstEdition(ctx, ser); first != nil {
+	if first != nil {
 		// the title's shared info is its first edition's; only the text is this one's
 		overlayShared(ser, first)
 		changed = sharedPrint(ser) != before
@@ -807,6 +810,61 @@ func (s *Service) RefreshMetadata(ctx context.Context, id int64) (bool, error) {
 	}
 	_, _ = s.ShareMetadata(ctx, ser.WorkID)
 	return changed, nil
+}
+
+// lookupAgain is how long a provider that didn't have a title isn't
+// searched for it again.
+const lookupAgain = 30 * 24 * time.Hour
+
+// unlinkedRefs are records of the title at providers it isn't linked to yet:
+// those its sources (any edition's) point at, and with byName the one found
+// at the provider picked for the library's score.
+func (s *Service) unlinkedRefs(ctx context.Context, ser *model.Series, byName bool) []metadataagg.Ref {
+	var links []model.SeriesSource
+	q := s.db.NewSelect().Model(&links).Column("source_id", "manga_url").Order("priority", "id")
+	if ser.WorkID != 0 {
+		q = q.Where("series_id IN (SELECT id FROM series WHERE work_id = ?)", ser.WorkID)
+	} else {
+		q = q.Where("series_id = ?", ser.ID)
+	}
+	if err := q.Scan(ctx); err != nil {
+		s.log.Warn("read the sources of a title", "series", ser.Title, "err", err)
+	}
+	md := &ser.Metadata
+	var refs []metadataagg.Ref
+	known := func(provider string) bool {
+		return md.ExternalIDs[provider] != "" || slices.ContainsFunc(refs, func(r metadataagg.Ref) bool { return r.Provider == provider })
+	}
+	for _, r := range s.agg.SourceRefs(links) {
+		if !known(r.Provider) {
+			refs = append(refs, r)
+		}
+	}
+	m := s.agg.ScoreModule(ctx)
+	if !byName || m == nil || known(m.Provider) {
+		return refs
+	}
+	key := s.agg.LookupKey(*m)
+	if time.Since(md.Lookups[key]) < lookupAgain {
+		return refs
+	}
+	k := metadataagg.Known{IDs: md.ExternalIDs, Year: md.Year, Format: md.Format,
+		Names: []string{ser.Title, md.Titles["en"], md.Titles[model.TitleRomanized], md.Titles["ru"]}}
+	k.Names = append(k.Names, md.AltTitles...)
+	found, err := s.agg.FindAtModule(ctx, m.ID, k)
+	switch {
+	case found != nil:
+		refs = append(refs, *found)
+		md.Lookups = nil // only the score's provider is searched for
+	case err != nil:
+		s.log.Debug("look a title up at the score's provider", "series", ser.Title, "provider", m.Provider, "err", err)
+	default:
+		if md.Lookups == nil {
+			md.Lookups = map[string]time.Time{}
+		}
+		md.Lookups[key] = time.Now().UTC()
+	}
+	return refs
 }
 
 // dropGone forgets the ids of providers that no longer have the series, so
@@ -850,7 +908,7 @@ func (s *Service) LinkMetadata(ctx context.Context, id int64, ref metadataagg.Re
 	if err != nil {
 		return nil, err
 	}
-	ser.Metadata.ExternalIDs = map[string]string{}
+	ser.Metadata.ExternalIDs, ser.Metadata.Lookups = map[string]string{}, nil
 	metadataagg.Apply(ser, resolved)
 	ser.SortTitle = naming.SortTitle(ser.Title)
 	ser.UpdatedAt = time.Now().UTC()

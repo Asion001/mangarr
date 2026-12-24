@@ -263,8 +263,8 @@ func (m *Module) expire(sourceID, token string) {
 	}
 }
 
-// tokenOf is the token a call to a site is about to use.
-func (m *Module) tokenOf(sourceID string) string {
+// SourceToken is the token a call to a site is about to use.
+func (m *Module) SourceToken(sourceID string) string {
 	m.signMu.Lock()
 	defer m.signMu.Unlock()
 	return m.signIns[sourceID].Token
@@ -274,7 +274,7 @@ func (m *Module) tokenOf(sourceID string) string {
 // ended, it is dropped and the call made once more as a guest, so an old
 // sign-in never costs what a guest can read.
 func signed[T any](m *Module, sourceID string, call func() (T, error)) (T, error) {
-	token := m.tokenOf(sourceID)
+	token := m.SourceToken(sourceID)
 	out, err := call()
 	if token != "" && errors.Is(err, sourcekit.ErrSignInExpired) {
 		m.expire(sourceID, token)

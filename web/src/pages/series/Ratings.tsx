@@ -13,6 +13,7 @@ const providerNames: Record<string, string> = {
   anilist: "AniList",
   mangaupdates: "MangaUpdates",
   mangadex: "MangaDex",
+  mangalib: "MangaLib",
   kitsu: "Kitsu",
   shikimori: "Shikimori",
 };

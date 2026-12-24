@@ -732,6 +732,10 @@ type SeriesMetadata struct {
 	Ratings       map[string]Rating `json:"ratings,omitempty"`
 	Format        string            `json:"format,omitempty"` // manga | manhwa | manhua | comic | oneshot
 	TotalChapters int               `json:"totalChapters,omitempty"`
+	// Lookups are when providers were last searched for the title and didn't
+	// have it (see metadataagg.LookupKey), so they aren't asked again on
+	// every refresh.
+	Lookups map[string]time.Time `json:"lookups,omitempty"`
 	// Provenance maps a field name to the module that supplied it ("anilist", "source", "user").
 	Provenance map[string]string `json:"provenance,omitempty"`
 	// Locks lists fields the user edited; refreshes do not overwrite them.
