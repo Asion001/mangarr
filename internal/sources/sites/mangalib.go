@@ -253,17 +253,17 @@ func (m *mangalib) Details(ctx context.Context, ref sourcekit.Ref) (sourcekit.De
 
 func mangalibStatus(id int, label string) string {
 	switch id {
-	case 1:
+	case 1, 3: // 3: announced
 		return sourcekit.StatusOngoing
 	case 2:
 		return sourcekit.StatusCompleted
-	case 3:
-		return sourcekit.StatusHiatus
 	case 4:
+		return sourcekit.StatusHiatus
+	case 5:
 		return sourcekit.StatusCancelled
 	}
 	switch strings.ToLower(strings.TrimSpace(label)) {
-	case "онгоинг":
+	case "онгоинг", "анонс":
 		return sourcekit.StatusOngoing
 	case "завершён", "завершен":
 		return sourcekit.StatusCompleted

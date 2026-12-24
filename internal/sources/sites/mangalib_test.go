@@ -143,6 +143,16 @@ func TestMangaLib(t *testing.T) {
 	}
 }
 
+// TestMangaLibStatus: the ids as the site's own list of statuses names them.
+func TestMangaLibStatus(t *testing.T) {
+	for id, want := range map[int]string{1: sourcekit.StatusOngoing, 2: sourcekit.StatusCompleted, 3: sourcekit.StatusOngoing,
+		4: sourcekit.StatusHiatus, 5: sourcekit.StatusCancelled} {
+		if got := mangalibStatus(id, ""); got != want {
+			t.Errorf("status %d is %q, want %q", id, got, want)
+		}
+	}
+}
+
 // TestMangaLibSlug: a link is stored as "<id>--<slug>", which is what keeps
 // it working when the site renames a manga.
 func TestMangaLibSlug(t *testing.T) {
