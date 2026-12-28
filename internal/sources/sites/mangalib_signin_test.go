@@ -156,3 +156,149 @@ func TestMangaLibSignIn(t *testing.T) {
 		t.Fatalf("jwt expiry %v", at)
 	}
 }
+
+// TestMangaLibGuestFirst: the account is used only for what the site hides
+// from guests.
+func TestMangaLibGuestFirst(t *testing.T) {
+	const berserk, spinOff, naruto = `{"id":1,"name":"Berserk","slug_url":"1--berserk"}`, `{"id":2,"name":"Berserk Memorial","slug_url":"2--memorial"}`, `{"id":3,"name":"Naruto","rus_name":"Наруто","slug_url":"3--naruto"}`
+	var signed []string // the calls made with the account
+	guests, broken := 0, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		in := r.Header.Get("Authorization") != ""
+		if in {
+			signed = append(signed, r.URL.Path)
+		} else {
+			guests++
+		}
+		body := ""
+		switch q := r.URL.Query(); r.URL.Path {
+		case "/api/manga":
+			body = `{"data":[` + spinOff + `],"meta":{"has_next_page":true}}`
+			if q.Get("q") == "наруто" || q.Get("q") == "" {
+				body = `{"data":[` + naruto + `]}`
+			} else if in {
+				body = `{"data":[` + berserk + `,` + spinOff + `]}`
+			}
+			if in && broken {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+		case "/api/latest-updates":
+			body = `{"data":[` + naruto + `]}`
+		case "/api/constants":
+			body = mlConstantsJSON
+		case "/api/manga/3--naruto":
+			body = mlDetailsJSON
+		case "/api/manga/3--naruto/chapters":
+			body = mlChaptersJSON
+		case "/api/manga/3--naruto/chapter":
+			if q.Get("number") == "1" {
+				body = mlPagesJSON
+			}
+		case "/api/manga/4--announced":
+			body = mlDetailsJSON
+		case "/api/manga/4--announced/chapters":
+			body = `{"data":[]}`
+		case "/api/manga/1--berserk":
+			if in {
+				body = mlDetailsJSON
+			}
+		case "/api/manga/1--berserk/chapters":
+			body = `{"data":[]}`
+			if in {
+				body = mlChaptersJSON
+			}
+		case "/api/manga/1--berserk/chapter":
+			if in && q.Get("number") == "1" {
+				body = mlPagesJSON
+			}
+		}
+		if body == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	m, ctx := &mangalib{c: sourcekit.NewClient(srv.Client()), site: "https://mangalib.example", api: srv.URL, title: "en", server: "main"}, context.Background()
+	m.UseToken(mlToken)
+	used := func(what string, want ...string) {
+		t.Helper()
+		if fmt.Sprint(signed) != fmt.Sprint(want) {
+			t.Errorf("%s: the account was used for %v, want %v", what, signed, want)
+		}
+		signed, guests = nil, 0
+	}
+
+	ref := sourcekit.Ref{URL: "/3--naruto"}
+	if _, err := m.Details(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Chapters(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Pages(ctx, sourcekit.PageRef{URL: "/3--naruto/chapter?number=1&volume=1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Pages(ctx, sourcekit.PageRef{URL: "/3--naruto/chapter?number=9&volume=1"}); err == nil || errors.Is(err, sourcekit.ErrNeedsAccount) {
+		t.Errorf("a removed chapter: %v", err)
+	}
+	if _, err := m.Details(ctx, sourcekit.Ref{URL: "/99--removed"}); err == nil || errors.Is(err, sourcekit.ErrNeedsAccount) {
+		t.Errorf("a removed title: %v", err)
+	}
+	if _, err := m.Chapters(ctx, sourcekit.Ref{URL: "/4--announced"}); !errors.Is(err, sourcekit.ErrNotFound) {
+		t.Errorf("a title without chapters: %v", err)
+	}
+	if _, err := m.Popular(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Latest(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	used("titles guests see")
+
+	// a hidden title's list can be asked for first: it is empty, not refused
+	hidden := sourcekit.Ref{URL: "/1--berserk"}
+	if chs, err := m.Chapters(ctx, hidden); err != nil || len(chs) != 3 {
+		t.Fatalf("chapters of a hidden title: %v %+v", err, chs)
+	}
+	used("a hidden title's chapters", "/api/manga/1--berserk/chapters")
+	if _, err := m.Details(ctx, hidden); err != nil {
+		t.Fatal(err)
+	}
+	if guests != 0 {
+		t.Errorf("asked %d times as a guest for a title known to be hidden", guests)
+	}
+	used("a hidden title", "/api/manga/1--berserk")
+	if _, err := m.Pages(ctx, sourcekit.PageRef{URL: "/1--berserk/chapter?number=9&volume=1"}); err == nil || errors.Is(err, sourcekit.ErrNeedsAccount) || errors.Is(err, sourcekit.ErrSignInExpired) {
+		t.Errorf("a removed chapter of a hidden title: %v", err)
+	}
+	signed = nil
+
+	search := func(q string, page int, want string) {
+		t.Helper()
+		res, err := m.Search(ctx, q, page)
+		var got []string
+		for _, x := range res.Mangas {
+			got = append(got, x.Title)
+		}
+		if err != nil || strings.Join(got, ", ") != want {
+			t.Errorf("search %q page %d: %v %v, want %s", q, page, err, got, want)
+		}
+		if q == "Berserk" && !res.HasNext {
+			t.Errorf("search %q page %d lost the next page", q, page)
+		}
+	}
+	search("наруто", 1, "Naruto")
+	search("", 1, "Naruto")
+	search("Berserk", 2, "Berserk Memorial")
+	used("searches a guest can answer")
+	search("Berserk", 1, "Berserk, Berserk Memorial")
+	used("a search that may leave a title out", "/api/manga")
+	broken = true
+	search("Berserk", 1, "Berserk Memorial")
+	m.UseToken("")
+	signed = nil
+	search("Berserk", 1, "Berserk Memorial")
+	used("signed out")
+}

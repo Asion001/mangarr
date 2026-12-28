@@ -129,7 +129,7 @@ func (s *Server) registerSeriesAdd() {
 			if lang == "" {
 				lang = uiLanguage(in.AcceptLanguage)
 			}
-			cands, shown, skipped, errs := s.app.Metadata.SearchFirst(ctx, in.Query, lang, 10, in.ModuleID)
+			cands, shown, skipped, errs := s.app.Metadata.SearchFirst(metadata.ByPerson(ctx), in.Query, lang, 10, in.ModuleID)
 			out := &struct{ Body LookupResponse }{}
 			out.Body.Results, out.Body.Errors, out.Body.Skipped = []LookupResult{}, []string{}, skipped
 			if out.Body.Skipped == nil {

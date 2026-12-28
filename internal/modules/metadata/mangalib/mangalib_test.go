@@ -108,28 +108,64 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// TestSignIn: the catalog's account goes to the site's own API, never to
-// another endpoint.
+// TestSignIn: the catalog's account reads only what guests can't, for a
+// person, and never goes to another endpoint.
 func TestSignIn(t *testing.T) {
-	sent := ""
+	var signed []string
 	m := &Module{s: &Settings{Endpoint: defaultEndpoint + "/"}, token: func(id string) string {
 		if id != sourceID {
 			t.Errorf("asked for the account of %q", id)
 		}
 		return "tok"
 	}, http: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
-		sent = r.Header.Get("Authorization")
+		auth := r.Header.Get("Authorization")
+		if auth != "" {
+			signed = append(signed, auth+" "+r.URL.Path)
+		}
 		rec := httptest.NewRecorder()
-		_, _ = rec.WriteString(`{"data":[]}`)
+		switch {
+		case r.URL.Path == "/api/manga" && auth != "":
+			_, _ = rec.WriteString(`{"data":[{"name":"Berserk","slug_url":"1--berserk"},{"name":"Berserk Memorial","slug_url":"2--memorial"}]}`)
+		case r.URL.Path == "/api/manga":
+			_, _ = rec.WriteString(`{"data":[{"name":"Berserk Memorial","slug_url":"2--memorial"}]}`)
+		case r.URL.Path == "/api/manga/2--memorial", r.URL.Path == "/api/manga/1--berserk" && auth != "":
+			_, _ = rec.WriteString(`{"data":{"name":"X","slug_url":"1--x"}}`)
+		case strings.HasSuffix(r.URL.Path, "/chapters") && !strings.Contains(r.URL.Path, "removed"):
+			_, _ = rec.WriteString(`{"data":[]}`)
+		default:
+			rec.WriteHeader(http.StatusNotFound)
+		}
 		return rec.Result(), nil
 	})}}
-	if _, err := m.Search(context.Background(), "x", 1); err != nil || sent != "Bearer tok" || !m.SignedIn() {
-		t.Errorf("signed in as %q (%v)", sent, err)
+	ctx := context.Background()
+	person := metadata.ByPerson(ctx)
+	search := func(ctx context.Context, q string, want int, account ...string) {
+		t.Helper()
+		signed = nil
+		if list, err := m.Search(ctx, q, 5); err != nil || len(list) != want || !reflect.DeepEqual(signed, account) {
+			t.Errorf("%s: %d results, signed in for %v (%v)", q, len(list), signed, err)
+		}
 	}
+	search(ctx, "Berserk", 1)
+	search(person, "berserk memorial", 1)
+	search(person, "Berserk", 2, "Bearer tok /api/manga")
+
+	signed = nil
+	if _, err := m.Get(ctx, "2--memorial"); err != nil || signed != nil {
+		t.Errorf("a title guests see: signed in for %v (%v)", signed, err)
+	}
+	if _, err := m.Get(ctx, "6--removed"); !errors.Is(err, metadata.ErrNotFound) || signed != nil {
+		t.Errorf("a removed title: signed in for %v (%v)", signed, err)
+	}
+	if _, err := m.Get(ctx, "1--berserk"); err != nil || len(signed) != 1 {
+		t.Errorf("a hidden title: signed in for %v (%v)", signed, err)
+	}
+	if _, err := m.Get(ctx, "5--banned"); !errors.Is(err, ErrHidden) {
+		t.Errorf("hidden from the account too: %v", err)
+	}
+
 	m.s.Endpoint = "https://elsewhere.example"
-	if _, err := m.Search(context.Background(), "x", 1); err != nil || strings.Contains(sent, "tok") || m.SignedIn() {
-		t.Errorf("sent %q elsewhere (%v)", sent, err)
-	}
+	search(person, "Berserk", 1)
 }
 
 func TestIDFromSource(t *testing.T) {

@@ -844,8 +844,7 @@ func (s *Service) unlinkedRefs(ctx context.Context, ser *model.Series, byName bo
 	if !byName || m == nil || known(m.Provider) {
 		return refs
 	}
-	key := s.agg.LookupKey(*m)
-	if time.Since(md.Lookups[key]) < lookupAgain {
+	if time.Since(md.Lookups[m.Provider]) < lookupAgain {
 		return refs
 	}
 	k := metadataagg.Known{IDs: md.ExternalIDs, Year: md.Year, Format: md.Format,
@@ -862,7 +861,7 @@ func (s *Service) unlinkedRefs(ctx context.Context, ser *model.Series, byName bo
 		if md.Lookups == nil {
 			md.Lookups = map[string]time.Time{}
 		}
-		md.Lookups[key] = time.Now().UTC()
+		md.Lookups[m.Provider] = time.Now().UTC()
 	}
 	return refs
 }

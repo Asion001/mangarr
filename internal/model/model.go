@@ -733,7 +733,7 @@ type SeriesMetadata struct {
 	Format        string            `json:"format,omitempty"` // manga | manhwa | manhua | comic | oneshot
 	TotalChapters int               `json:"totalChapters,omitempty"`
 	// Lookups are when providers were last searched for the title and didn't
-	// have it (see metadataagg.LookupKey), so they aren't asked again on
+	// have it, by provider, so they aren't asked again on
 	// every refresh.
 	Lookups map[string]time.Time `json:"lookups,omitempty"`
 	// Provenance maps a field name to the module that supplied it ("anilist", "source", "user").

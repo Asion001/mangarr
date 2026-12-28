@@ -485,17 +485,6 @@ func (a *Aggregator) ScoreModule(ctx context.Context) *Module {
 	return nil
 }
 
-// LookupKey names a search at a provider in SeriesMetadata.Lookups: one made
-// as a guest doesn't count once the provider is signed in.
-func (a *Aggregator) LookupKey(m Module) string {
-	for _, x := range modules.ActiveAs[metadata.AccountReader](a.mods, modules.KindMetadata) {
-		if x.Def.ID == m.ID && x.Instance.SignedIn() {
-			return m.Provider + ":account"
-		}
-	}
-	return m.Provider
-}
-
 // FindAtModule looks a title up at one provider, by ids and then by names.
 // It returns nil without an error only when the provider was asked and
 // doesn't have it.

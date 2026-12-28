@@ -48,8 +48,10 @@ type mangalib struct {
 	mu      sync.Mutex
 	servers map[string]string
 	fetched time.Time
-	// token signs the API calls in ("" = guest); see mangalib_signin.go.
-	token string
+	// token is the account's sign-in ("" = none) and hidden the titles known
+	// to need it, with when that was seen; see mangalib_signin.go.
+	token  string
+	hidden map[string]time.Time
 }
 
 func (m *mangalib) Info() sourcekit.Info {
@@ -143,17 +145,23 @@ func (m *mangalib) manga(x mangalibManga) sourcekit.Manga {
 	return sourcekit.Manga{URL: "/" + x.SlugURL, ID: strconv.FormatInt(x.ID, 10), Title: m.pickTitle(x), CoverURL: cover}
 }
 
-// list reads one page of any listing endpoint.
+// mangalibList is one page of any listing endpoint.
+type mangalibList struct {
+	Data []mangalibManga `json:"data"`
+	Meta struct {
+		HasNext bool `json:"has_next_page"`
+	} `json:"meta"`
+}
+
 func (m *mangalib) list(ctx context.Context, path string, q url.Values) (sourcekit.Results, error) {
-	var out struct {
-		Data []mangalibManga `json:"data"`
-		Meta struct {
-			HasNext bool `json:"has_next_page"`
-		} `json:"meta"`
-	}
+	var out mangalibList
 	if err := m.get(ctx, path, q, &out); err != nil {
 		return sourcekit.Results{}, err
 	}
+	return m.results(out), nil
+}
+
+func (m *mangalib) results(out mangalibList) sourcekit.Results {
 	res := sourcekit.Results{HasNext: out.Meta.HasNext}
 	for _, x := range out.Data {
 		if x.SlugURL == "" {
@@ -161,7 +169,7 @@ func (m *mangalib) list(ctx context.Context, path string, q url.Values) (sourcek
 		}
 		res.Mangas = append(res.Mangas, m.manga(x))
 	}
-	return res, nil
+	return res
 }
 
 func (m *mangalib) Search(ctx context.Context, query string, page int) (sourcekit.Results, error) {
@@ -169,7 +177,15 @@ func (m *mangalib) Search(ctx context.Context, query string, page int) (sourceki
 	if s := strings.TrimSpace(query); s != "" {
 		q.Set("q", s)
 	}
-	return m.list(ctx, "/api/manga", q)
+	var out mangalibList
+	err := m.get(ctx, "/api/manga", q, &out)
+	if err == nil && page <= 1 {
+		out, err = m.addHidden(ctx, query, q, out)
+	}
+	if err != nil {
+		return sourcekit.Results{}, err
+	}
+	return m.results(out), nil
 }
 
 func (m *mangalib) Popular(ctx context.Context, page int) (sourcekit.Results, error) {
@@ -226,8 +242,8 @@ func (m *mangalib) Details(ctx context.Context, ref sourcekit.Ref) (sourcekit.De
 			} `json:"rating"`
 		} `json:"data"`
 	}
-	if err := m.get(ctx, "/api/manga/"+slug, q, &out); err != nil {
-		return sourcekit.Details{}, m.hidden(ctx, slug, err)
+	if err := m.getTitle(ctx, slug, "/api/manga/"+slug, q, &out); err != nil {
+		return sourcekit.Details{}, err
 	}
 	if out.Data.SlugURL == "" {
 		return sourcekit.Details{}, fmt.Errorf("%w: %s", sourcekit.ErrNotFound, ref.URL)
@@ -344,7 +360,16 @@ func (m *mangalib) Chapters(ctx context.Context, ref sourcekit.Ref) ([]sourcekit
 			Branches []mangalibBranch `json:"branches"`
 		} `json:"data"`
 	}
-	if err := m.get(ctx, "/api/manga/"+slug+"/chapters", nil, &out); err != nil {
+	path, token := "/api/manga/"+slug+"/chapters", m.currentToken()
+	var err error
+	if token == "" || !m.knownHidden(slug) {
+		err = m.get(ctx, path, nil, &out)
+	}
+	// a hidden title's list comes back empty to a guest, not as an error
+	if err == nil && len(out.Data) == 0 && token != "" && m.hiddenFromGuests(ctx, slug) {
+		err = m.getSigned(ctx, path, nil, token, &out)
+	}
+	if err != nil {
 		return nil, err
 	}
 	var chapters []sourcekit.Chapter
@@ -415,8 +440,8 @@ func (m *mangalib) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 			} `json:"pages"`
 		} `json:"data"`
 	}
-	if err := m.get(ctx, "/api/manga/"+slug+"/chapter", q, &out); err != nil {
-		return nil, m.hidden(ctx, slug, err)
+	if err := m.getTitle(ctx, slug, "/api/manga/"+slug+"/chapter", q, &out); err != nil {
+		return nil, err
 	}
 	server, err := m.imageServer(ctx)
 	if err != nil {

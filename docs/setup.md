@@ -103,7 +103,14 @@ links to both.
 - **An account for a site that hides titles.** Without one a catalog is read
   as a guest. MangaLib hides some titles from guests; System → Status and the
   catalog's row then say how many of your series need an account. An admin
-  signs in once for the whole server, in the catalog's settings: sign in at
+  signs in once for the whole server, in the catalog's settings. The account is
+  used as little as possible: everything is read as a guest, and only the
+  titles MangaLib hides are read with the account (their details, chapters and
+  page lists). Guests aren't told when a search leaves a title out, so the
+  account searches once more when no result has exactly the name searched for;
+  MangaLib as a metadata provider does that only for searches a person makes.
+  Chapters the account has bought aren't read unless the title is hidden.
+  To sign in: sign in at
   mangalib.me in a computer browser, open the developer tools (F12) →
   Application (Storage in Firefox) → Local Storage, and paste the value of
   `auth`. mangarr keeps only the access token from it, in a file of the data

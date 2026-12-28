@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/metadata"
 	"github.com/Asion001/mangarr/internal/sources/sourcekit"
+	"github.com/Asion001/mangarr/internal/titlematch"
 )
 
 const (
@@ -37,7 +39,7 @@ const (
 )
 
 // sourceID is MangaLib as a catalog, whose links name the title here too and
-// whose account this module reads with.
+// whose account reads the titles hidden from guests.
 var sourceID = sourcekit.KeiyoushiID("MangaLib", "ru", 1)
 
 type Settings struct {
@@ -124,7 +126,7 @@ var ErrHidden = errors.New("mangalib: shown to signed-in accounts only")
 // or the settings test sees the real state (and a success ends the pause).
 func (m *Module) Test(ctx context.Context) error {
 	var out json.RawMessage
-	err := m.fetch(ctx, "/api/manga", url.Values{"q": {"One Piece"}, "site_id[]": {siteID}}, &out)
+	err := m.fetch(ctx, "/api/manga", url.Values{"q": {"One Piece"}, "site_id[]": {siteID}}, "", &out)
 	m.backoff.Record(err)
 	return err
 }
@@ -146,8 +148,22 @@ func (m *Module) SearchLanguage(ctx context.Context, q, language string, limit i
 	var out struct {
 		Data []manga `json:"data"`
 	}
-	if err := m.call(ctx, "/api/manga", values, &out); err != nil {
+	if err := m.call(ctx, "/api/manga", values, "", &out); err != nil {
 		return nil, err
+	}
+	// Guests aren't told that a title was left out. The account looks only
+	// for a person, and only when nothing goes by the name searched for.
+	if t := m.account(); t != "" && metadata.AskedByPerson(ctx) && !anyNamed(out.Data, q) {
+		guest := out.Data
+		out.Data = nil
+		if err := m.call(ctx, "/api/manga", values, t, &out); err != nil {
+			out.Data = nil // what a guest finds still stands
+		}
+		for _, x := range guest {
+			if !slices.ContainsFunc(out.Data, func(y manga) bool { return y.SlugURL == x.SlugURL }) {
+				out.Data = append(out.Data, x)
+			}
+		}
 	}
 	res := []metadata.SeriesMetadata{}
 	for _, x := range out.Data {
@@ -156,6 +172,14 @@ func (m *Module) SearchLanguage(ctx context.Context, q, language string, limit i
 		}
 	}
 	return res, nil
+}
+
+// anyNamed reports whether a title goes by exactly this name.
+func anyNamed(list []manga, name string) bool {
+	want := titlematch.Normalize(name)
+	return slices.ContainsFunc(list, func(x manga) bool {
+		return slices.ContainsFunc([]string{x.Name, x.RusName, x.EngName}, func(n string) bool { return titlematch.Normalize(n) == want })
+	})
 }
 
 func (m *Module) Get(ctx context.Context, id string) (*metadata.SeriesMetadata, error) {
@@ -174,16 +198,23 @@ func (m *Module) GetLanguage(ctx context.Context, id, language string) (*metadat
 	var out struct {
 		Data manga `json:"data"`
 	}
-	err := m.call(ctx, path, url.Values{"fields[]": {"eng_name", "otherNames", "summary", "genres", "releaseDate", "rate", "rate_avg"}}, &out)
+	fields := url.Values{"fields[]": {"eng_name", "otherNames", "summary", "genres", "releaseDate", "rate", "rate_avg"}}
+	err := m.call(ctx, path, fields, "", &out)
 	if errors.Is(err, metadata.ErrNotFound) {
 		// a hidden title answers 404 like a removed one, but still has a
 		// chapter list, which comes back empty; saying so keeps its link
 		var chapters struct {
 			Data []json.RawMessage `json:"data"`
 		}
-		switch e := m.call(ctx, path+"/chapters", nil, &chapters); {
+		switch e := m.call(ctx, path+"/chapters", nil, "", &chapters); {
 		case e == nil:
-			return nil, ErrHidden
+			t := m.account()
+			if t == "" {
+				return nil, ErrHidden
+			}
+			if err = m.call(ctx, path, fields, t, &out); errors.Is(err, metadata.ErrNotFound) {
+				return nil, ErrHidden // from this account too
+			}
 		case !errors.Is(e, metadata.ErrNotFound):
 			return nil, e // can't tell: not a reason to drop the link
 		}
@@ -221,11 +252,11 @@ func (m *Module) IDFromSource(source, mangaURL string) string {
 	return ""
 }
 
-func (m *Module) call(ctx context.Context, path string, q url.Values, out any) error {
+func (m *Module) call(ctx context.Context, path string, q url.Values, token string, out any) error {
 	if err := m.backoff.Check(); err != nil {
 		return err
 	}
-	err := m.fetch(ctx, path, q, out)
+	err := m.fetch(ctx, path, q, token, out)
 	m.backoff.Record(err)
 	return err
 }
@@ -260,10 +291,8 @@ func (m *Module) account() string {
 	return m.token(sourceID)
 }
 
-// SignedIn reports whether titles hidden from guests can be found.
-func (m *Module) SignedIn() bool { return m.account() != "" }
-
-func (m *Module) fetch(ctx context.Context, path string, q url.Values, out any) error {
+// fetch reads from the API, as a guest without a token.
+func (m *Module) fetch(ctx context.Context, path string, q url.Values, token string, out any) error {
 	if err := m.pace(ctx); err != nil {
 		return err
 	}
@@ -279,8 +308,8 @@ func (m *Module) fetch(ctx context.Context, path string, q url.Values, out any) 
 	req.Header.Set("User-Agent", m.s.UserAgent)
 	req.Header.Set("Site-Id", siteID)
 	req.Header.Set("Referer", siteURL+"/")
-	if t := m.account(); t != "" {
-		req.Header.Set("Authorization", "Bearer "+t)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := m.http.Do(req)
 	if err != nil {
@@ -437,5 +466,4 @@ var (
 	_ metadata.LanguageSearcher = (*Module)(nil)
 	_ metadata.LanguageGetter   = (*Module)(nil)
 	_ metadata.SourceLinked     = (*Module)(nil)
-	_ metadata.AccountReader    = (*Module)(nil)
 )

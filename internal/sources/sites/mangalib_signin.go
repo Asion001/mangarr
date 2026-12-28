@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Asion001/mangarr/internal/sources/sourcekit"
 )
@@ -136,35 +137,148 @@ func (m *mangalib) request(path string, q url.Values, token string) sourcekit.Re
 	return r
 }
 
-// get reads from the API with the account, when there is one.
+// The account is used as little as possible, so it doesn't stand out to the
+// site: everything is read as a guest, and only what the site hides from
+// guests is read again with the account.
+
+// mangalibHiddenFor is how long a title is remembered as hidden, and so read
+// with the account right away.
+const mangalibHiddenFor = 24 * time.Hour
+
+// get reads from the API as a guest.
 func (m *mangalib) get(ctx context.Context, path string, q url.Values, out any) error {
-	token := m.currentToken()
+	return m.c.JSON(ctx, m.request(path, q, ""), out)
+}
+
+// getSigned reads from the API with the account.
+func (m *mangalib) getSigned(ctx context.Context, path string, q url.Values, token string, out any) error {
 	err := m.c.JSON(ctx, m.request(path, q, token), out)
 	var se *sourcekit.StatusError
-	if token != "" && asStatusError(err, &se) && se.Code == http.StatusUnauthorized {
+	if asStatusError(err, &se) && se.Code == http.StatusUnauthorized {
 		return sourcekit.ErrSignInExpired
 	}
 	return err
 }
 
-// hidden tells a title the site hides from one it doesn't have. Both answer
-// 404, but a hidden title still has a chapter list, which comes back empty.
-func (m *mangalib) hidden(ctx context.Context, slug string, err error) error {
-	var se *sourcekit.StatusError
-	if !asStatusError(err, &se) || se.Code != http.StatusNotFound {
+// getTitle reads something of one title: as a guest, or with the account
+// when the site hides the title from guests.
+func (m *mangalib) getTitle(ctx context.Context, slug, path string, q url.Values, out any) error {
+	token := m.currentToken()
+	if token == "" || !m.knownHidden(slug) {
+		err := m.get(ctx, path, q, out)
+		if !isNotFound(err) || !m.emptyList(ctx, slug, "") {
+			return err
+		}
+		m.setHidden(slug, true)
+		if token == "" {
+			return sourcekit.ErrNeedsAccount
+		}
+	}
+	err := m.getSigned(ctx, path, q, token, out)
+	if !isNotFound(err) {
 		return err
 	}
-	token := m.currentToken()
+	if !m.emptyList(ctx, slug, token) { // removed, or only this chapter is
+		m.setHidden(slug, false)
+		return err
+	}
+	// the site answers an ended sign-in as it does a guest
+	if _, e := m.CheckToken(ctx, token); errors.Is(e, sourcekit.ErrUnauthorized) {
+		return sourcekit.ErrSignInExpired
+	}
+	return sourcekit.ErrNeedsAccount
+}
+
+// emptyList reports whether a title that answers 404 is hidden, not removed:
+// a hidden one still has a chapter list, which comes back empty.
+func (m *mangalib) emptyList(ctx context.Context, slug, token string) bool {
 	var chapters struct {
 		Data []json.RawMessage `json:"data"`
 	}
-	if e := m.c.JSON(ctx, m.request("/api/manga/"+slug+"/chapters", nil, token), &chapters); e != nil || len(chapters.Data) > 0 {
-		return err
+	err := m.c.JSON(ctx, m.request("/api/manga/"+slug+"/chapters", nil, token), &chapters)
+	return err == nil && len(chapters.Data) == 0
+}
+
+// hiddenFromGuests tells a hidden title from one without chapters, whose
+// lists both come back empty.
+func (m *mangalib) hiddenFromGuests(ctx context.Context, slug string) bool {
+	if m.knownHidden(slug) {
+		return true
 	}
-	if token != "" {
-		if _, e := m.CheckToken(ctx, token); errors.Is(e, sourcekit.ErrUnauthorized) {
-			return sourcekit.ErrSignInExpired
+	var out json.RawMessage
+	if !isNotFound(m.get(ctx, "/api/manga/"+slug, nil, &out)) {
+		return false
+	}
+	m.setHidden(slug, true)
+	return true
+}
+
+func (m *mangalib) knownHidden(slug string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	at, ok := m.hidden[slug]
+	return ok && time.Since(at) < mangalibHiddenFor
+}
+
+func (m *mangalib) setHidden(slug string, hidden bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !hidden {
+		delete(m.hidden, slug)
+		return
+	}
+	if m.hidden == nil {
+		m.hidden = map[string]time.Time{}
+	}
+	m.hidden[slug] = time.Now()
+}
+
+// addHidden adds the titles a guest's search leaves out without a word. The
+// account searches only when no result goes by the name searched for, and
+// only once: its first page, put before the guest's.
+func (m *mangalib) addHidden(ctx context.Context, query string, q url.Values, guest mangalibList) (mangalibList, error) {
+	token, want := m.currentToken(), plainName(query)
+	if token == "" || want == "" {
+		return guest, nil
+	}
+	for _, x := range guest.Data {
+		for _, name := range []string{x.Name, x.RusName, x.EngName} {
+			if plainName(name) == want {
+				return guest, nil
+			}
 		}
 	}
-	return sourcekit.ErrNeedsAccount
+	var all mangalibList
+	if err := m.getSigned(ctx, "/api/manga", q, token, &all); err != nil {
+		if errors.Is(err, sourcekit.ErrSignInExpired) {
+			return guest, err
+		}
+		return guest, nil // what a guest finds still stands
+	}
+	seen := map[string]bool{}
+	for _, x := range all.Data {
+		seen[x.SlugURL] = true
+	}
+	for _, x := range guest.Data {
+		if !seen[x.SlugURL] {
+			all.Data = append(all.Data, x)
+		}
+	}
+	all.Meta = guest.Meta // the next pages are the guest's
+	return all, nil
+}
+
+// plainName is a name's letters and digits, to compare names by.
+func plainName(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+func isNotFound(err error) bool {
+	var se *sourcekit.StatusError
+	return asStatusError(err, &se) && se.Code == http.StatusNotFound
 }

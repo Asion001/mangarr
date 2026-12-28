@@ -80,10 +80,6 @@ type SourceLinked interface {
 	IDFromSource(sourceID, mangaURL string) string
 }
 
-// AccountReader is implemented by providers that show more titles to a
-// signed-in account than to a guest.
-type AccountReader interface{ SignedIn() bool }
-
 // Cover is one of the covers a provider has for a series.
 type Cover struct {
 	URL string `json:"url"`
@@ -127,6 +123,20 @@ type Recommendations struct {
 // recommended titles for a series.
 type Recommender interface {
 	Recommendations(ctx context.Context, id string) (*Recommendations, error)
+}
+
+type byPersonKey struct{}
+
+// ByPerson marks a search as one a person is waiting for. A provider with an
+// account may use it then, but not for the searches mangarr makes by itself.
+func ByPerson(ctx context.Context) context.Context {
+	return context.WithValue(ctx, byPersonKey{}, true)
+}
+
+// AskedByPerson reports whether ctx came from ByPerson.
+func AskedByPerson(ctx context.Context) bool {
+	asked, _ := ctx.Value(byPersonKey{}).(bool)
+	return asked
 }
 
 type withoutAdultKey struct{}
