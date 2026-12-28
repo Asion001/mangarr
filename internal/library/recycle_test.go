@@ -258,6 +258,8 @@ func TestRecycleCleanedFolderAndBusy(t *testing.T) {
 			t.Fatal(restored)
 		}
 		dir := filepath.Dir(path)
+		adder := int64(77)
+		s.AddedBy, s.AddedVia = &adder, model.ViaManual
 		if _, err := l.Recycle(ctx, dir, "", false, RecycleInfo{Series: s, Reason: "series_deleted"}); err != nil {
 			t.Fatal(err)
 		}
@@ -277,6 +279,10 @@ func TestRecycleCleanedFolderAndBusy(t *testing.T) {
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)
+		}
+		var back model.Series
+		if err := d.NewSelect().Model(&back).Where("id = ?", sid).Scan(ctx); err != nil || back.AddedBy == nil || *back.AddedBy != adder || back.AddedVia != model.ViaManual {
+			t.Fatalf("restored series lost who added it: %+v %v", back, err)
 		}
 		var files []model.ChapterFile
 		if err := d.NewSelect().Model(&files).Where("series_id = ?", sid).Scan(ctx); err != nil || len(files) != 1 || files[0].ProcessParams != "original-settings" {

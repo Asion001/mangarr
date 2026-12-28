@@ -8,6 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/model"
@@ -113,9 +114,11 @@ func (s *Service) adopt(ctx context.Context, pv *model.Series, req AddRequest) (
 	ser.AddOptions = model.AddOptions{Pending: true, Monitor: orDefault(req.Monitor, model.MonitorAll), LatestCount: req.LatestCount,
 		FromChapter: req.FromChapter, SearchMissing: req.SearchMissing}
 	ser.AddedAt, ser.UpdatedAt = now, now
+	by := access.ActorFrom(ctx)
+	ser.AddedBy, ser.AddedVia = by.UserID, by.Via
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewUpdate().Model(&ser).Column("preview", "preview_seen_at", "monitored", "monitor_new", "profile_id", "root_folder_id", "path",
-			"reading_direction", "tags", "blocked_scanlators", "add_options", "added_at", "updated_at").WherePK().Exec(ctx); err != nil {
+			"reading_direction", "tags", "blocked_scanlators", "add_options", "added_at", "added_by", "added_via", "updated_at").WherePK().Exec(ctx); err != nil {
 			return err
 		}
 		var have []model.SeriesSource

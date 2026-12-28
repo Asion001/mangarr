@@ -667,6 +667,8 @@ type Series struct {
 	// (in addition to the profile's patterns).
 	BlockedScanlators   []string   `bun:"blocked_scanlators,notnull" json:"blockedScanlators,omitempty"`
 	AddedAt             time.Time  `bun:"added_at,notnull" json:"addedAt"`
+	AddedBy             *int64     `bun:"added_by" json:"-"`          // who added it; nil when nobody did or it isn't known
+	AddedVia            string     `bun:"added_via,notnull" json:"-"` // how (Via*), "" for titles from before this was recorded
 	UpdatedAt           time.Time  `bun:"updated_at,notnull" json:"updatedAt"`
 	LastMetadataRefresh *time.Time `bun:"last_metadata_refresh" json:"lastMetadataRefresh,omitempty"`
 	// Preview marks a title opened from search without adding it: chapters

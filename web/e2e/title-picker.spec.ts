@@ -28,7 +28,7 @@ async function mock(page: Page, onWork: (body: unknown) => void) {
     }
     if (path.endsWith("/series/7")) return route.fulfill({ json: russian });
     if (path.endsWith("/api/v1/series")) return route.fulfill({ json: library });
-    if (path.endsWith("/history")) return route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50 } });
+    if (path.endsWith("/history")) return route.fulfill({ json: { items: [{ id: 1, seriesId: 2, eventType: "imported", sourceTitle: "Chapter 1", data: {}, createdAt: "2026-09-20T00:00:00Z", requestedBy: { kind: "user", name: "Mika", via: "request" } }], total: 1, page: 1, pageSize: 50 } });
     if (path.endsWith("/health")) return route.fulfill({ json: { checks: [] } });
     return route.fulfill({ json: [] });
   });
@@ -57,6 +57,7 @@ test("grouping an edition searches the library by any name, sorted, with the sam
 test("the History title filter is a search with covers", async ({ page }) => {
   await mock(page, () => {});
   await page.goto("/activity/history");
+  await expect(page.getByRole("cell", { name: "Mika, by request" })).toBeVisible();
   await page.getByRole("button", { name: "All titles" }).click();
   await page.getByRole("combobox", { name: "Search titles…" }).fill("ber");
   await page.getByRole("option", { name: /Berserk/ }).click();

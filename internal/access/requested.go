@@ -10,10 +10,28 @@ import (
 // request's own principal: a command's or a job's requester, a reader, the
 // person whose request is being fulfilled.
 func WithBy(ctx context.Context, by model.RequestedBy) context.Context {
+	if _, ok := ctx.Value(startedKey{}).(model.RequestedBy); !ok {
+		ctx = context.WithValue(ctx, startedKey{}, by)
+	}
 	return context.WithValue(ctx, byKey{}, by)
 }
 
-type byKey struct{}
+type (
+	byKey      struct{}
+	startedKey struct{} // the outermost WithBy: who started the command
+)
+
+// ActorFrom is who is doing the work, even when it is for someone else (an
+// admin who approves a request adds the title, the requester asked for it):
+// the request's principal, else whoever started the command, else nobody.
+func ActorFrom(ctx context.Context) model.RequestedBy {
+	if From(ctx) == nil {
+		if by, ok := ctx.Value(startedKey{}).(model.RequestedBy); ok {
+			return by
+		}
+	}
+	return byPrincipal(From(ctx))
+}
 
 // ByFrom is who the work started with ctx is for: what WithBy said, else
 // the request's principal, else nobody (schedules, background work).
@@ -21,7 +39,10 @@ func ByFrom(ctx context.Context) model.RequestedBy {
 	if by, ok := ctx.Value(byKey{}).(model.RequestedBy); ok {
 		return by
 	}
-	p := From(ctx)
+	return byPrincipal(From(ctx))
+}
+
+func byPrincipal(p *Principal) model.RequestedBy {
 	switch {
 	case p == nil || p.Kind == KindWorker:
 		return model.RequestedBy{Via: model.ViaAuto}

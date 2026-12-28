@@ -15,6 +15,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/jobs"
@@ -163,6 +164,10 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 		ser.Tags = []int64{}
 	}
 	ser.BlockedScanlators = cleanNames(req.BlockedScanlators)
+	if !req.Preview { // opening a preview isn't adding it
+		by := access.ActorFrom(ctx)
+		ser.AddedBy, ser.AddedVia = by.UserID, by.Via
+	}
 	if req.Preview {
 		// nothing is monitored or downloaded, and new chapters stay unmonitored
 		seen := now

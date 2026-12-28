@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/model"
@@ -32,7 +33,7 @@ func TestPreviewStaysOutOfTheLibraryUntilAdded(t *testing.T) {
 			link := series.SourceLink{ModuleID: moduleID, SourceID: "paper", URL: "/tower", SourceName: "Paper Source", Lang: "en", Title: "Tower of Ash"}
 
 			pv, created, err := e.App.Series.Preview(e.Ctx, series.AddRequest{Title: "Tower of Ash", Language: "en", Sources: []series.SourceLink{link}})
-			if err != nil || !created || !pv.Preview || pv.Monitored {
+			if err != nil || !created || !pv.Preview || pv.Monitored || pv.AddedVia != "" {
 				t.Fatalf("preview: %+v created=%v err=%v", pv, created, err)
 			}
 			again, created, err := e.App.Series.Preview(e.Ctx, series.AddRequest{Title: "Tower of Ash", Sources: []series.SourceLink{link}})
@@ -84,10 +85,13 @@ func TestPreviewStaysOutOfTheLibraryUntilAdded(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			added, err := e.App.Series.Add(e.Ctx, series.AddRequest{Title: "Tower of Ash", Language: "en", Sources: []series.SourceLink{link},
+			added, err := e.App.Series.Add(access.WithBy(e.Ctx, access.ByUser(reader.ID, model.ViaManual)), series.AddRequest{Title: "Tower of Ash", Language: "en", Sources: []series.SourceLink{link},
 				Monitor: model.MonitorAll, SearchMissing: false})
 			if err != nil || added.ID != pv.ID || added.Preview || !added.Monitored {
 				t.Fatalf("adopt: %+v %v", added, err)
+			}
+			if got, err := e.App.Series.Get(e.Ctx, pv.ID); err != nil || got.AddedBy == nil || *got.AddedBy != reader.ID || got.AddedVia != model.ViaManual {
+				t.Fatalf("adopted preview added by %+v %v", got, err)
 			}
 			e.waitIdle(t)
 			var kept model.ChapterReadState

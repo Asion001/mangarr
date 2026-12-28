@@ -37,4 +37,7 @@ type RecycledFolder struct {
 	Chapters      []Chapter        `json:"chapters"`
 	Files         []ChapterFile    `json:"files"`
 	ProcessParams map[int64]string `json:"processParams"`
+	// who added the series, which its own JSON leaves out
+	AddedBy  *int64 `json:"addedBy,omitempty"`
+	AddedVia string `json:"addedVia,omitempty"`
 }

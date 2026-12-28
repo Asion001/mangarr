@@ -71,7 +71,7 @@ func (l *Library) recycle(ctx context.Context, path, seriesFolder string, keepOr
 		}
 		r.Kind = "folder"
 		if meta.Series != nil {
-			snap := &model.RecycledFolder{Series: *meta.Series, ProcessParams: map[int64]string{}}
+			snap := &model.RecycledFolder{Series: *meta.Series, ProcessParams: map[int64]string{}, AddedBy: meta.Series.AddedBy, AddedVia: meta.Series.AddedVia}
 			if err := l.db.NewSelect().Model(&snap.Chapters).Where("series_id = ?", meta.Series.ID).Scan(ctx); err != nil {
 				return "", err
 			}

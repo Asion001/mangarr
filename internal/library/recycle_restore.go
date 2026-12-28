@@ -241,6 +241,7 @@ func (l *Library) restoreFolder(ctx context.Context, r *model.RecycledFile, sour
 	} else if r.FolderSnapshot != nil {
 		series = r.FolderSnapshot.Series
 		series.ID, series.WorkID = 0, 0
+		series.AddedBy, series.AddedVia = r.FolderSnapshot.AddedBy, r.FolderSnapshot.AddedVia
 	} else {
 		return 0, fmt.Errorf("%w: folder has no series metadata", ErrRecycleConflict)
 	}

@@ -11,6 +11,7 @@ import { relative } from "../../lib/format";
 import { useListParam, useQueryParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
+import { asked, Requester } from "../../lib/requester";
 import { describe, useLiveProgress } from "../../lib/liveProgress";
 
 const tone = (s: string) => (s === "completed" ? "ok" : s === "failed" ? "err" : s === "paused" ? "warn" : s === "queued" ? "default" : "info");
@@ -247,6 +248,10 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
           </>
         )}
       </Td>
+      <Td className="whitespace-nowrap">
+        <Requester by={j.requestedBy} />
+        <div className="text-xs text-muted">{asked(j.requestedBy, j.createdAt)}</div>
+      </Td>
       <Td className="whitespace-nowrap text-muted">{relative(j.updatedAt)}</Td>
     </tr>
     );
@@ -399,6 +404,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
                 <Th>{t("Source")}</Th>
                 <Th>{t("Status")}</Th>
                 <Th>{t("Progress")}</Th>
+                <Th>{t("Requested")}</Th>
                 <Th>{t("Updated")}</Th>
               </tr>
             </thead>
@@ -489,7 +495,7 @@ function SeriesGroup({
             <input type="checkbox" aria-label={`Select ${title}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} />
           </Td>
         )}
-        <Td colSpan={6}>
+        <Td colSpan={7}>
           <button className="mr-2 text-muted" onClick={() => setOpen(!open)} aria-label={open ? tr("Collapse") : tr("Expand")}>
             {open ? "▾" : "▸"}
           </button>
@@ -533,6 +539,7 @@ function QueueCard({ manage, job, position, selected, onToggle, live, status }: 
             : <span className="text-xs text-muted">{relative(job.updatedAt)}</span>}
         </div>
         {job.error && <div className={`mt-1 truncate text-xs ${job.status === "failed" ? "text-err" : "text-warn"}`} title={job.error}>{job.error}</div>}
+        <div className="mt-2 text-xs text-muted"><Requester by={job.requestedBy} />{" · " + asked(job.requestedBy, job.createdAt)}</div>
       </div>
     </li>
   );

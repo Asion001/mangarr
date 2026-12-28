@@ -6,6 +6,7 @@ import { useSeriesList } from "../../api/queries";
 import { Badge, Button, ErrorBox, Loading, PageHeader, Select, Table, Td, Th } from "../../components/ui";
 import { dateTime } from "../../lib/format";
 import { TitlePicker } from "../../components/TitlePicker";
+import { how, Requester } from "../../lib/requester";
 import { useListParam } from "../../lib/urlState";
 
 const tone: Record<string, "ok" | "warn" | "err" | "info" | "default" | "accent"> = {
@@ -75,6 +76,7 @@ export function HistoryPage() {
                 <Th>{t("Series")}</Th>
                 <Th>{t("Release")}</Th>
                 <Th>{t("Details")}</Th>
+                <Th>{t("Requested by")}</Th>
                 <Th>{t("Date")}</Th>
               </tr>
             </thead>
@@ -95,6 +97,10 @@ export function HistoryPage() {
                       .filter(([, v]) => v && v !== "false")
                       .map(([k, v]) => `${k}: ${v}`)
                       .join(" · ")}
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    <Requester by={h.requestedBy} />
+                    {how(h.requestedBy) && <span className="text-muted">{", " + how(h.requestedBy)}</span>}
                   </Td>
                   <Td className="whitespace-nowrap text-muted">{dateTime(h.createdAt)}</Td>
                 </tr>

@@ -194,11 +194,15 @@ func testRequests(t *testing.T, dsn string) {
 	}
 
 	// the boss adds it: approved, and both follow the series
-	ser, err := e.App.Series.Add(ctx, series.AddRequest{Metadata: &metadataagg.Ref{ModuleID: meta.ID, Provider: "fakemeta", ID: "42"},
+	ser, err := e.App.Series.Add(e.App.Requests.For(access.With(ctx, pBoss), v.ID), series.AddRequest{Metadata: &metadataagg.Ref{ModuleID: meta.ID, Provider: "fakemeta", ID: "42"},
 		Sources:      []series.SourceLink{{ModuleID: src, SourceID: "A", URL: "/bl", SourceName: "Source A", Lang: "en"}},
 		RootFolderID: e.RFID, Monitor: model.MonitorNone, NoRefresh: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Ann asked for it, the boss added it
+	if ser.AddedBy == nil || *ser.AddedBy != admin.ID || ser.AddedVia != model.ViaManual {
+		t.Fatalf("added by %v %q", ser.AddedBy, ser.AddedVia)
 	}
 	if err := e.App.Requests.Link(ctx, v.ID, ser.ID, pBoss); err != nil {
 		t.Fatal(err)

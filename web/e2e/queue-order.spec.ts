@@ -6,6 +6,7 @@ const job = (id: number, status = "queued", seriesId = 1) => ({
   numberSort: id, sourceName: "Demo source", scanlator: "", status, rank: id * 1024, priority: 99,
   progress: 35, pagesDone: 7, pagesTotal: 20, attempt: 0, isUpgrade: false, error: "",
   createdAt: "2026-09-20T00:00:00Z", updatedAt: "2026-09-20T00:00:00Z",
+  requestedBy: id === 1 ? { kind: "user", name: "Mika", via: "reading" } : id === 3 ? { kind: "auto", via: "auto" } : { kind: "unknown" },
 });
 
 async function fixture(page: Page, options: { large?: boolean; conflict?: boolean; fail?: boolean } = {}) {
@@ -64,6 +65,9 @@ for (const mode of ["downloads", "processing"]) {
     await expect(row(page, 1).getByRole("cell").nth(1)).toHaveText("1");
     await expect(row(page, 3).getByRole("cell").nth(1)).toHaveText("3");
     await expect(row(page, 1).getByRole("button")).toHaveCount(0);
+    await expect(row(page, 1)).toContainText(/Mika.*, while reading/);
+    await expect(row(page, 3)).toContainText("Automatic");
+    await expect(row(page, 9)).toContainText("Not recorded");
     await expect(toolbar(page, "Up")).toBeDisabled();
     await expect(page.getByText("Nothing selected")).toBeVisible();
     await row(page, 2).getByRole("checkbox").check();
