@@ -13,6 +13,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/history"
@@ -63,7 +64,7 @@ type JobOptions struct {
 	PinRelease     bool
 }
 
-// EnqueueConfigured persists run-specific input and settings before dispatch can claim it.
+// EnqueueConfigured persists who asked (access.ByFrom), run-specific input and settings before dispatch can claim it.
 func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64, releaseID *int64, kind string, isUpgrade bool, priority int, options JobOptions) (*model.DownloadJob, bool, error) {
 	if preview, err := IsPreview(ctx, q.db, seriesID); err != nil {
 		return nil, false, err
@@ -87,7 +88,7 @@ func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64
 	now := time.Now().UTC()
 	job := &model.DownloadJob{Kind: kind, SeriesID: seriesID, ChapterID: chapterID, ReleaseID: releaseID, Status: model.JobQueued,
 		IsUpgrade: isUpgrade, Priority: priority, NotBefore: now, CreatedAt: now, UpdatedAt: now,
-		ProfileName: options.ProfileName, RecycledFileID: options.RecycledFileID, ConfigOverride: options.Config, ForceDownload: options.ForceDownload, PinRelease: options.PinRelease}
+		ProfileName: options.ProfileName, RecycledFileID: options.RecycledFileID, ConfigOverride: options.Config, ForceDownload: options.ForceDownload, PinRelease: options.PinRelease, By: access.ByFrom(ctx)}
 	err = q.orderTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		ranks, err := insertionRanks(ctx, tx, priority, 1)
 		if err != nil {
@@ -126,6 +127,12 @@ func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64
 // EnqueueReprocessFiles materializes planned processing in bounded bulk
 // inserts. Existing active chapter jobs win through the partial unique index.
 func (q *Queue) EnqueueReprocessFiles(ctx context.Context, files []model.ChapterFile, priority int) (int, error) {
+	return q.EnqueueReprocessFor(ctx, files, priority, nil)
+}
+
+// EnqueueReprocessFor is EnqueueReprocessFiles with who some chapters'
+// processing is for (by chapter id); the others go by ctx.
+func (q *Queue) EnqueueReprocessFor(ctx context.Context, files []model.ChapterFile, priority int, whose map[int64]model.RequestedBy) (int, error) {
 	const batchSize = 250
 	created := 0
 	now := time.Now().UTC()
@@ -133,8 +140,12 @@ func (q *Queue) EnqueueReprocessFiles(ctx context.Context, files []model.Chapter
 		end := min(start+batchSize, len(files))
 		jobs := make([]model.DownloadJob, 0, end-start)
 		for _, file := range files[start:end] {
+			by, ok := whose[file.ChapterID]
+			if !ok {
+				by = access.ByFrom(ctx)
+			}
 			jobs = append(jobs, model.DownloadJob{Kind: model.JobKindReprocess, SeriesID: file.SeriesID, ChapterID: file.ChapterID,
-				ReleaseID: file.ReleaseID, Status: model.JobQueued, IsUpgrade: true, Priority: priority, NotBefore: now, CreatedAt: now, UpdatedAt: now})
+				ReleaseID: file.ReleaseID, Status: model.JobQueued, IsUpgrade: true, Priority: priority, NotBefore: now, CreatedAt: now, UpdatedAt: now, By: by})
 		}
 		var added int64
 		err := q.orderTx(ctx, func(ctx context.Context, tx bun.Tx) error {
@@ -164,13 +175,29 @@ func (q *Queue) EnqueueReprocessFiles(ctx context.Context, files []model.Chapter
 	return created, nil
 }
 
+// JustDownloadedFor is who the downloads of a series that finished since
+// were for, by chapter id: the processing that follows is for them too.
+func (q *Queue) JustDownloadedFor(ctx context.Context, seriesID int64, since time.Time) (map[int64]model.RequestedBy, error) {
+	var jobs []model.DownloadJob
+	err := q.db.NewSelect().Model(&jobs).Column("chapter_id", "requested_by", "requested_via").
+		Where("series_id = ? AND kind = ? AND status = ? AND updated_at >= ?", seriesID, model.JobKindDownload, model.JobCompleted, since.UTC()).
+		OrderExpr("id").Scan(ctx)
+	out := map[int64]model.RequestedBy{}
+	for _, j := range jobs {
+		out[j.ChapterID] = j.By
+	}
+	return out, err
+}
+
 type JobView struct {
 	model.DownloadJob
-	SeriesTitle string  `json:"seriesTitle"`
-	Chapter     string  `json:"chapter"`
-	NumberSort  float64 `json:"numberSort"`
-	SourceName  string  `json:"sourceName"`
-	Scanlator   string  `json:"scanlator"`
+	// Requester is who asked for it, as the viewer may see it (set by the API).
+	Requester   *access.JobRequester `json:"requestedBy,omitempty" bun:"-"`
+	SeriesTitle string               `json:"seriesTitle"`
+	Chapter     string               `json:"chapter"`
+	NumberSort  float64              `json:"numberSort"`
+	SourceName  string               `json:"sourceName"`
+	Scanlator   string               `json:"scanlator"`
 	// Live is the progress of a running job (not stored).
 	Live *LiveProgress `json:"live,omitempty" bun:"-"`
 	// Worker is the machine doing it, when it isn't this one.

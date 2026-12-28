@@ -73,6 +73,24 @@ func TestReadAhead(t *testing.T) {
 					t.Fatalf("chapter %s not downloaded: %v", n, files)
 				}
 			}
+			// they are downloaded for the reader, and so says the history
+			var jobs []model.DownloadJob
+			_ = e.App.DB.NewSelect().Model(&jobs).Where("series_id = ?", ser.ID).Scan(e.Ctx)
+			var hist []model.History
+			_ = e.App.DB.NewSelect().Model(&hist).Where("series_id = ? AND event_type IN (?, ?)", ser.ID, model.HistoryGrabbed, model.HistoryImported).Scan(e.Ctx)
+			if len(jobs) != 3 || len(hist) != 6 {
+				t.Fatalf("%d jobs, %d history rows", len(jobs), len(hist))
+			}
+			for _, j := range jobs {
+				if j.By.UserID == nil || *j.By.UserID != rid || j.By.Via != model.ViaReading {
+					t.Fatalf("job %d requested by %+v", j.ID, j.By)
+				}
+			}
+			for _, h := range hist {
+				if h.By.UserID == nil || *h.By.UserID != rid || h.By.Via != model.ViaReading {
+					t.Fatalf("history %s requested by %+v", h.EventType, h.By)
+				}
+			}
 			var ch5 model.Chapter
 			_ = e.App.DB.NewSelect().Model(&ch5).Where("id = ?", list[4].ID).Scan(e.Ctx)
 			if ch5.Monitored || ch5.FileID != nil {

@@ -6714,7 +6714,7 @@ export interface components {
             checkedAt: string;
             checks: components["schemas"]["HealthCheck"][];
         };
-        History: {
+        HistoryItem: {
             /** Format: int64 */
             chapterId?: number;
             /** Format: date-time */
@@ -6725,6 +6725,7 @@ export interface components {
             eventType: string;
             /** Format: int64 */
             id: number;
+            requestedBy?: components["schemas"]["JobRequester"];
             /** Format: int64 */
             seriesId: number;
             sourceTitle: string;
@@ -6993,6 +6994,17 @@ export interface components {
             /** @description Who it's for */
             note?: string;
         };
+        JobRequester: {
+            /** @enum {string} */
+            kind: "user" | "other" | "deleted" | "admin" | "apikey" | "auto" | "unknown";
+            /** @description The person's name (kind user) */
+            name?: string;
+            /**
+             * @description reading: they read up to it; request: their request was approved
+             * @enum {string}
+             */
+            via?: "" | "manual" | "reading" | "request" | "apikey" | "auto";
+        };
         JobView: {
             /** Format: int64 */
             attempt: number;
@@ -7029,6 +7041,7 @@ export interface components {
             recycledFileId?: number;
             /** Format: int64 */
             releaseId?: number;
+            requestedBy?: components["schemas"]["JobRequester"];
             scanlator: string;
             /** Format: int64 */
             seriesId: number;
@@ -7756,7 +7769,7 @@ export interface components {
             languages: string[];
         };
         Page: {
-            items: components["schemas"]["History"][];
+            items: components["schemas"]["HistoryItem"][];
             /** Format: int64 */
             page: number;
             /** Format: int64 */

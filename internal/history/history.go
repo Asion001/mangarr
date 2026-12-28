@@ -7,15 +7,17 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
-// Record inserts a history row (errors are returned but callers usually log them).
+// Record inserts a history row (errors are returned but callers usually log
+// them). Who it is for comes from ctx (access.ByFrom).
 func Record(ctx context.Context, db bun.IDB, seriesID int64, chapterID *int64, event, sourceTitle string, data map[string]string) error {
 	if data == nil {
 		data = map[string]string{}
 	}
-	h := &model.History{SeriesID: seriesID, ChapterID: chapterID, EventType: event, SourceTitle: sourceTitle, Data: data, CreatedAt: time.Now().UTC()}
+	h := &model.History{SeriesID: seriesID, ChapterID: chapterID, EventType: event, SourceTitle: sourceTitle, Data: data, By: access.ByFrom(ctx), CreatedAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(h).Exec(ctx)
 	return err
 }
@@ -29,11 +31,16 @@ type Query struct {
 	PageSize  int
 }
 
+type HistoryItem struct {
+	model.History
+	Requester *access.JobRequester `json:"requestedBy,omitempty"`
+}
+
 type Page struct {
-	Items    []model.History `json:"items"`
-	Total    int             `json:"total"`
-	Page     int             `json:"page"`
-	PageSize int             `json:"pageSize"`
+	Items    []HistoryItem `json:"items"`
+	Total    int           `json:"total"`
+	Page     int           `json:"page"`
+	PageSize int           `json:"pageSize"`
 }
 
 func List(ctx context.Context, db bun.IDB, q Query) (*Page, error) {
@@ -69,8 +76,9 @@ func List(ctx context.Context, db bun.IDB, q Query) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	if items == nil {
-		items = []model.History{}
+	out := make([]HistoryItem, len(items))
+	for i := range items {
+		out[i].History = items[i]
 	}
-	return &Page{Items: items, Total: int(total), Page: q.Page, PageSize: q.PageSize}, nil
+	return &Page{Items: out, Total: int(total), Page: q.Page, PageSize: q.PageSize}, nil
 }

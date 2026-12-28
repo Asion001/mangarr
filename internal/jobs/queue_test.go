@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/jobs"
@@ -166,4 +168,39 @@ func TestExclusiveNotStarved(t *testing.T) {
 	if startedAfter.Load() != 0 {
 		t.Fatal("a later command ran before the exclusive one")
 	}
+}
+
+// TestCommandsKeepWhoAsked: what a command queues is for whoever pushed it,
+// and that survives the wait in the queue.
+func TestCommandsKeepWhoAsked(t *testing.T) {
+	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		q := jobs.NewQueue(d, events.NewBus(), slog.New(slog.DiscardHandler), 1)
+		got := make(chan model.RequestedBy, 2)
+		who := jobs.Definition{Name: "Who", Handler: func(ctx context.Context, _ *jobs.Run) error {
+			got <- access.ByFrom(ctx)
+			return nil
+		}}
+		q.Register(who)
+		asked := access.With(ctx, &access.Principal{Kind: access.KindUser, UserID: 7})
+		if _, err := q.Push(asked, "Who", map[string]any{"n": 1}, "manual"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.Push(ctx, "Who", map[string]any{"n": 2}, "scheduled"); err != nil {
+			t.Fatal(err)
+		}
+		// started again: the commands come back from the database
+		again := jobs.NewQueue(d, events.NewBus(), slog.New(slog.DiscardHandler), 1)
+		again.Register(who)
+		if err := again.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if by := <-got; by.UserID == nil || *by.UserID != 7 || by.Via != model.ViaManual {
+			t.Fatalf("pushed by a user: %+v", by)
+		}
+		if by := <-got; by.UserID != nil || by.Via != model.ViaAuto {
+			t.Fatalf("scheduled: %+v", by)
+		}
+	})
 }

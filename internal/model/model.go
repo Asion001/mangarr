@@ -968,7 +968,24 @@ const (
 // before everything queued in the background.
 const PriorityReading = 100
 
+// How work was asked for (RequestedBy.Via). Empty: from before it was recorded.
+const (
+	ViaManual  = "manual"
+	ViaReading = "reading" // someone opened the chapter or reads up to it
+	ViaRequest = "request" // their request was approved
+	ViaAPIKey  = "apikey"
+	ViaAuto    = "auto" // schedules and background work: nobody asked
+)
+
+// RequestedBy is who asked for work, and how. The API resolves it to a name
+// (access.JobRequester); the user id itself isn't sent.
+type RequestedBy struct {
+	UserID *int64 `bun:"requested_by" json:"-"`
+	Via    string `bun:"requested_via,notnull" json:"-"`
+}
+
 type DownloadJob struct {
+	By             RequestedBy    `bun:"embed:" json:"-"`
 	ProfileName    string         `bun:"profile_name,notnull" json:"profileName,omitempty"`
 	RecycledFileID *int64         `bun:"recycled_file_id" json:"recycledFileId,omitempty"`
 	ConfigOverride *ProfileConfig `bun:"config_override,type:jsonb" json:"configOverride,omitempty"`
@@ -1019,6 +1036,7 @@ const (
 
 type History struct {
 	bun.BaseModel `bun:"table:history"`
+	By            RequestedBy       `bun:"embed:" json:"-"`
 	ID            int64             `bun:"id,pk,autoincrement" json:"id"`
 	SeriesID      int64             `bun:"series_id,notnull" json:"seriesId"`
 	ChapterID     *int64            `bun:"chapter_id" json:"chapterId,omitempty"`
@@ -1052,6 +1070,7 @@ const (
 
 type Command struct {
 	bun.BaseModel `bun:"table:commands"`
+	By            RequestedBy    `bun:"embed:" json:"-"`
 	ID            int64          `bun:"id,pk,autoincrement" json:"id"`
 	Name          string         `bun:"name,notnull" json:"name"`
 	Body          map[string]any `bun:"body,notnull" json:"body"`

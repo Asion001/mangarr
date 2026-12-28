@@ -11,6 +11,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/backupimport"
 	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
@@ -141,7 +142,7 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 			return res, err
 		}
 		e := &entries[i]
-		merged, n, err := s.runEntry(ctx, imp, e, tags, added, resume)
+		merged, n, err := s.runEntry(s.entryFor(ctx, imp, e), imp, e, tags, added, resume)
 		switch {
 		case err != nil:
 			res.Failed++
@@ -204,6 +205,22 @@ func metaKey(md *model.ImportMetadata) string {
 		return ""
 	}
 	return md.Provider + ":" + md.ID
+}
+
+// entryFor says that what adding an entry starts is for whoever asked for the
+// title: the request it stands for, or the user whose library is imported.
+func (s *Service) entryFor(ctx context.Context, imp *model.Import, e *model.ImportEntry) context.Context {
+	if e.Data.RequestID != 0 {
+		var users []int64
+		if err := s.DB.NewSelect().Model((*model.RequestUser)(nil)).Column("user_id").Where("request_id = ?", e.Data.RequestID).
+			OrderExpr("created_at, user_id").Limit(1).Scan(ctx, &users); err == nil && len(users) > 0 {
+			return access.WithBy(ctx, access.ByUser(users[0], model.ViaRequest))
+		}
+	}
+	if imp.RequestedBy != nil {
+		return access.WithBy(ctx, access.ByUser(*imp.RequestedBy, model.ViaRequest))
+	}
+	return ctx
 }
 
 // runEntry adds (or merges) one entry. It returns whether it merged into an

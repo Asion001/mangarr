@@ -399,7 +399,7 @@ func (s *Service) Monitor(ctx context.Context, id int64, handler *access.Princip
 	}
 	s.Bus.Changed("series", "updated", seriesID)
 	if s.QueueSearch != nil {
-		if err := s.QueueSearch(ctx, seriesID); err != nil {
+		if err := s.QueueSearch(s.For(ctx, id), seriesID); err != nil {
 			return err
 		}
 	}
@@ -508,7 +508,7 @@ func (s *Service) add(ctx context.Context, id int64, handler *access.Principal) 
 		s.attemptFailed(ctx, id, "This request has no metadata to add it by; choose sources and add it.", nil)
 		return false
 	}
-	res, err := s.Series.AddEditions(ctx, add)
+	res, err := s.Series.AddEditions(s.For(ctx, id), add)
 	if err != nil && (res == nil || len(res.Editions) == 0) {
 		s.Log.Warn("request waits for a manager: couldn't add it", "request", r.Title, "err", err)
 		s.attemptFailed(ctx, id, "Automatic add failed.", err)
@@ -1054,6 +1054,16 @@ func (s *Service) chapterImported(seriesID int64) {
 		}
 		s.tell(s.requesters(ctx, r.ID), seriesID, "Available: "+title, "The first chapter of the series you asked for is here.")
 	}
+}
+
+// For says that what ctx starts is for whoever asked for a request first.
+func (s *Service) For(ctx context.Context, id int64) context.Context {
+	var users []int64
+	if err := s.DB.NewSelect().Model((*model.RequestUser)(nil)).Column("user_id").Where("request_id = ?", id).
+		OrderExpr("created_at, user_id").Limit(1).Scan(ctx, &users); err != nil || len(users) == 0 {
+		return ctx
+	}
+	return access.WithBy(ctx, access.ByUser(users[0], model.ViaRequest))
 }
 
 func (s *Service) requesters(ctx context.Context, id int64) []int64 {

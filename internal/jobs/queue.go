@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
@@ -168,7 +169,7 @@ func (q *Queue) Push(ctx context.Context, name string, body map[string]any, trig
 	}
 	q.mu.Unlock()
 
-	cmd := &model.Command{Name: name, Body: body, Status: model.CommandQueued, Trigger: trigger, QueuedAt: time.Now().UTC()}
+	cmd := &model.Command{Name: name, Body: body, Status: model.CommandQueued, Trigger: trigger, By: access.ByFrom(ctx), QueuedAt: time.Now().UTC()}
 	if _, err := q.db.NewInsert().Model(cmd).Exec(ctx); err != nil {
 		return nil, err
 	}
@@ -304,7 +305,7 @@ func (q *Queue) execute(ctx context.Context, cmd *model.Command, def Definition)
 		if def.Handler == nil {
 			return fmt.Errorf("no handler for %s", cmd.Name)
 		}
-		return def.Handler(ctx, run)
+		return def.Handler(access.WithBy(ctx, cmd.By), run) // what it queues is for whoever asked for it
 	}()
 
 	end := time.Now().UTC()

@@ -4856,7 +4856,7 @@
         ],
         "type": "object"
       },
-      "History": {
+      "HistoryItem": {
         "additionalProperties": false,
         "properties": {
           "chapterId": {
@@ -4879,6 +4879,9 @@
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/JobRequester"
           },
           "seriesId": {
             "format": "int64",
@@ -5728,6 +5731,43 @@
         ],
         "type": "object"
       },
+      "JobRequester": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "user",
+              "other",
+              "deleted",
+              "admin",
+              "apikey",
+              "auto",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The person's name (kind user)",
+            "type": "string"
+          },
+          "via": {
+            "description": "reading: they read up to it; request: their request was approved",
+            "enum": [
+              "",
+              "manual",
+              "reading",
+              "request",
+              "apikey",
+              "auto"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "JobView": {
         "additionalProperties": false,
         "properties": {
@@ -5809,6 +5849,9 @@
           "releaseId": {
             "format": "int64",
             "type": "integer"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/JobRequester"
           },
           "scanlator": {
             "type": "string"
@@ -8365,7 +8408,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/History"
+              "$ref": "#/components/schemas/HistoryItem"
             },
             "type": "array"
           },

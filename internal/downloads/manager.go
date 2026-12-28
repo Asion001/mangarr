@@ -13,6 +13,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/history"
@@ -165,7 +166,7 @@ func (m *Manager) failCrashedProcessing(ctx context.Context, live map[int64]bool
 			return err
 		}
 		chID := job.ChapterID
-		_ = history.Record(ctx, m.db, job.SeriesID, &chID, model.HistoryFailed, "", map[string]string{"error": ErrStoppedWhileProcessing.Error()})
+		_ = history.Record(access.WithBy(ctx, job.By), m.db, job.SeriesID, &chID, model.HistoryFailed, "", map[string]string{"error": ErrStoppedWhileProcessing.Error()})
 	}
 	return nil
 }

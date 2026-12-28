@@ -187,7 +187,11 @@ func (s *Server) registerSeriesAdd() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "series-add", Method: http.MethodPost, Path: "/api/v1/series", Tags: tags},
 		func(ctx context.Context, in *struct{ Body series.AddRequest }) (*struct{ Body SeriesResource }, error) {
-			ser, err := s.app.Series.Add(ctx, in.Body)
+			addCtx := ctx
+			if in.Body.RequestID > 0 {
+				addCtx = s.app.Requests.For(ctx, in.Body.RequestID)
+			}
+			ser, err := s.app.Series.Add(addCtx, in.Body)
 			var exists series.ExistsError
 			if err != nil && in.Body.RequestID > 0 && errors.As(err, &exists) {
 				// Retrying an add after the series row was committed but request
@@ -209,7 +213,11 @@ func (s *Server) registerSeriesAdd() {
 	huma.Register(s.api, huma.Operation{OperationID: "series-add-editions", Method: http.MethodPost, Path: "/api/v1/series/editions", Tags: tags,
 		Summary: "Add a title in one or more languages", Description: "Sources are split by language; each language becomes an edition in its own root folder."},
 		func(ctx context.Context, in *struct{ Body series.AddEditionsRequest }) (*struct{ Body AddEditionsResponse }, error) {
-			res, err := s.app.Series.AddEditions(ctx, in.Body)
+			addCtx := ctx
+			if in.Body.RequestID > 0 {
+				addCtx = s.app.Requests.For(ctx, in.Body.RequestID)
+			}
+			res, err := s.app.Series.AddEditions(addCtx, in.Body)
 			if err != nil && (res == nil || len(res.Editions) == 0) {
 				return nil, seriesError(err)
 			}

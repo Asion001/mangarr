@@ -136,6 +136,9 @@ func (s *Server) registerActivity() {
 				}
 			}
 			s.app.NameWorkers(ctx, p.Items)
+			if err := s.nameJobRequesters(ctx, p.Items); err != nil {
+				return nil, toHTTPError(err)
+			}
 			return &struct{ Body QueueResponse }{QueueResponse{QueuePage: *p, State: s.queueState(ctx)}}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "queue-bulk", Method: http.MethodPost, Path: "/api/v1/queue/bulk", Tags: tags,
@@ -229,7 +232,21 @@ func (s *Server) registerActivity() {
 			PageSize  int    `query:"pageSize" default:"50"`
 		}) (*struct{ Body *history.Page }, error) {
 			p, err := history.List(ctx, s.app.DB, history.Query{SeriesID: in.SeriesID, ChapterID: in.ChapterID, EventType: in.EventType, Sort: in.Sort, Page: in.Page, PageSize: in.PageSize})
-			return &struct{ Body *history.Page }{p}, toHTTPError(err)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			by := make([]model.RequestedBy, len(p.Items))
+			for i := range p.Items {
+				by[i] = p.Items[i].By
+			}
+			named, err := s.requesters(ctx, by)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			for i := range p.Items {
+				p.Items[i].Requester = &named[i]
+			}
+			return &struct{ Body *history.Page }{p}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "blocklist-list", Method: http.MethodGet, Path: "/api/v1/blocklist", Tags: tags},

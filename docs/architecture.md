@@ -79,6 +79,12 @@ interface table are in [modules.md](modules.md).
 
 ## Chapters and the pipeline
 
+Every download and processing job keeps who asked for it (`requested_by`,
+`requested_via`): the user, or nobody for schedules and background work.
+It travels in the context (`access.ByFrom`), through queued commands, and into
+history. A request's downloads belong to whoever asked for the title, and
+read-ahead's to the reader.
+
 Chapter states: `missing` (wanted when monitored) → `queued` → `downloading` →
 `processing` → `imported`, with `failed` beside them and `cleaned` for
 chapters deleted after everyone read them (never wanted again unless

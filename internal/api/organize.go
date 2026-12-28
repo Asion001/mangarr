@@ -115,7 +115,7 @@ func (s *Server) registerOrganize() {
 				}
 			}
 			if req.ProfileID != nil {
-				s.app.PushProcessBacklog("series-profile")
+				s.app.PushProcessBacklog(ctx, "series-profile")
 			}
 			s.app.Bus.Changed("series", "updated", 0)
 			return &struct{ Body EditorResult }{res}, nil

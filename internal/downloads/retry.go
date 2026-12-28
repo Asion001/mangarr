@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/history"
 	"github.com/Asion001/mangarr/internal/model"
@@ -133,7 +134,7 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 	}
 	if jc != nil {
 		chID := jc.chapter.ID
-		_ = history.Record(bg, m.db, jc.series.ID, &chID, model.HistoryFailed, "", map[string]string{"error": err.Error()})
+		_ = history.Record(access.WithBy(bg, job.By), m.db, jc.series.ID, &chID, model.HistoryFailed, "", map[string]string{"error": err.Error()})
 		m.bus.Publish(events.Event{Type: events.DownloadFailed, SeriesID: jc.series.ID, Payload: events.MessagePayload{
 			Title:   "Download failed",
 			Message: fmt.Sprintf("%s ch. %s: %v", jc.series.Title, jc.chapter.NumberKey, err)}})

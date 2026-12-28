@@ -9,6 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/history"
 	"github.com/Asion001/mangarr/internal/model"
 )
@@ -24,6 +25,7 @@ const readAheadRecent = 14 * 24 * time.Hour
 // for their profile are queued for processing ahead of the background
 // backlog (ProcessAhead). It returns how many downloads were queued.
 func (s *Service) ReadAhead(ctx context.Context, userID, seriesID int64) (int, error) {
+	ctx = access.WithBy(ctx, access.ByUser(userID, model.ViaReading))
 	cfg, err := s.Settings.Reading(ctx)
 	if err != nil || !cfg.ReadAhead.Enabled || cfg.ReadAhead.Chapters <= 0 || s.Downloads == nil {
 		return 0, err

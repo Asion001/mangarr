@@ -144,7 +144,7 @@ func (a *App) OfferWorkersUpscaler(ctx context.Context) {
 		return
 	}
 	a.Log.Info("added the upscaler that hands batches to the workers")
-	a.PushProcessBacklog("worker-online") // chapters that were waiting for one
+	a.PushProcessBacklog(context.Background(), "worker-online") // chapters that were waiting for one
 }
 
 // NameWorkers says which machine is doing each queued job, for the queue

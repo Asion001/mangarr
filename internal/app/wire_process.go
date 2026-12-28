@@ -170,7 +170,7 @@ func (a *App) wireProcess(ctx context.Context) error {
 		if pending != nil {
 			pending.Stop()
 		}
-		pending = time.AfterFunc(5*time.Second, func() { a.PushProcessBacklog("modules-changed") })
+		pending = time.AfterFunc(5*time.Second, func() { a.PushProcessBacklog(context.Background(), "modules-changed") })
 	})
 
 	// a chapter imported unprocessed (background timing) is queued for
@@ -218,8 +218,8 @@ func (a *App) processesOnWorkers(ctx context.Context) bool {
 }
 
 // PushProcessBacklog asks the backlog to look for work (e.g. after profile changes).
-func (a *App) PushProcessBacklog(trigger string) {
-	_, _ = a.Queue.Push(context.Background(), "ProcessBacklog", nil, trigger)
+func (a *App) PushProcessBacklog(ctx context.Context, trigger string) {
+	_, _ = a.Queue.Push(context.WithoutCancel(ctx), "ProcessBacklog", nil, trigger)
 }
 
 // processBacklog queues processing jobs for files whose profile settings
@@ -240,6 +240,14 @@ func (a *App) processBacklogSeries(ctx context.Context, seriesID int64) (int, er
 	}
 	queued := 0
 	now := time.Now().UTC()
+	// a chapter that was just downloaded is processed for whoever asked for it
+	var whose map[int64]model.RequestedBy
+	if seriesID > 0 {
+		var err error
+		if whose, err = a.DLQueue.JustDownloadedFor(ctx, seriesID, now.Add(-10*time.Minute)); err != nil {
+			return 0, err
+		}
+	}
 	for _, p := range profiles {
 		params := p.Config.ProcessParams()
 		if params == "" {
@@ -262,7 +270,7 @@ func (a *App) processBacklogSeries(ctx context.Context, seriesID int64) (int, er
 		if err := q.OrderExpr("imported_at DESC").Scan(ctx); err != nil {
 			return queued, err
 		}
-		created, err := a.DLQueue.EnqueueReprocessFiles(ctx, files, BacklogPriority)
+		created, err := a.DLQueue.EnqueueReprocessFor(ctx, files, BacklogPriority, whose)
 		queued += created
 		if err != nil {
 			return queued, err

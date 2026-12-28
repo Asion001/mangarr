@@ -10,6 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/comicinfo"
 	"github.com/Asion001/mangarr/internal/events"
@@ -199,7 +200,7 @@ func (m *Manager) importWith(ctx context.Context, jc *jobCtx, proc ProcessResult
 			src = jc.release.Name
 		}
 		chID := jc.chapter.ID
-		return history.Record(ctx, tx, jc.series.ID, &chID, event, src, map[string]string{
+		return history.Record(access.WithBy(ctx, jc.job.By), tx, jc.series.ID, &chID, event, src, map[string]string{
 			"path": rel, "size": strconv.FormatInt(res.Size, 10), "pages": strconv.Itoa(len(pages)),
 			"source": file.SourceName, "scanlator": file.Scanlator, "upscaled": strconv.FormatBool(upscaled),
 			"encoded": strconv.Itoa(proc.Encoded), "sizeOriginal": strconv.FormatInt(file.SizeOriginal, 10)})

@@ -282,7 +282,7 @@ func (s *Server) registerProcessing() {
 			if err := s.app.Processing.Guard.Resume(ctx); err != nil {
 				return nil, toHTTPError(err)
 			}
-			s.app.PushProcessBacklog("resumed")
+			s.app.PushProcessBacklog(ctx, "resumed")
 			return nil, nil
 		})
 

@@ -134,7 +134,7 @@ func (s *Server) registerSeries() {
 				return nil, seriesError(err)
 			}
 			if in.Body.ProfileID != nil {
-				s.app.PushProcessBacklog("series-profile") // the new profile may process differently
+				s.app.PushProcessBacklog(ctx, "series-profile") // the new profile may process differently
 			}
 			if err := s.moveAfterUpdate(ctx, before, *ser, in.Body); err != nil {
 				return nil, err

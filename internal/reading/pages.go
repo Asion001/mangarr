@@ -25,6 +25,7 @@ import (
 	_ "golang.org/x/image/webp"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/apitiming"
 	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/imagecheck"
@@ -402,6 +403,15 @@ func (s *Service) loadStream(ctx context.Context, ch model.Chapter) (*stream, er
 	return nil, lastErr
 }
 
+// readingBy is work for whoever reads with ctx.
+func readingBy(ctx context.Context) model.RequestedBy {
+	by := access.ByFrom(ctx)
+	if by.Via == model.ViaManual {
+		by.Via = model.ViaReading
+	}
+	return by
+}
+
 // downloadOnOpen queues an undownloaded chapter someone started reading.
 func (s *Service) downloadOnOpen(ctx context.Context, b *BookInfo) {
 	if s.Downloads == nil || b.File != nil {
@@ -411,6 +421,7 @@ func (s *Service) downloadOnOpen(ctx context.Context, b *BookInfo) {
 	if err != nil || !cfg.DownloadOnOpen {
 		return
 	}
+	ctx = access.WithBy(ctx, readingBy(ctx))
 	n, err := s.Downloads.EvaluateAt(ctx, b.EditionID, []int64{b.Chapter.ID}, true, model.PriorityReading)
 	if err != nil {
 		s.Log.Warn("download on open failed", "chapter", b.Chapter.ID, "error", err)

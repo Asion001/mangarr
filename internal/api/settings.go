@@ -448,7 +448,7 @@ func (s *Server) registerSettings() {
 				return nil, toHTTPError(err)
 			}
 			s.app.Bus.Changed("profile", "updated", p.ID)
-			s.app.PushProcessBacklog("profile-updated")
+			s.app.PushProcessBacklog(ctx, "profile-updated")
 			return &struct{ Body model.Profile }{p}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "profiles-process-estimate", Method: http.MethodGet, Path: "/api/v1/profiles/{id}/process-estimate", Tags: ptags,
