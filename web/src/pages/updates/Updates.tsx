@@ -12,6 +12,7 @@ import { languageName, relative } from "../../lib/format";
 import { useLiveUpdateStatus } from "../../lib/events";
 import { t } from "../../lib/i18n/core";
 import { useAccount } from "../../lib/account";
+import { requesterName } from "../../lib/requester";
 import { useListParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 
@@ -305,6 +306,7 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
       </Badge>
     </>
   );
+  const people = chapter ? "" : titlePeople(item);
   return (
     <div className={clsx("flex items-start gap-3 p-3 sm:items-center sm:p-4", !fresh && item.seen && "opacity-70")} {...swipe}>
       <span aria-hidden="true" className={clsx("mt-1.5 size-2 shrink-0 rounded-full sm:mt-0", fresh ? "bg-accent" : "bg-transparent")} />
@@ -328,8 +330,10 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
         </div>
         <p className="truncate text-sm text-muted">
           {chapter ? <>{t("Chapter") + " "}{item.number}{item.title ? ` · ${item.title}` : ""}</> : <span className="sm:hidden">{t("New title")}</span>}
+          {people && <span className="hidden sm:inline">{people}</span>}
           <span className="sm:hidden">{" · " + relative(item.at)}</span>
         </p>
+        {people && <p className="text-sm text-muted sm:hidden">{people}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-1 sm:hidden">
           {languages}
           {state}
@@ -340,6 +344,16 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
       <div className="hidden shrink-0 sm:block">{action("md")}</div>
     </div>
   );
+}
+
+/** titlePeople says who asked for a new title and who added it, when that is known. */
+function titlePeople(item: Update): string {
+  const names = (item.requestedBy ?? []).map((r) => r.name).join(", ");
+  const by = item.addedBy;
+  const adder = by && by.kind !== "unknown" && by.kind !== "auto" ? requesterName(by) : "";
+  if (names && adder) return t("Requested by {name}, added by {adder}", { name: names, adder });
+  if (names) return t("Requested by {name}", { name: names });
+  return adder ? t("Added by {name}", { name: adder }) : "";
 }
 
 function groupByDay(items: Update[]): [string, Update[]][] {

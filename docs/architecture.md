@@ -83,7 +83,9 @@ Every download and processing job keeps who asked for it (`requested_by`,
 `requested_via`): the user, or nobody for schedules and background work.
 It travels in the context (`access.ByFrom`), through queued commands, and into
 history. A request's downloads belong to whoever asked for the title, and
-read-ahead's to the reader.
+read-ahead's to the reader. A title keeps who added it the same way
+(`series.added_by`, `added_via`, from `access.ActorFrom`); titles and jobs from
+before that say "Not recorded".
 
 Chapter states: `missing` (wanted when monitored) → `queued` → `downloading` →
 `processing` → `imported`, with `failed` beside them and `cleaned` for
@@ -175,8 +177,13 @@ The revision covers rank changes, not job status transitions or removals;
 live clients should also refresh on queue events for those changes.
 
 The web queue shows each pending job's place in line (1 runs next), counted
-from rank order across pages; running jobs show "now". Rows carry only a
-checkbox, and one toolbar acts on the selection: up/down (one place past the
+from rank order across pages. The page has three sections: failed jobs (their
+own query, the first few), running ones, and those up next; consecutive jobs
+of one title fold into one row. `internal/activity` finds queue and history
+rows by title, chapter, person and source for both the list and the
+`queue/filters` and `history/filters` choices. Rows carry only a checkbox (and
+Retry on failed ones), and one toolbar, shown once something is selected, acts
+on the selection: up/down (one place past the
 nearest unselected pending job, fetching at most one adjacent page with the
 current revision at a page boundary), top/bottom, sort by chapter, pause,
 resume, retry, blocklist and remove. Sort by chapter (`action: "sort"`)

@@ -316,7 +316,11 @@ GET /api/v1/series/1 -> 200 OK
       "language": "ru",
       "coverUrl": "api/v1/series/2/cover?v=<now>"
     }
-  ]
+  ],
+  "addedBy": {
+    "kind": "auto",
+    "via": "auto"
+  }
 }
 
 
@@ -401,7 +405,11 @@ GET /api/v1/series/2 -> 200 OK
       "language": "ru",
       "coverUrl": "api/v1/series/2/cover?v=<now>"
     }
-  ]
+  ],
+  "addedBy": {
+    "kind": "auto",
+    "via": "auto"
+  }
 }
 
 

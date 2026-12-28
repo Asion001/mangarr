@@ -22,7 +22,7 @@ test('new updates are marked, counted in the menu and can be marked seen without
  await expect(page.getByRole('link',{name:/Updates/}).first()).toContainText('2');
  await expect(page.getByRole('separator')).toContainText('Seen up to here');
  await page.getByRole('button',{name:'Mark Tin Rivers chapter 3 seen'}).click();
- expect(seenBodies.at(-1)).toMatchObject({items:[{kind:'chapter',id:3}]});
+ await expect.poll(()=>seenBodies.at(-1)).toMatchObject({items:[{kind:'chapter',id:3}]});
  await expect(page.getByRole('button',{name:/Mark all/})).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Mark .* seen$/})).toHaveCount(0);
 });
@@ -48,4 +48,22 @@ test('filters live in the address and "mark these" sends them',async({page})=>{
  expect(bodies[0]).toMatchObject({all:true,availability:'downloaded',followed:true});
  await page.getByRole('button',{name:'Clear filters'}).click();
  await expect(page).not.toHaveURL(/availability/);
+});
+
+test('a new title says who asked for it and who added it',async({page})=>{
+ await page.route('**/api/v1/**',async route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,account:{kind:'user',id:2,username:'reader',permissions:['admin']}}});
+  const title=(id:number,name:string,people:object)=>({kind:'series',at:'2026-10-20T10:00:00Z',seriesId:id,seriesTitle:name,languages:['en'],coverUrl:'',seen:true,...people});
+  if(p.endsWith('/updates'))return route.fulfill({json:{items:[
+   title(1,'Night Ferry',{requestedBy:[{id:3,name:'Tove'}],addedBy:{kind:'user',name:'Mika'}}),
+   title(2,'Paper Lanterns',{addedBy:{kind:'user',name:'Mika'}}),
+   title(3,'Old Harbour',{addedBy:{kind:'unknown'}}),
+  ],total:3,page:1,pageSize:50,unseen:0}});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/updates');
+ await expect(page.getByText('Requested by Tove, added by Mika').first()).toBeVisible();
+ await expect(page.getByText('Added by Mika',{exact:true}).first()).toBeVisible();
+ await expect(page.getByText('Not recorded')).toHaveCount(0);
 });

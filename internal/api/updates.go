@@ -38,6 +38,11 @@ type UpdateItem struct {
 	ReadPage    int       `json:"readPage,omitempty"`
 	// Seen is true once you marked it (or everything up to it) seen.
 	Seen bool `json:"seen"`
+	// RequestedBy and AddedBy are who asked for a new title and who added
+	// it, for people who manage requests or the queue; others see only
+	// themselves.
+	RequestedBy []SeriesRequester    `json:"requestedBy,omitempty"`
+	AddedBy     *access.JobRequester `json:"addedBy,omitempty"`
 }
 
 // UpdatePage is a stable page of the reader-facing update feed.
@@ -459,6 +464,16 @@ func (s *Server) listUpdates(ctx context.Context, viewer *access.Principal, f up
 	isSeen := func(row updateFeedRow) bool {
 		return seenThrough(seen, row) || marked[row.Kind+":"+strconv.FormatInt(seenRef(row), 10)]
 	}
+	var newTitles []model.Series
+	for _, row := range pageRows {
+		if row.Kind == "series" {
+			newTitles = append(newTitles, seriesByID[row.SeriesID])
+		}
+	}
+	people, err := s.peopleOf(ctx, newTitles)
+	if err != nil {
+		return UpdatePage{}, err
+	}
 	items := make([]UpdateItem, 0, len(pageRows))
 	for _, row := range pageRows {
 		series := seriesByID[row.SeriesID]
@@ -468,7 +483,8 @@ func (s *Server) listUpdates(ctx context.Context, viewer *access.Principal, f up
 				langs = []string{series.Language}
 			}
 			items = append(items, UpdateItem{Kind: "series", At: row.At, SeriesID: row.SeriesID, SeriesTitle: row.SeriesTitle,
-				Languages: langs, CoverURL: seriesCoverURL(series), Seen: isSeen(row)})
+				Languages: langs, CoverURL: seriesCoverURL(series), Seen: isSeen(row),
+				RequestedBy: people[row.SeriesID].RequestedBy, AddedBy: people[row.SeriesID].AddedBy})
 			continue
 		}
 		chapter := chapters[row.ChapterID]

@@ -95,6 +95,17 @@ func (s *Server) seriesSeenBy(ctx context.Context, p *access.Principal) ([]int64
 	return ids, nil
 }
 
+// scopeQueue limits f to the entries the viewer may see.
+func (s *Server) scopeQueue(ctx context.Context, f *downloads.ListFilter) error {
+	who := access.From(ctx)
+	if who.Can(access.LibraryEdit) || !who.Scope.Limited() {
+		return nil
+	}
+	visible, err := s.seriesSeenBy(ctx, who)
+	f.Scoped, f.Visible = true, visible
+	return err
+}
+
 func (s *Server) registerActivity() {
 	tags := []string{"Activity"}
 	huma.Register(s.api, huma.Operation{OperationID: "queue-list", Method: http.MethodGet, Path: "/api/v1/queue", Tags: tags,
@@ -104,7 +115,8 @@ func (s *Server) registerActivity() {
 			Kind        string   `query:"kind" enum:",download,reprocess"`
 			SeriesID    int64    `query:"seriesId"`
 			Source      string   `query:"source" doc:"Only entries from this catalog (moduleId:sourceId)"`
-			Query       string   `query:"q"`
+			Query       string   `query:"q" doc:"Words from the series' names, or chapter numbers"`
+			RequestedBy string   `query:"requestedBy" maxLength:"20" doc:"A user id, or auto, apikey, admin or unknown"`
 			IncludeDone bool     `query:"includeDone"`
 			Page        int      `query:"page" default:"1"`
 			PageSize    int      `query:"pageSize" default:"100"`
@@ -114,14 +126,13 @@ func (s *Server) registerActivity() {
 			if in.Revision >= 0 {
 				revision = &in.Revision
 			}
-			f := downloads.ListFilter{Statuses: splitList(in.Status), Kind: in.Kind, SeriesID: in.SeriesID, Source: in.Source, Query: in.Query, IncludeDone: in.IncludeDone}
+			f := downloads.ListFilter{Statuses: splitList(in.Status), Kind: in.Kind, SeriesID: in.SeriesID, Source: in.Source, Query: in.Query, RequestedBy: in.RequestedBy, IncludeDone: in.IncludeDone}
+			if !maySeeRequester(ctx, in.RequestedBy) {
+				return nil, huma.Error403Forbidden("you can only look for your own")
+			}
 			// watchers who see part of the library see only its entries
-			if who := access.From(ctx); !who.Can(access.LibraryEdit) && who.Scope.Limited() {
-				visible, err := s.seriesSeenBy(ctx, who)
-				if err != nil {
-					return nil, toHTTPError(err)
-				}
-				f.Scoped, f.Visible = true, visible
+			if err := s.scopeQueue(ctx, &f); err != nil {
+				return nil, toHTTPError(err)
 			}
 			p, err := s.app.DLQueue.ListPageAt(ctx, f, in.Page, in.PageSize, revision)
 			if errors.Is(err, downloads.ErrQueueOrderChanged) {
@@ -140,6 +151,28 @@ func (s *Server) registerActivity() {
 				return nil, toHTTPError(err)
 			}
 			return &struct{ Body QueueResponse }{QueueResponse{QueuePage: *p, State: s.queueState(ctx)}}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "queue-filters", Method: http.MethodGet, Path: "/api/v1/queue/filters", Tags: tags,
+		Summary: "What the queue can be filtered by: the people and catalogs with entries in it"},
+		func(ctx context.Context, in *struct {
+			Kind string `query:"kind" enum:",download,reprocess"`
+		}) (*struct{ Body ActivityFilters }, error) {
+			f := downloads.ListFilter{Kind: in.Kind, IncludeDone: true}
+			if err := s.scopeQueue(ctx, &f); err != nil {
+				return nil, toHTTPError(err)
+			}
+			by, err := s.app.DLQueue.Requesters(ctx, f)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			out := ActivityFilters{}
+			if out.Requesters, err = s.requesterOptions(ctx, by); err != nil {
+				return nil, toHTTPError(err)
+			}
+			if out.Sources, err = s.app.DLQueue.Sources(ctx, f); err != nil {
+				return nil, toHTTPError(err)
+			}
+			return &struct{ Body ActivityFilters }{out}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "queue-bulk", Method: http.MethodPost, Path: "/api/v1/queue/bulk", Tags: tags,
 		Summary: "Apply an action to selected entries (ids) or to every entry matching a filter"},
@@ -224,14 +257,26 @@ func (s *Server) registerActivity() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "history-list", Method: http.MethodGet, Path: "/api/v1/history", Tags: tags},
 		func(ctx context.Context, in *struct {
-			SeriesID  int64  `query:"seriesId"`
-			ChapterID int64  `query:"chapterId"`
-			EventType string `query:"eventType"`
-			Sort      string `query:"sort" default:"newest" enum:"newest,oldest,series,event"`
-			Page      int    `query:"page" default:"1"`
-			PageSize  int    `query:"pageSize" default:"50"`
+			SeriesID    int64    `query:"seriesId"`
+			ChapterID   int64    `query:"chapterId"`
+			EventType   []string `query:"eventType,explode" doc:"Only these events (repeat the parameter or separate with commas)"`
+			SkipType    []string `query:"skipType,explode" doc:"Leave these events out"`
+			Query       string   `query:"q" doc:"Words from the series' names, or chapter numbers"`
+			RequestedBy string   `query:"requestedBy" maxLength:"20" doc:"A user id, or auto, apikey, admin or unknown"`
+			Days        int      `query:"days" minimum:"0" maximum:"36500" doc:"Only the last days; 0 = any time"`
+			Sort        string   `query:"sort" default:"newest" enum:"newest,oldest,series,event"`
+			Page        int      `query:"page" default:"1"`
+			PageSize    int      `query:"pageSize" default:"50"`
 		}) (*struct{ Body *history.Page }, error) {
-			p, err := history.List(ctx, s.app.DB, history.Query{SeriesID: in.SeriesID, ChapterID: in.ChapterID, EventType: in.EventType, Sort: in.Sort, Page: in.Page, PageSize: in.PageSize})
+			if !maySeeRequester(ctx, in.RequestedBy) {
+				return nil, huma.Error403Forbidden("you can only look for your own")
+			}
+			q := history.Query{SeriesID: in.SeriesID, ChapterID: in.ChapterID, EventTypes: splitList(in.EventType), SkipTypes: splitList(in.SkipType),
+				Search: in.Query, RequestedBy: in.RequestedBy, Sort: in.Sort, Page: in.Page, PageSize: in.PageSize}
+			if in.Days > 0 {
+				q.Since = time.Now().UTC().Add(-time.Duration(in.Days) * 24 * time.Hour)
+			}
+			p, err := history.List(ctx, s.app.DB, q)
 			if err != nil {
 				return nil, toHTTPError(err)
 			}
@@ -247,6 +292,20 @@ func (s *Server) registerActivity() {
 				p.Items[i].Requester = &named[i]
 			}
 			return &struct{ Body *history.Page }{p}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "history-filters", Method: http.MethodGet, Path: "/api/v1/history/filters", Tags: tags,
+		Summary: "The people history can be filtered by"},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ActivityFilters }, error) {
+			by, err := history.Requesters(ctx, s.app.DB)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			out := ActivityFilters{Sources: []downloads.QueueSource{}}
+			if out.Requesters, err = s.requesterOptions(ctx, by); err != nil {
+				return nil, toHTTPError(err)
+			}
+			return &struct{ Body ActivityFilters }{out}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "blocklist-list", Method: http.MethodGet, Path: "/api/v1/blocklist", Tags: tags},

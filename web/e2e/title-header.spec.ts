@@ -16,6 +16,7 @@ const series = {
   ],
   stats: { chapterCount: 12, monitoredCount: 12, fileCount: 10, missingCount: 2, cleanedCount: 0, sizeOnDisk: 1_500_000_000, spaceSaved: 0, lastChapter: 12, readCount: 7, inProgressCount: 0 },
   adaptations: [],
+  requestedBy: [{ id: 2, name: "Tove" }], requestedAt: "2026-08-31T10:00:00Z", addedBy: { kind: "user", name: "Mika", via: "manual" },
 };
 // weekly releases, the last one three days ago
 const chapters = Array.from({ length: 12 }, (_, i) => ({
@@ -54,6 +55,7 @@ test("the title header keeps to the title, Continue and Follow, with the rest un
   await expect(facts).toContainText("Story & art");
   await expect(facts).toContainText("Stahllaterne");
   await expect(facts).toContainText("10 / 12");
+  await expect(facts).toContainText(/Requested byTove · .*Added byMika · /);
   // genres and tags in one row, without the repeated one
   await expect(page.getByRole("link", { name: /^(Action|Supernatural|Swords|Revenge)$/ })).toHaveCount(4);
   // language editions sit behind the language button

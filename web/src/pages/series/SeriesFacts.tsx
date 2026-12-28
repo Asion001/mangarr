@@ -3,8 +3,9 @@ import { Bell, BellOff, ExternalLink } from "lucide-react";
 import { type Series } from "../../api/client";
 import { Button } from "../../components/ui";
 import { useAccount } from "../../lib/account";
-import { bytes, relative } from "../../lib/format";
+import { bytes, dateTime, relative } from "../../lib/format";
 import { label, t as tr, t } from "../../lib/i18n/core";
+import { Requester } from "../../lib/requester";
 import { useSeriesActions } from "./useSeriesActions";
 
 export const statusClass: Record<string, string> = { ongoing: "text-ok", completed: "text-info", hiatus: "text-warn", cancelled: "text-err" };
@@ -37,6 +38,7 @@ export function Facts({ series: s, manage }: { series: Series; manage: boolean }
     </>
   );
   const readers = account?.kind !== "user" ? (s.reading?.readers ?? []) : [];
+  const requested = s.requestedBy ?? [];
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-sm">
       {md.altTitles && md.altTitles.length > 0 && row(t("Also known as"), md.altTitles.slice(0, 6).join(" · "))}
@@ -50,6 +52,12 @@ export function Facts({ series: s, manage }: { series: Series; manage: boolean }
       {md.publisher && row(t("Publisher"), md.publisher)}
       {row(t("Downloaded"), `${s.stats.fileCount} / ${s.stats.chapterCount}` + (manage && s.stats.cleanedCount > 0 ? ` · ${t("{count} cleaned", { count: s.stats.cleanedCount })}` : ""))}
       {manage && row(t("On disk"), bytes(s.stats.sizeOnDisk) + (s.stats.spaceSaved > 0 ? ` · ${t("saved {size}", { size: bytes(s.stats.spaceSaved) })}` : ""))}
+      {requested.length > 0 && row(t("Requested by"), (
+        <>{requested.map((r) => r.name).join(", ")}{s.requestedAt && <span className="text-muted">{" · " + dateTime(s.requestedAt)}</span>}</>
+      ))}
+      {s.addedBy && row(t("Added by"), (
+        <><Requester by={s.addedBy} /><span className="text-muted">{" · " + dateTime(s.addedAt)}</span></>
+      ))}
       {readers.length > 0 && row(t("Readers"), (
         <span className="flex flex-col gap-0.5">
           {readers.map((r) => (

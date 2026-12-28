@@ -63,6 +63,7 @@ groups-list GET /api/v1/groups -> admin
 groups-update PUT /api/v1/groups/{id} -> admin
 health-get GET /api/v1/health -> admin
 health-run POST /api/v1/health/check -> admin
+history-filters GET /api/v1/history/filters -> queue.manage
 history-list GET /api/v1/history -> queue.manage
 imports-account-create POST /api/v1/imports/accounts -> admin
 imports-account-sources GET /api/v1/imports/accounts -> admin
@@ -158,6 +159,7 @@ profiles-process-estimate GET /api/v1/profiles/{id}/process-estimate -> admin
 profiles-update PUT /api/v1/profiles/{id} -> admin
 queue-bulk POST /api/v1/queue/bulk -> queue.manage
 queue-clear POST /api/v1/queue/clear-finished -> queue.manage
+queue-filters GET /api/v1/queue/filters -> activity.view
 queue-list GET /api/v1/queue -> activity.view
 queue-pause POST /api/v1/queue/pause -> queue.manage
 queue-remove DELETE /api/v1/queue/{id} -> queue.manage

@@ -14,6 +14,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/activity"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/history"
@@ -214,8 +215,11 @@ type ListFilter struct {
 	// Source limits to entries whose release comes from this catalog
 	// ("moduleId:sourceId").
 	Source string `json:"source,omitempty"`
-	// Query matches the series title.
-	Query       string `json:"q,omitempty"`
+	// Query matches the series' names and chapter numbers.
+	Query string `json:"q,omitempty"`
+	// RequestedBy limits to what a user (by id) asked for, or to "auto",
+	// "apikey", "admin" or "unknown".
+	RequestedBy string `json:"requestedBy,omitempty"`
 	IncludeDone bool   `json:"includeDone,omitempty"`
 	// IDs limits to these jobs.
 	IDs []int64 `json:"ids,omitempty"`
@@ -225,7 +229,7 @@ type ListFilter struct {
 	Visible []int64 `json:"-"`
 }
 
-func (q *Queue) base(d bun.IDB, f ListFilter, withStatus bool) *bun.SelectQuery {
+func (q *Queue) base(ctx context.Context, d bun.IDB, f ListFilter, withStatus bool) (*bun.SelectQuery, error) {
 	sel := d.NewSelect().TableExpr("download_jobs AS j").
 		Join("JOIN series AS s ON s.id = j.series_id").
 		Join("JOIN chapters AS c ON c.id = j.chapter_id").
@@ -251,8 +255,10 @@ func (q *Queue) base(d bun.IDB, f ListFilter, withStatus bool) *bun.SelectQuery 
 			sel = sel.Where("j.series_id IN (?)", bun.List(f.Visible))
 		}
 	}
-	if qs := strings.TrimSpace(f.Query); qs != "" {
-		sel = sel.Where("LOWER(s.title) LIKE ?", "%"+strings.ToLower(qs)+"%")
+	sel = activity.WhereRequester(sel, "j", f.RequestedBy)
+	sel, err := activity.Search(ctx, d, sel, f.Query, "s", "c")
+	if err != nil {
+		return nil, err
 	}
 	switch {
 	case withStatus && len(f.Statuses) > 0:
@@ -264,7 +270,46 @@ func (q *Queue) base(d bun.IDB, f ListFilter, withStatus bool) *bun.SelectQuery 
 	default:
 		sel = sel.Where("j.status IN (?)", bun.List(activeStatuses))
 	}
-	return sel
+	return sel, nil
+}
+
+// QueueSource is a catalog with entries in the queue.
+type QueueSource struct {
+	Value string `json:"value" bun:"value" doc:"moduleId:sourceId, for the source filter"`
+	Name  string `json:"name" bun:"name"`
+}
+
+// Sources lists the catalogs of the entries matching f, by name.
+func (q *Queue) Sources(ctx context.Context, f ListFilter) ([]QueueSource, error) {
+	sel, err := q.base(ctx, q.db, f, true)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ModuleID int64  `bun:"module_id"`
+		SourceID string `bun:"source_id"`
+		Name     string `bun:"name"`
+	}
+	if err := sel.Where("ss.id IS NOT NULL").ColumnExpr("ss.module_id, ss.source_id, MIN(ss.source_name) AS name").
+		GroupExpr("ss.module_id, ss.source_id").OrderExpr("MIN(ss.source_name)").Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]QueueSource, len(rows))
+	for i, r := range rows {
+		out[i] = QueueSource{Value: strconv.FormatInt(r.ModuleID, 10) + ":" + r.SourceID, Name: r.Name}
+	}
+	return out, nil
+}
+
+// Requesters lists who asked for the entries matching f.
+func (q *Queue) Requesters(ctx context.Context, f ListFilter) ([]model.RequestedBy, error) {
+	sel, err := q.base(ctx, q.db, f, true)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.RequestedBy
+	err = sel.ColumnExpr("DISTINCT j.requested_by, j.requested_via").Scan(ctx, &out)
+	return out, err
 }
 
 // QueuePage is one page of the queue.
@@ -305,12 +350,20 @@ func (q *Queue) ListPageAt(ctx context.Context, f ListFilter, page, pageSize int
 		if revision != nil && *revision != out.Revision {
 			return ErrQueueOrderChanged
 		}
-		total, err := q.base(tx, f, true).Count(ctx)
+		matching, err := q.base(ctx, tx, f, true)
+		if err != nil {
+			return err
+		}
+		anyStatus, err := q.base(ctx, tx, f, false)
+		if err != nil {
+			return err
+		}
+		total, err := matching.Clone().Count(ctx)
 		if err != nil {
 			return err
 		}
 		out.Total = int(total)
-		err = q.base(tx, f, true).
+		err = matching.Clone().
 			ColumnExpr("j.*").
 			ColumnExpr("s.title AS series_title, c.number_key AS chapter, c.number_sort AS number_sort").
 			ColumnExpr("COALESCE(ss.source_name, '') AS source_name, COALESCE(r.scanlator, '') AS scanlator").
@@ -324,7 +377,7 @@ func (q *Queue) ListPageAt(ctx context.Context, f ListFilter, page, pageSize int
 			Status string `bun:"status"`
 			N      int    `bun:"n"`
 		}
-		if err := q.base(tx, f, false).ColumnExpr("j.status AS status, COUNT(*) AS n").GroupExpr("j.status").Scan(ctx, &counts); err != nil {
+		if err := anyStatus.ColumnExpr("j.status AS status, COUNT(*) AS n").GroupExpr("j.status").Scan(ctx, &counts); err != nil {
 			return err
 		}
 		for _, c := range counts {
@@ -345,7 +398,7 @@ func (q *Queue) ListPageAt(ctx context.Context, f ListFilter, page, pageSize int
 			SeriesID int64 `bun:"series_id"`
 			N        int   `bun:"n"`
 		}
-		if err := q.base(tx, f, true).Where("j.series_id IN (?)", bun.List(series)).ColumnExpr("j.series_id AS series_id, COUNT(*) AS n").GroupExpr("j.series_id").Scan(ctx, &totals); err != nil {
+		if err := matching.Clone().Where("j.series_id IN (?)", bun.List(series)).ColumnExpr("j.series_id AS series_id, COUNT(*) AS n").GroupExpr("j.series_id").Scan(ctx, &totals); err != nil {
 			return err
 		}
 		for _, t := range totals {
@@ -367,8 +420,12 @@ func (q *Queue) List(ctx context.Context, includeDone bool) ([]JobView, error) {
 
 // IDs returns the ids of the jobs matching f.
 func (q *Queue) IDs(ctx context.Context, f ListFilter) ([]int64, error) {
+	sel, err := q.base(ctx, q.db, f, true)
+	if err != nil {
+		return nil, err
+	}
 	var ids []int64
-	err := q.base(q.db, f, true).ColumnExpr("j.id").OrderExpr("j.id").Scan(ctx, &ids)
+	err = sel.ColumnExpr("j.id").OrderExpr("j.id").Scan(ctx, &ids)
 	return ids, err
 }
 

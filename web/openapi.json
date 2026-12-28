@@ -123,6 +123,28 @@
         ],
         "type": "object"
       },
+      "ActivityFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "requesters": {
+            "items": {
+              "$ref": "#/components/schemas/RequesterOption"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/QueueSource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requesters",
+          "sources"
+        ],
+        "type": "object"
+      },
       "Adaptation": {
         "additionalProperties": false,
         "properties": {
@@ -4859,6 +4881,10 @@
       "HistoryItem": {
         "additionalProperties": false,
         "properties": {
+          "chapter": {
+            "description": "The chapter's number, when it is about one that still exists",
+            "type": "string"
+          },
           "chapterId": {
             "format": "int64",
             "type": "integer"
@@ -4887,11 +4913,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "seriesTitle": {
+            "type": "string"
+          },
           "sourceTitle": {
             "type": "string"
           }
         },
         "required": [
+          "seriesTitle",
           "id",
           "seriesId",
           "eventType",
@@ -6213,6 +6243,9 @@
             "type": "string"
           },
           "q": {
+            "type": "string"
+          },
+          "requestedBy": {
             "type": "string"
           },
           "seriesId": {
@@ -9313,6 +9346,23 @@
         ],
         "type": "object"
       },
+      "QueueSource": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "moduleId:sourceId, for the source filter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "name"
+        ],
+        "type": "object"
+      },
       "QueueState": {
         "additionalProperties": false,
         "properties": {
@@ -11362,6 +11412,23 @@
         ],
         "type": "object"
       },
+      "RequesterOption": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/JobRequester"
+          },
+          "value": {
+            "description": "For the requestedBy parameter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "by"
+        ],
+        "type": "object"
+      },
       "Requests-bulkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12581,6 +12648,9 @@
           "addedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/JobRequester"
           },
           "blockedScanlators": {
             "items": {
@@ -15607,6 +15677,9 @@
       "UpdateItem": {
         "additionalProperties": false,
         "properties": {
+          "addedBy": {
+            "$ref": "#/components/schemas/JobRequester"
+          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -15655,6 +15728,12 @@
           },
           "readable": {
             "type": "boolean"
+          },
+          "requestedBy": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRequester"
+            },
+            "type": "array"
           },
           "seen": {
             "type": "boolean"
@@ -19776,11 +19855,63 @@
             }
           },
           {
-            "explode": false,
+            "description": "Only these events (repeat the parameter or separate with commas)",
+            "explode": true,
             "in": "query",
             "name": "eventType",
             "schema": {
+              "description": "Only these events (repeat the parameter or separate with commas)",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Leave these events out",
+            "explode": true,
+            "in": "query",
+            "name": "skipType",
+            "schema": {
+              "description": "Leave these events out",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Words from the series' names, or chapter numbers",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words from the series' names, or chapter numbers",
               "type": "string"
+            }
+          },
+          {
+            "description": "A user id, or auto, apikey, admin or unknown",
+            "explode": false,
+            "in": "query",
+            "name": "requestedBy",
+            "schema": {
+              "description": "A user id, or auto, apikey, admin or unknown",
+              "maxLength": 20,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the last days; 0 = any time",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "description": "Only the last days; 0 = any time",
+              "format": "int64",
+              "maximum": 36500,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -19841,6 +19972,37 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "Activity"
+        ]
+      }
+    },
+    "/api/v1/history/filters": {
+      "get": {
+        "operationId": "history-filters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityFilters"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The people history can be filtered by",
         "tags": [
           "Activity"
         ]
@@ -23894,10 +24056,23 @@
             }
           },
           {
+            "description": "Words from the series' names, or chapter numbers",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
+              "description": "Words from the series' names, or chapter numbers",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user id, or auto, apikey, admin or unknown",
+            "explode": false,
+            "in": "query",
+            "name": "requestedBy",
+            "schema": {
+              "description": "A user id, or auto, apikey, admin or unknown",
+              "maxLength": 20,
               "type": "string"
             }
           },
@@ -24030,6 +24205,52 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "Activity"
+        ]
+      }
+    },
+    "/api/v1/queue/filters": {
+      "get": {
+        "operationId": "queue-filters",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "download",
+                "reprocess"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityFilters"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the queue can be filtered by: the people and catalogs with entries in it",
         "tags": [
           "Activity"
         ]

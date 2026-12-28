@@ -79,10 +79,12 @@ type SeriesResource struct {
 	// SourceCount is how many sources the title's editions have (search).
 	SourceCount int `json:"sourceCount,omitempty"`
 	// RequestedBy are the people who asked for the title or one of its
-	// languages, and RequestedAt when the first did (search, for people
-	// who manage requests).
+	// languages, and RequestedAt when the first did (search and a title's
+	// own page, for people who manage requests; others see only themselves).
 	RequestedBy []SeriesRequester `json:"requestedBy,omitempty"`
 	RequestedAt *time.Time        `json:"requestedAt,omitempty"`
+	// Adder is who added the title (its own page only).
+	Adder *access.JobRequester `json:"addedBy,omitempty"`
 	// Score is the title's score out of 10 as the library shows it (see
 	// settings.Metadata.LibraryScore); none when it has no ratings.
 	Score *float64 `json:"score,omitempty"`
@@ -351,6 +353,10 @@ func (s *Server) seriesResource(ctx context.Context, ser model.Series, stats map
 		r.FullPath, _ = s.app.Library.SeriesDir(ctx, &ser)
 		r.Reading = s.readingInfo(ctx, &ser, r.FullPath)
 		s.adaptationWatchLinks(ctx, r.Adaptations)
+		if people, err := s.peopleOf(ctx, []model.Series{ser}); err == nil {
+			p := people[ser.ID]
+			r.RequestedBy, r.RequestedAt, r.Adder = p.RequestedBy, p.RequestedAt, p.AddedBy
+		}
 	}
 	return r
 }

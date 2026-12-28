@@ -1,4 +1,5 @@
 import type { Job } from "../api/client";
+import { t } from "./i18n/core";
 
 export const isPending = (job: Pick<Job, "status">) => job.status === "queued" || job.status === "paused";
 export const isRunning = (job: Pick<Job, "status">) => ["downloading", "processing", "importing"].includes(job.status);
@@ -44,4 +45,12 @@ export function queuePositions(items: Job[], pageOffset: number, runningBefore: 
     if (isPending(job)) out.set(job.id, pageOffset + i + 1 - runningBefore);
   });
   return out;
+}
+
+/** The chapters of one title's jobs in words: "Chapters 42 to 58". */
+export function chapterSpan(jobs: Pick<Job, "chapter" | "numberSort">[]) {
+  const sorted = [...jobs].sort((a, b) => a.numberSort - b.numberSort);
+  const [a, b] = [sorted[0].chapter, sorted[sorted.length - 1].chapter];
+  if (jobs.length === 1 || a === b) return t("Chapter {n}", { n: a });
+  return jobs.length === 2 ? t("Chapters {a} and {b}", { a, b }) : t("Chapters {a} to {b}", { a, b });
 }

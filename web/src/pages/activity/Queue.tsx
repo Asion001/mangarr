@@ -1,18 +1,18 @@
-import { t as tr, t } from "../../lib/i18n/core";
-import { useMemo, useRef, useState } from "react";
+import { t } from "../../lib/i18n/core";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowDownToLine, ArrowUpToLine, Ban, ListOrdered, Pause, Play, RotateCw, Trash2 } from "lucide-react";
 import { api, ApiError, unwrap, type Job } from "../../api/client";
 import { useQueue } from "../../api/queries";
-import { Badge, Button, Confirm, EmptyState, ErrorBox, Input, Loading, Menu, PageHeader, Progress, Switch, Table, Td, Th } from "../../components/ui";
-import { isPending, isRunning, queueGroups, queuePositions, selectionNeighbor } from "../../lib/queueOrder";
-import { relative } from "../../lib/format";
+import { Badge, Button, Confirm, EmptyState, ErrorBox, Loading, Menu, PageHeader, Progress, Switch, Table, Td, Th } from "../../components/ui";
+import { chapterSpan, isPending, isRunning, queueGroups, queuePositions, selectionNeighbor } from "../../lib/queueOrder";
 import { useListParam, useQueryParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
-import { asked, Requester } from "../../lib/requester";
+import { asked, Requester, requesterName } from "../../lib/requester";
 import { describe, useLiveProgress } from "../../lib/liveProgress";
+import { RequesterSelect, SearchBox, SourceSelect, useQueueFilters } from "./filters";
 
 const tone = (s: string) => (s === "completed" ? "ok" : s === "failed" ? "err" : s === "paused" ? "warn" : s === "queued" ? "default" : "info");
 // Finished chapters live in History, so the queue shows only what still
@@ -30,6 +30,9 @@ const storedGroup = () => {
   }
 };
 
+/** How many failed entries show above the queue before "Show all". */
+const failedShown = 5;
+
 export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -37,7 +40,8 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const manage = useAccount().can("queue.manage");
   const [status, setStatus] = useListParam("status");
   const [q, setQ] = useQueryParam("q");
-  // one catalog's entries, from a health warning or Sources → Reliability
+  const [by, setBy] = useListParam("by");
+  // one catalog's entries, also from a health warning or Sources → Reliability
   const [source, setSource] = useQueryParam("source");
   const [pageStr, setPage] = useListParam("page", "1");
   // grouped by series unless you switched it off (remembered per browser)
@@ -54,8 +58,15 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   };
   const page = Number(pageStr) || 1;
   const pageSize = 100;
-  const filter = { status: status ? status.split(",") : [...statuses], kind: mode === "processing" ? "reprocess" as const : "download" as const, q: q || undefined, source: source || undefined, includeDone: true };
+  const kind = mode === "processing" ? "reprocess" as const : "download" as const;
+  const wanted = status ? status.split(",") : [...statuses];
+  // failed entries come first, in a list of their own, so they neither hide
+  // behind a long queue nor push it off the page
+  const apart = !status;
+  const filter = { status: apart ? wanted.filter((s) => s !== "failed") : wanted, kind, q: q || undefined, source: source || undefined, requestedBy: by || undefined, includeDone: true };
   const { data, isLoading, isFetching, isPlaceholderData, error } = useQueue({ ...filter, page, pageSize });
+  const { data: failed } = useQueue({ ...filter, status: ["failed"], page: 1, pageSize: failedShown }, apart && page === 1);
+  const { data: filters } = useQueueFilters(kind);
   const allCount = statuses.reduce((sum, s) => sum + (data?.counts?.[s] ?? 0), 0);
   const liveMap = useLiveProgress();
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -65,9 +76,14 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const [moving, setMoving] = useState(false);
   const moveLock = useRef(false);
   const [announcement, setAnnouncement] = useState("");
-  const items = data?.items ?? [];
+  // titles whose folded chapters are shown, as "section:series"
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const failedItems = apart && page === 1 ? (failed?.items ?? []) : [];
+  // while switching filters the old page can still hold failed entries
+  const items = [...failedItems, ...(data?.items ?? []).filter((j) => !apart || j.status !== "failed")];
   const reorderDisabled = moving || isFetching || isPlaceholderData;
-  const total = data?.total ?? 0;
+  const listed = data?.total ?? 0; // what the pages go through
+  const total = listed + (apart ? data?.counts?.failed ?? 0 : 0);
   const state = data?.state;
 
   const refresh = () => Promise.all([
@@ -85,7 +101,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     moveLock.current = true;
     setMoving(true);
     try {
-      const body = allMatching && !ids ? { action, filter: { statuses: filter.status, kind: filter.kind, q: filter.q, source: filter.source, includeDone: true } } : { action, ids: ids ?? [...selected], anchorId };
+      const body = allMatching && !ids ? { action, filter: { statuses: wanted, kind, q: filter.q, source: filter.source, requestedBy: filter.requestedBy, includeDone: true } } : { action, ids: ids ?? [...selected], anchorId };
       const r = await unwrap(api.POST("/api/v1/queue/bulk", { body }));
       // failed entries whose chapter is already queued stay failed
       const skipped = r.skipped ? t("Skipped, chapter already in the queue: {count}", { count: r.skipped }) : "";
@@ -138,7 +154,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const selectedPending = selectedJobs.filter(isPending);
   const canMove = (direction: -1 | 1) => !allMatching && selectedPending.length > 0 && (!!selectionNeighbor(items, selected, direction)
     || (direction === -1 ? (page - 1) * pageSize > runningCount : page * pageSize < pendingEnd));
-  const positions = queuePositions(items, (page - 1) * pageSize, runningCount);
+  const positions = queuePositions(data?.items ?? [], (page - 1) * pageSize, runningCount);
   const pauseAll = async (minutes?: number) => {
     try {
       await unwrap(minutes === undefined ? api.POST("/api/v1/queue/resume") : api.POST("/api/v1/queue/pause", { body: { minutes } }));
@@ -147,7 +163,6 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
       toast.fromError(e);
     }
   };
-
 
   // click selects one row; shift+click selects the range from the last click
   const toggle = (idx: number, shift: boolean) => {
@@ -180,82 +195,134 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const sortDisabled = allMatching ? total < 2 : selectedPending.length < 2;
   const handPicked = allMatching ? t("Moving up or down works on a hand-picked selection") : undefined;
 
-  const groups = useMemo(() => group ? queueGroups(items) : null, [items, group]);
+  const index = new Map(items.map((j, i) => [j.id, i]));
+  const isSelected = (j: Job) => allMatching || selected.has(j.id);
+  const liveOf = (j: Job) => (j.status === "completed" || j.status === "failed" ? undefined : liveMap.get(j.id) ?? j.live);
+  const countIn = (list: readonly string[]) => list.reduce((sum, s) => sum + (wanted.includes(s) ? data?.counts?.[s] ?? 0 : 0), 0);
+  const sections = [
+    { key: "failed", title: t("Needs attention"), total: countIn(["failed"]), items: items.filter((j) => j.status === "failed") },
+    { key: "now", title: t("Now"), total: countIn(["downloading", "processing", "importing"]), items: items.filter(isRunning) },
+    { key: "next", title: t("Up next"), total: countIn(["queued", "paused"]), items: items.filter((j) => j.status !== "failed" && !isRunning(j)) },
+  ].filter((s) => s.items.length > 0);
+  const selectJobs = (jobs: Job[], on: boolean) => {
+    setAllMatching(false);
+    setSelected((cur) => {
+      const next = new Set(cur);
+      jobs.forEach((j) => (on ? next.add(j.id) : next.delete(j.id)));
+      return next;
+    });
+  };
+  const toggleOpen = (key: string) =>
+    setOpened((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  /** The section's rows: single chapters, and runs of one title's chapters folded into one. */
+  const entries = (section: { key: string; items: Job[] }) =>
+    (group ? queueGroups(section.items) : section.items.map((job) => ({ title: job.seriesTitle, seriesId: job.seriesId, jobs: [{ job, idx: 0 }] })))
+      .map((g) => ({ key: `${section.key}:${g.seriesId}`, jobs: g.jobs.map(({ job }) => job) }));
+  /** How many of a title's entries are on other pages, said on its row. */
+  const chaptersText = (jobs: Job[]) => {
+    const all = data?.seriesTotals?.[String(jobs[0].seriesId)] ?? 0;
+    const here = (data?.items ?? []).filter((j) => j.seriesId === jobs[0].seriesId).length;
+    const cut = jobs[0].status !== "failed" && all > here;
+    return `${chapterSpan(jobs)}, ${cut ? t("{shown} of {total} chapters", { shown: jobs.length, total: all }) : t("{count} chapters", { count: jobs.length })}`;
+  };
+  const retry = (jobs: Job[]) => manage && jobs[0].status === "failed" && (
+    <Button size="sm" icon={<RotateCw className="size-3.5" />} disabled={moving} onClick={() => run("retry", jobs.map((j) => j.id))}>{t("Retry")}</Button>
+  );
+  const showChapters = (key: string) => (
+    <Button size="sm" aria-expanded={opened.has(key)} onClick={() => toggleOpen(key)}>{opened.has(key) ? t("Hide chapters") : t("Show chapters")}</Button>
+  );
+  const position = (j: Job) => (positions.has(j.id) ? positions.get(j.id) : "");
 
-  const row = (j: Job, idx: number) => {
-    const live = j.status === "completed" || j.status === "failed" ? undefined : (liveMap.get(j.id) ?? j.live);
-    return (
-    <tr key={j.id} data-queue-job={j.id} className={selected.has(j.id) || allMatching ? "bg-accent/5" : ""}>
+  const row = (j: Job, nested = false) => (
+    <tr key={j.id} data-queue-job={j.id} className={isSelected(j) ? "bg-accent/5" : ""}>
       {manage && (
-        <Td className="w-8">
-          <input type="checkbox" aria-label={t("Select")} checked={allMatching || selected.has(j.id)} onChange={() => undefined} onClick={(e) => toggle(idx, e.shiftKey)} />
-        </Td>
-      )}
-      <Td className="w-16 whitespace-nowrap tabular-nums">
-        <QueuePosition job={j} position={positions.get(j.id)} />
-      </Td>
-      {!group && (
         <Td>
-          <Link to={`/series/${j.seriesId}`} className="font-medium hover:text-accent-2">
-            {j.seriesTitle}
-          </Link>
+          <input type="checkbox" aria-label={t("Select")} checked={isSelected(j)} onChange={() => undefined} onClick={(e) => toggle(index.get(j.id) ?? 0, e.shiftKey)} />
         </Td>
       )}
+      <Td className="tabular-nums">{position(j)}</Td>
+      <Td className={nested ? "!pl-8" : ""}>
+        {!nested && <Link to={`/series/${j.seriesId}`} className="font-medium hover:text-accent-2">{j.seriesTitle}</Link>}
+        <div className="text-muted"><ChapterText job={j} /></div>
+      </Td>
+      <Td><JobStatus job={j} status={shownStatus(j)} live={liveOf(j)} /></Td>
       <Td>
-        {j.chapter}
-        {j.isUpgrade && (
-          <span className="ml-1.5">
-            <Badge tone="info">{t("upgrade")}</Badge>
-          </span>
-        )}
-        {j.kind === "reprocess" && (
-          <span className="ml-1.5">
-            <Badge tone="accent">{t("process")}</Badge>
-          </span>
-        )}
-      </Td>
-      <Td className="text-muted">
-        {j.sourceName}
-        {j.scanlator && ` · ${j.scanlator}`}
-      </Td>
-      <Td>
-        <Badge tone={tone(shownStatus(j))}>{statusLabel(shownStatus(j))}</Badge>
-        {j.attempt > 0 && j.status !== "completed" && <span className="ml-1 text-xs text-muted">{t("try") + " "}{j.attempt + 1}</span>}
-        {j.worker && (
-          <Badge tone="info" title={t("Being done on this worker")}>
-            {j.worker}
-          </Badge>
-        )}
-        {j.error && (
-          <div className={`mt-1 max-w-sm truncate text-xs ${j.status === "failed" ? "text-err" : "text-warn"}`} title={j.error}>
-            {j.error}
-          </div>
-        )}
-      </Td>
-      <Td className="w-48">
-        {live ? (
-          <>
-            <Progress value={live.total > 0 ? (live.done / live.total) * 100 : 0} tone="accent" />
-            <div className="mt-1 text-xs text-muted">{describe(live)}</div>
-          </>
-        ) : j.status === "queued" || j.status === "paused" ? (
-          <span className="text-xs text-muted">{j.status === "paused" || state?.paused ? t("paused") : t("waiting")}</span>
-        ) : (
-          <>
-            <Progress value={j.progress} tone={j.status === "failed" ? "err" : j.status === "completed" ? "ok" : "accent"} />
-            <div className="mt-1 text-xs text-muted">
-              {j.pagesDone}/{j.pagesTotal}{" " + t("pages")}</div>
-          </>
-        )}
-      </Td>
-      <Td className="whitespace-nowrap">
         <Requester by={j.requestedBy} />
         <div className="text-xs text-muted">{asked(j.requestedBy, j.createdAt)}</div>
       </Td>
-      <Td className="whitespace-nowrap text-muted">{relative(j.updatedAt)}</Td>
+      <Td className="break-words text-muted">{sourceText(j)}</Td>
+      <Td className="text-right">{retry([j])}</Td>
     </tr>
+  );
+  const groupRow = (key: string, jobs: Job[]) => {
+    const all = jobs.every(isSelected);
+    const first = jobs[0];
+    return (
+      <tr key={`group-${first.id}`} className={all ? "bg-accent/5" : ""}>
+        {manage && (
+          <Td>
+            <input type="checkbox" aria-label={t("Select {name}", { name: first.seriesTitle })} checked={all} onChange={(e) => selectJobs(jobs, e.target.checked)} />
+          </Td>
+        )}
+        <Td className="tabular-nums">{position(first)}</Td>
+        <Td>
+          <Link to={`/series/${first.seriesId}`} className="font-medium hover:text-accent-2">{first.seriesTitle}</Link>
+          <div className="text-muted">{chaptersText(jobs)}</div>
+        </Td>
+        <Td><GroupStatus jobs={jobs} status={shownStatus} /></Td>
+        <Td>
+          <GroupRequester jobs={jobs} />
+          <div className="text-xs text-muted">{asked(sameRequester(jobs) ? first.requestedBy : undefined, first.createdAt)}</div>
+        </Td>
+        <Td className="break-words text-muted">{groupSource(jobs)}</Td>
+        <Td><div className="flex flex-wrap justify-end gap-1">{retry(jobs)}{showChapters(key)}</div></Td>
+      </tr>
     );
   };
+
+  const card = (j: Job, nested = false) => (
+    <li key={j.id} className={`flex gap-3 rounded-lg border p-3 ${nested ? "ml-4" : ""} ${isSelected(j) ? "border-accent/50 bg-accent/5" : "border-border bg-panel"}`}>
+      {manage && <input type="checkbox" className="mt-1" aria-label={t("Select")} checked={isSelected(j)} onChange={() => undefined} onClick={(e) => toggle(index.get(j.id) ?? 0, e.shiftKey)} />}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            {!nested && <Link to={`/series/${j.seriesId}`} className="block truncate font-medium hover:text-accent-2">{j.seriesTitle}</Link>}
+            <div className="text-sm text-muted"><ChapterText job={j} />{j.sourceName && ` · ${j.sourceName}`}</div>
+          </div>
+          {retry([j]) || <span className="text-sm tabular-nums text-muted">{position(j)}</span>}
+        </div>
+        <div className="mt-2"><JobStatus job={j} status={shownStatus(j)} live={liveOf(j)} /></div>
+        <div className="mt-2 text-xs text-muted"><Requester by={j.requestedBy} />{" · " + asked(j.requestedBy, j.createdAt)}</div>
+      </div>
+    </li>
+  );
+  const groupCard = (key: string, jobs: Job[]) => {
+    const all = jobs.every(isSelected);
+    const first = jobs[0];
+    return (
+      <li key={`group-${first.id}`} className={`flex gap-3 rounded-lg border p-3 ${all ? "border-accent/50 bg-accent/5" : "border-border bg-panel"}`}>
+        {manage && <input type="checkbox" className="mt-1" aria-label={t("Select {name}", { name: first.seriesTitle })} checked={all} onChange={(e) => selectJobs(jobs, e.target.checked)} />}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Link to={`/series/${first.seriesId}`} className="block truncate font-medium hover:text-accent-2">{first.seriesTitle}</Link>
+              <div className="text-sm text-muted">{chaptersText(jobs)}</div>
+            </div>
+            <span className="text-sm tabular-nums text-muted">{position(first)}</span>
+          </div>
+          <div className="mt-2"><GroupStatus jobs={jobs} status={shownStatus} /></div>
+          <div className="mt-2 text-xs text-muted"><GroupRequester jobs={jobs} />{" · " + asked(sameRequester(jobs) ? first.requestedBy : undefined, first.createdAt)}</div>
+          <div className="mt-2 flex flex-wrap gap-1">{showChapters(key)}{retry(jobs)}</div>
+        </div>
+      </li>
+    );
+  };
+  const clearFilters = () => (setStatus(""), setQ(""), setBy(""), setSource(""), setPage("1"), resetSelection());
+  const refilter = (set: (v: string) => void) => (v: string) => (set(v), setPage("1"), resetSelection());
 
   return (
     <>
@@ -302,6 +369,12 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
         </p>
       ) : null}
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SearchBox value={q} onChange={refilter(setQ)} />
+        <RequesterSelect options={filters?.requesters} value={by} onChange={refilter(setBy)} />
+        <SourceSelect options={filters?.sources} value={source} onChange={refilter(setSource)} />
+        <span className="hidden sm:flex sm:items-center"><Switch checked={group} onChange={setGroup} label={t("Group by title")} /></span>
+      </div>
+      <div className={`mb-4 flex-wrap items-center gap-2 ${status ? "flex" : "hidden sm:flex"}`}>
         {/* nothing to filter in an empty queue */}
         {(allCount > 0 || status) && <button
           onClick={() => (setStatus(""), setPage("1"), resetSelection())}
@@ -323,32 +396,20 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
             </button>
           );
         })}
-        {source && (
-          <button
-            type="button"
-            onClick={() => (setSource(""), setPage("1"), resetSelection())}
-            className="rounded-full border border-accent bg-accent/15 px-3 py-1 text-xs text-fg"
-            title={t("Show every source")}
-          >{t("Source: {name}", { name: items[0]?.sourceName || source })} ×</button>
-        )}
-        <Input className="max-w-xs" placeholder={t("Filter by series…")} defaultValue={q} onChange={(e) => (setQ(e.target.value), setPage("1"), resetSelection())} />
-        <Switch checked={group} onChange={setGroup} label={t("Group by series")} />
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
-      {manage && items.length > 0 && (
-        <div className={`sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-panel p-2 text-sm ${count > 0 ? "border-accent/40 shadow" : "border-border"}`}>
-          <span className={count > 0 ? "font-medium" : "text-muted"}>{count > 0 ? t("{count} selected", { count }) : t("Nothing selected")}</span>
+      {manage && count > 0 && (
+        <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-panel p-2 text-sm shadow">
+          <span className="font-medium">{t("{count} selected", { count })}</span>
           {!allMatching && !(pageAllSelected && !morePages) && (
             <Button size="sm" variant="ghost" onClick={selectAll}>{morePages ? t("Select all {count}", { count: total }) : t("Select all")}</Button>
           )}
           {morePages && !pageAllSelected && (
             <Button size="sm" variant="ghost" onClick={selectPage}>{t("Select page")}</Button>
           )}
-          {count > 0 && <Button size="sm" variant="ghost" onClick={resetSelection}>{t("Clear")}</Button>}
-          {/* on phones the actions appear once something is selected */}
-          <div className={`ml-auto flex-wrap gap-1 ${count > 0 ? "flex" : "hidden md:flex"}`}>
-            {count > 0 && (
+          <Button size="sm" variant="ghost" onClick={resetSelection}>{t("Clear")}</Button>
+          <div className="ml-auto flex flex-wrap gap-1">
               <span className="md:hidden">
                 <Menu label={t("Move")} icon={<ListOrdered className="size-3.5" />} items={[
                   { label: t("Up"), onSelect: () => void moveSelected(-1), hidden: reorderDisabled || !canMove(-1) },
@@ -358,7 +419,6 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
                   { label: t("Sort by chapter"), onSelect: () => void run("sort"), hidden: reorderDisabled || sortDisabled },
                 ]} />
               </span>
-            )}
             <span className="hidden flex-wrap gap-1 md:flex">
               <Button size="sm" disabled={reorderDisabled || !canMove(-1)} title={handPicked} icon={<ArrowUp className="size-3.5" />} onClick={() => void moveSelected(-1)}>{t("Up")}</Button>
               <Button size="sm" disabled={reorderDisabled || !canMove(1)} title={handPicked} icon={<ArrowDown className="size-3.5" />} onClick={() => void moveSelected(1)}>{t("Down")}</Button>
@@ -370,78 +430,67 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
             <Button size="sm" disabled={!selectedJobs.some((job) => job.status === "queued" || isRunning(job))} icon={<Pause className="size-3.5" />} onClick={() => run("pause")}>{t("Pause")}</Button>
             <Button size="sm" disabled={!selectedJobs.some((job) => job.status === "paused")} icon={<Play className="size-3.5" />} onClick={() => run("resume")}>{t("Resume")}</Button>
             <Button size="sm" disabled={!selectedJobs.some((job) => job.status === "failed")} icon={<RotateCw className="size-3.5" />} onClick={() => run("retry")}>{t("Retry")}</Button>
-            <Button size="sm" disabled={!count} icon={<Ban className="size-3.5" />} onClick={() => setConfirm({ action: "blocklist", label: t("Remove and blocklist") })}>{t("Blocklist")}</Button>
-            <Button size="sm" variant="danger" disabled={!count} icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm({ action: "remove", label: t("Remove") })}>{t("Remove")}</Button>
+            <Button size="sm" icon={<Ban className="size-3.5" />} onClick={() => setConfirm({ action: "blocklist", label: t("Remove and blocklist") })}>{t("Blocklist")}</Button>
+            <Button size="sm" variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm({ action: "remove", label: t("Remove") })}>{t("Remove")}</Button>
           </div>
         </div>
       )}
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
-      {data && total === 0 && <EmptyState title={t("Queue is empty")}>{t("New chapters are queued automatically when a monitored series gets an update.")}</EmptyState>}
-      {items.length > 0 && (
-        <ul className="flex flex-col gap-2 md:hidden">
-          {items.map((j, i) => <QueueCard key={j.id} manage={manage} job={j} status={shownStatus(j)} position={positions.get(j.id)} selected={allMatching || selected.has(j.id)} onToggle={(shift) => toggle(i, shift)} live={j.status === "completed" || j.status === "failed" ? undefined : (liveMap.get(j.id) ?? j.live)} />)}
-        </ul>
-      )}
-      {items.length > 0 && (
-        <div className="hidden overflow-x-auto md:block">
-          <Table>
-            <thead>
-              <tr>
-                {manage && (
-                  <Th className="w-8">
-                    <input
-                      type="checkbox"
-                      aria-label={t("Select page")}
-                      checked={pageAllSelected || allMatching}
-                      onChange={() => (pageAllSelected ? resetSelection() : setSelected(new Set(items.map((j) => j.id))))}
-                    />
-                  </Th>
-                )}
-                <Th>#</Th>
-                {!group && <Th>{t("Series")}</Th>}
-                <Th>{t("Chapter")}</Th>
-                <Th>{t("Source")}</Th>
-                <Th>{t("Status")}</Th>
-                <Th>{t("Progress")}</Th>
-                <Th>{t("Requested")}</Th>
-                <Th>{t("Updated")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups
-                ? groups.map((g) => (
-                    <SeriesGroup
-                      key={g.jobs[0].job.id}
-                      manage={manage}
-                      seriesId={g.seriesId}
-                      title={g.title}
-                      count={g.jobs.length}
-                      seriesTotal={data?.seriesTotals?.[String(g.seriesId)] ?? g.jobs.length}
-                      onPage={items.filter((j) => j.seriesId === g.seriesId).length}
-                      selected={g.jobs.every(({ job }) => selected.has(job.id))}
-                      onSelect={(on) =>
-                        setSelected((cur) => {
-                          const next = new Set(cur);
-                          g.jobs.forEach(({ job }) => (on ? next.add(job.id) : next.delete(job.id)));
-                          return next;
-                        })
-                      }
-                    >
-                      {g.jobs.map(({ job, idx }) => row(job, idx))}
-                    </SeriesGroup>
-                  ))
-                : items.map((j, i) => row(j, i))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-      {total > pageSize && (
+      {data && total === 0 && (q || by || source || status ? (
+        <EmptyState title={t("Nothing matches these filters")}><Button size="sm" onClick={clearFilters}>{t("Clear filters")}</Button></EmptyState>
+      ) : (
+        <EmptyState title={t("Queue is empty")}>{t("New chapters are queued automatically when a monitored series gets an update.")}</EmptyState>
+      ))}
+      {sections.map((section) => {
+        const all = section.items.every(isSelected);
+        return (
+          <section key={section.key} aria-labelledby={`queue-${section.key}`} className="mb-5">
+            <div className="mb-2 flex items-center gap-2 text-sm">
+              <h2 id={`queue-${section.key}`} className="font-semibold">{section.title}</h2>
+              <span className="text-muted">{section.total}</span>
+              {section.key === "failed" && apart && section.total > section.items.length && (
+                <Button size="sm" variant="ghost" onClick={() => refilter(setStatus)("failed")}>{t("Show all {count}", { count: section.total })}</Button>
+              )}
+            </div>
+            <ul className="flex flex-col gap-2 md:hidden">
+              {entries(section).map(({ key, jobs }) => (jobs.length === 1 ? card(jobs[0]) : (
+                <Fragment key={jobs[0].id}>{groupCard(key, jobs)}{opened.has(key) && jobs.map((j) => card(j, true))}</Fragment>
+              )))}
+            </ul>
+            <div className="hidden md:block">
+              <Table className="[&>table]:min-w-[54rem] [&>table]:table-fixed">
+                <thead>
+                  <tr>
+                    {manage && (
+                      <Th className="w-10">
+                        <input type="checkbox" aria-label={t("Select {name}", { name: section.title })} checked={all} onChange={(e) => selectJobs(section.items, e.target.checked)} />
+                      </Th>
+                    )}
+                    <Th className="w-14">#</Th>
+                    <Th>{t("Title")}</Th>
+                    <Th className="w-[24%]">{t("Status")}</Th>
+                    <Th className="w-[18%]">{t("Requested by")}</Th>
+                    <Th className="w-[13%]">{t("Source")}</Th>
+                    <Th className="w-36"><span className="sr-only">{t("Actions")}</span></Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries(section).map(({ key, jobs }) => (jobs.length === 1 ? row(jobs[0]) : (
+                    <Fragment key={jobs[0].id}>{groupRow(key, jobs)}{opened.has(key) && jobs.map((j) => row(j, true))}</Fragment>
+                  )))}
+                </tbody>
+              </Table>
+            </div>
+          </section>
+        );
+      })}
+      {listed > pageSize && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">
           <Button size="sm" disabled={page <= 1} onClick={() => setPage(String(page - 1))}>{t("Previous")}</Button>
-          <span className="text-muted">{t("Page") + " "}{page}{" " + t("of") + " "}{Math.ceil(total / pageSize)}
+          <span className="text-muted">{t("Page") + " "}{page}{" " + t("of") + " "}{Math.ceil(listed / pageSize)}
           </span>
-          <Button size="sm" disabled={page * pageSize >= total} onClick={() => setPage(String(page + 1))}>{t("Next")}</Button>
+          <Button size="sm" disabled={page * pageSize >= listed} onClick={() => setPage(String(page + 1))}>{t("Next")}</Button>
         </div>
       )}
       <Confirm
@@ -464,83 +513,55 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   );
 }
 
-function SeriesGroup({
-  manage,
-  seriesId,
-  title,
-  count,
-  seriesTotal,
-  onPage,
-  selected,
-  onSelect,
-  children,
-}: {
-  manage: boolean;
-  seriesId: number;
-  title: string;
-  count: number;
-  /** the series' entries in the whole queue, and how many this page shows */
-  seriesTotal: number;
-  onPage: number;
-  selected: boolean;
-  onSelect: (on: boolean) => void;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(true);
+const sourceText = (j: Job) => [j.sourceName, j.scanlator].filter(Boolean).join(" · ");
+const groupSource = (jobs: Job[]) => (new Set(jobs.map((j) => j.sourceName)).size === 1 ? jobs[0].sourceName : t("Several sources"));
+const sameRequester = (jobs: Job[]) => new Set(jobs.map((j) => `${j.requestedBy?.kind}:${j.requestedBy?.name}:${j.requestedBy?.via}`)).size === 1;
+
+/** Who asked for a run of chapters: one person, or everyone who did. */
+function GroupRequester({ jobs }: { jobs: Job[] }) {
+  if (sameRequester(jobs)) return <Requester by={jobs[0].requestedBy} />;
+  return <span>{[...new Set(jobs.map((j) => requesterName(j.requestedBy)))].join(", ")}</span>;
+}
+
+function ChapterText({ job }: { job: Job }) {
   return (
     <>
-      <tr className="bg-panel-2/60">
-        {manage && (
-          <Td className="w-8">
-            <input type="checkbox" aria-label={`Select ${title}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} />
-          </Td>
-        )}
-        <Td colSpan={7}>
-          <button className="mr-2 text-muted" onClick={() => setOpen(!open)} aria-label={open ? tr("Collapse") : tr("Expand")}>
-            {open ? "▾" : "▸"}
-          </button>
-          <Link to={`/series/${seriesId}`} className="font-medium hover:text-accent-2">
-            {title}
-          </Link>
-          <span className="ml-2 text-xs text-muted">
-            {seriesTotal > onPage ? t("{shown} of {total} chapters", { shown: count, total: seriesTotal }) : t("{count} chapters", { count })}
-          </span>
-        </Td>
-      </tr>
-      {open && children}
+      {t("Chapter {n}", { n: job.chapter })}
+      {job.isUpgrade && <span className="ml-1.5"><Badge tone="info">{t("upgrade")}</Badge></span>}
     </>
   );
 }
 
-function QueuePosition({ job, position }: { job: Job; position?: number }) {
-  if (isRunning(job)) return <Badge tone="info">{t("now")}</Badge>;
-  if (position === undefined) return <span className="text-muted">—</span>;
-  return <span className="font-medium">{position}</span>;
+function JobStatus({ job, status, live }: { job: Job; status: string; live?: Job["live"] }) {
+  const attempt = job.attempt > 0 && job.status !== "completed" && <span className="ml-1 text-xs text-muted">{t("try") + " "}{job.attempt + 1}</span>;
+  const worker = job.worker && <span className="ml-1"><Badge tone="info" title={t("Being done on this worker")}>{job.worker}</Badge></span>;
+  return (
+    <>
+      {isRunning(job) ? (
+        <>
+          <Progress value={live ? (live.total > 0 ? (live.done / live.total) * 100 : 0) : job.progress} tone="accent" />
+          <div className="mt-1 text-xs text-muted">
+            {statusLabel(status)}{", "}{live ? describe(live) : `${job.pagesDone}/${job.pagesTotal} ${t("pages")}`}{attempt}{worker}
+          </div>
+        </>
+      ) : (
+        <><Badge tone={tone(status)}>{statusLabel(status)}</Badge>{attempt}{worker}</>
+      )}
+      {job.error && (
+        <div className={`mt-1 line-clamp-2 break-words text-xs ${job.status === "failed" ? "text-err" : "text-warn"}`} title={job.error}>{job.error}</div>
+      )}
+    </>
+  );
 }
 
-function QueueCard({ manage, job, position, selected, onToggle, live, status }: {
-  manage: boolean; job: Job; position?: number; selected: boolean; onToggle: (shift: boolean) => void; live?: ReturnType<ReturnType<typeof useLiveProgress>["get"]>; status: string;
-}) {
+function GroupStatus({ jobs, status }: { jobs: Job[]; status: (j: Job) => string }) {
+  const error = jobs.find((j) => j.error);
   return (
-    <li className={`flex gap-3 rounded-lg border p-3 ${selected ? "border-accent/50 bg-accent/5" : "border-border bg-panel"}`}>
-      {manage && <input type="checkbox" className="mt-1" aria-label={t("Select")} checked={selected} onChange={() => undefined} onClick={(e) => onToggle(e.shiftKey)} />}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <Link to={`/series/${job.seriesId}`} className="block truncate font-medium hover:text-accent-2">{job.seriesTitle}</Link>
-            <div className="truncate text-sm text-muted">{job.chapter}{job.sourceName && ` · ${job.sourceName}`}</div>
-          </div>
-          <QueuePosition job={job} position={position} />
-        </div>
-        <div className="mt-2 flex items-center gap-2">
-          <Badge tone={tone(status)}>{statusLabel(status)}</Badge>
-          {live ? <span className="flex-1"><Progress value={live.total > 0 ? (live.done / live.total) * 100 : 0} tone="accent" /></span>
-            : job.status === "failed" || job.status === "completed" ? <span className="flex-1"><Progress value={job.progress} tone={job.status === "failed" ? "err" : "ok"} /></span>
-            : <span className="text-xs text-muted">{relative(job.updatedAt)}</span>}
-        </div>
-        {job.error && <div className={`mt-1 truncate text-xs ${job.status === "failed" ? "text-err" : "text-warn"}`} title={job.error}>{job.error}</div>}
-        <div className="mt-2 text-xs text-muted"><Requester by={job.requestedBy} />{" · " + asked(job.requestedBy, job.createdAt)}</div>
-      </div>
-    </li>
+    <>
+      <span className="inline-flex flex-wrap gap-1">
+        {[...new Set(jobs.map(status))].map((s) => <Badge key={s} tone={tone(s)}>{statusLabel(s)}</Badge>)}
+      </span>
+      {error && <div className={`mt-1 line-clamp-2 break-words text-xs ${error.status === "failed" ? "text-err" : "text-warn"}`} title={error.error}>{error.error}</div>}
+    </>
   );
 }

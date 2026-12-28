@@ -803,6 +803,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/history/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people history can be filtered by */
+        get: operations["history-filters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports": {
         parameters: {
             query?: never;
@@ -2141,6 +2158,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["queue-clear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queue/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the queue can be filtered by: the people and catalogs with entries in it */
+        get: operations["queue-filters"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5268,6 +5302,10 @@ export interface components {
             sourceId: string;
             steps: string[];
         };
+        ActivityFilters: {
+            requesters: components["schemas"]["RequesterOption"][];
+            sources: components["schemas"]["QueueSource"][];
+        };
         Adaptation: {
             coverUrl?: string;
             externalIds: {
@@ -6715,6 +6753,8 @@ export interface components {
             checks: components["schemas"]["HealthCheck"][];
         };
         HistoryItem: {
+            /** @description The chapter's number, when it is about one that still exists */
+            chapter?: string;
             /** Format: int64 */
             chapterId?: number;
             /** Format: date-time */
@@ -6728,6 +6768,7 @@ export interface components {
             requestedBy?: components["schemas"]["JobRequester"];
             /** Format: int64 */
             seriesId: number;
+            seriesTitle: string;
             sourceTitle: string;
         };
         Identity: {
@@ -7136,6 +7177,7 @@ export interface components {
             /** @enum {string} */
             kind?: "" | "download" | "reprocess";
             q?: string;
+            requestedBy?: string;
             /** Format: int64 */
             seriesId?: number;
             source?: string;
@@ -8056,6 +8098,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        QueueSource: {
+            name: string;
+            /** @description moduleId:sourceId, for the source filter */
+            value: string;
+        };
         QueueState: {
             paused: boolean;
             /** Format: date-time */
@@ -8683,6 +8730,11 @@ export interface components {
             /** Format: int64 */
             userId: number;
         };
+        RequesterOption: {
+            by: components["schemas"]["JobRequester"];
+            /** @description For the requestedBy parameter */
+            value: string;
+        };
         "Requests-bulkRequest": {
             /** @enum {string} */
             action: "add" | "decline" | "language" | "delete";
@@ -9024,6 +9076,7 @@ export interface components {
             addOptions: components["schemas"]["AddOptions"];
             /** Format: date-time */
             addedAt: string;
+            addedBy?: components["schemas"]["JobRequester"];
             blockedScanlators?: string[];
             coverUrl: string;
             displayTitle: string;
@@ -9918,6 +9971,7 @@ export interface components {
             updatedAt: string;
         };
         UpdateItem: {
+            addedBy?: components["schemas"]["JobRequester"];
             /** Format: date-time */
             at: string;
             /** Format: int64 */
@@ -9934,6 +9988,7 @@ export interface components {
             /** @enum {string} */
             readState?: "" | "unread" | "in_progress" | "read";
             readable?: boolean;
+            requestedBy?: components["schemas"]["SeriesRequester"][];
             seen: boolean;
             /** Format: int64 */
             seriesId: number;
@@ -12145,7 +12200,16 @@ export interface operations {
             query?: {
                 seriesId?: number;
                 chapterId?: number;
-                eventType?: string;
+                /** @description Only these events (repeat the parameter or separate with commas) */
+                eventType?: string[];
+                /** @description Leave these events out */
+                skipType?: string[];
+                /** @description Words from the series' names, or chapter numbers */
+                q?: string;
+                /** @description A user id, or auto, apikey, admin or unknown */
+                requestedBy?: string;
+                /** @description Only the last days; 0 = any time */
+                days?: number;
                 sort?: "newest" | "oldest" | "series" | "event";
                 page?: number;
                 pageSize?: number;
@@ -12163,6 +12227,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "history-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFilters"];
                 };
             };
             /** @description Error */
@@ -15197,7 +15290,10 @@ export interface operations {
                 seriesId?: number;
                 /** @description Only entries from this catalog (moduleId:sourceId) */
                 source?: string;
+                /** @description Words from the series' names, or chapter numbers */
                 q?: string;
+                /** @description A user id, or auto, apikey, admin or unknown */
+                requestedBy?: string;
                 includeDone?: boolean;
                 page?: number;
                 pageSize?: number;
@@ -15278,6 +15374,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "queue-filters": {
+        parameters: {
+            query?: {
+                kind?: "" | "download" | "reprocess";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFilters"];
+                };
             };
             /** @description Error */
             default: {

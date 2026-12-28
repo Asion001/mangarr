@@ -8,6 +8,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/activity"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -22,18 +23,28 @@ func Record(ctx context.Context, db bun.IDB, seriesID int64, chapterID *int64, e
 	return err
 }
 
+// Query selects history rows.
 type Query struct {
 	SeriesID  int64
 	ChapterID int64
-	EventType string
-	Sort      string
-	Page      int
-	PageSize  int
+	// EventTypes limits to these events, SkipTypes leaves these out.
+	EventTypes []string
+	SkipTypes  []string
+	// Search matches the series' names and chapter numbers.
+	Search string
+	// RequestedBy is a user's id, "auto", "apikey", "admin" or "unknown".
+	RequestedBy string
+	Since       time.Time
+	Sort        string
+	Page        int
+	PageSize    int
 }
 
 type HistoryItem struct {
 	model.History
-	Requester *access.JobRequester `json:"requestedBy,omitempty"`
+	SeriesTitle string               `json:"seriesTitle"`
+	Chapter     string               `json:"chapter,omitempty" doc:"The chapter's number, when it is about one that still exists"`
+	Requester   *access.JobRequester `json:"requestedBy,omitempty" bun:"-"`
 }
 
 type Page struct {
@@ -50,35 +61,54 @@ func List(ctx context.Context, db bun.IDB, q Query) (*Page, error) {
 	if q.PageSize <= 0 || q.PageSize > 500 {
 		q.PageSize = 50
 	}
-	var items []model.History
-	sel := db.NewSelect().Model(&items).ColumnExpr("history.*")
+	items := []HistoryItem{}
+	sel := db.NewSelect().TableExpr("history AS h").
+		Join("LEFT JOIN series AS s ON s.id = h.series_id").
+		Join("LEFT JOIN chapters AS c ON c.id = h.chapter_id")
 	if q.SeriesID > 0 {
-		sel = sel.Where("series_id = ?", q.SeriesID)
+		sel = sel.Where("h.series_id = ?", q.SeriesID)
 	}
 	if q.ChapterID > 0 {
-		sel = sel.Where("chapter_id = ?", q.ChapterID)
+		sel = sel.Where("h.chapter_id = ?", q.ChapterID)
 	}
-	if q.EventType != "" {
-		sel = sel.Where("event_type = ?", q.EventType)
+	if len(q.EventTypes) > 0 {
+		sel = sel.Where("h.event_type IN (?)", bun.List(q.EventTypes))
 	}
-	switch q.Sort {
-	case "oldest":
-		sel = sel.OrderExpr("history.id ASC")
-	case "series":
-		sel = sel.Join("JOIN series AS history_series ON history_series.id = history.series_id").
-			OrderExpr("LOWER(history_series.title) ASC, history.id DESC")
-	case "event":
-		sel = sel.OrderExpr("history.event_type ASC, history.id DESC")
-	default:
-		sel = sel.OrderExpr("history.id DESC")
+	if len(q.SkipTypes) > 0 {
+		sel = sel.Where("h.event_type NOT IN (?)", bun.List(q.SkipTypes))
 	}
-	total, err := sel.Limit(int64(q.PageSize)).Offset(int64((q.Page - 1) * q.PageSize)).ScanAndCount(ctx)
+	if !q.Since.IsZero() {
+		sel = sel.Where("h.created_at >= ?", q.Since.UTC())
+	}
+	sel = activity.WhereRequester(sel, "h", q.RequestedBy)
+	sel, err := activity.Search(ctx, db, sel, q.Search, "s", "c")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]HistoryItem, len(items))
-	for i := range items {
-		out[i].History = items[i]
+	total, err := sel.Clone().Count(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return &Page{Items: out, Total: int(total), Page: q.Page, PageSize: q.PageSize}, nil
+	switch q.Sort {
+	case "oldest":
+		sel = sel.OrderExpr("h.id ASC")
+	case "series":
+		sel = sel.OrderExpr("LOWER(s.title) ASC, h.id DESC")
+	case "event":
+		sel = sel.OrderExpr("h.event_type ASC, h.id DESC")
+	default:
+		sel = sel.OrderExpr("h.id DESC")
+	}
+	if err := sel.ColumnExpr("h.*").ColumnExpr("COALESCE(s.title, '') AS series_title, COALESCE(c.number_key, '') AS chapter").
+		Limit(int64(q.PageSize)).Offset(int64((q.Page-1)*q.PageSize)).Scan(ctx, &items); err != nil {
+		return nil, err
+	}
+	return &Page{Items: items, Total: int(total), Page: q.Page, PageSize: q.PageSize}, nil
+}
+
+// Requesters lists who asked for what history holds.
+func Requesters(ctx context.Context, db bun.IDB) ([]model.RequestedBy, error) {
+	var out []model.RequestedBy
+	err := db.NewSelect().TableExpr("history").ColumnExpr("DISTINCT requested_by, requested_via").Scan(ctx, &out)
+	return out, err
 }
