@@ -30,7 +30,9 @@ func TestScoreProvider(t *testing.T) {
 				body := `{"data":[]}`
 				switch r.URL.Path {
 				case "/api/manga":
-					searches.Add(1)
+					if r.URL.Query().Get("q") != "One Piece" { // the health check's
+						searches.Add(1)
+					}
 					if r.URL.Query().Get("q") == "Blue Lock" {
 						body = `{"data":[` + record("1--blue-lock", "Blue Lock", "9.1") + `]}`
 					}
@@ -84,6 +86,7 @@ func TestScoreProvider(t *testing.T) {
 				return s
 			}
 
+			a.Health.Run(ctx) // its test search isn't one for a title
 			// not picked: only what a source link gives, and nothing is searched
 			if s := refresh(kaiju); s.Metadata.ExternalIDs["mangalib"] != "2--kaiju" || s.Metadata.Ratings["mangalib"].Score != 8.2 || s.Title != "Kaiju No. 8" {
 				t.Errorf("by its source: %q %+v", s.Title, s.Metadata)

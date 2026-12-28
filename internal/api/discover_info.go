@@ -48,11 +48,13 @@ func (s *Server) registerDiscoverInfo() {
 		Summary:     "Scores and facts found so far for popular titles",
 		Description: "Popular titles are looked up at the metadata providers in the background after Discover lists them. Ask again while pending isn't empty; asking doesn't start a lookup."},
 		func(ctx context.Context, in *struct{ Body DiscoverInfoInput }) (*struct{ Body DiscoverInfo }, error) {
+			// pending first: a title found in between is then in known
+			pending := s.app.TitleInfo.Pending()
 			known, err := s.app.TitleInfo.Known(ctx, in.Body.Titles)
 			if err != nil {
 				return nil, toHTTPError(err)
 			}
-			pending, show := s.app.TitleInfo.Pending(), s.titleInfoView(ctx)
+			show := s.titleInfoView(ctx)
 			out := DiscoverInfo{Items: map[string]DiscoverTitleInfo{}, Pending: []string{}}
 			for _, name := range in.Body.Titles {
 				key := discoverTitleKey(name)
@@ -94,12 +96,22 @@ func (s *Server) addTitleInfo(ctx context.Context, items []DiscoverSourceItem) [
 	for i, item := range items {
 		titles[i] = titleinfo.Title{Name: item.Title, SourceID: item.SourceID, URL: item.URL}
 	}
-	known, err := s.app.TitleInfo.Want(ctx, titles)
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item.Title
+	}
+	_, err := s.app.TitleInfo.Want(ctx, titles)
+	// pending first: a title found in between is then in known
+	pending := s.app.TitleInfo.Pending()
+	var known map[string]*model.TitleInfo
+	if err == nil {
+		known, err = s.app.TitleInfo.Known(ctx, names)
+	}
 	if err != nil {
 		s.app.Log.Warn("titles' info", "err", err)
 		return items
 	}
-	pending, show, scope := s.app.TitleInfo.Pending(), s.titleInfoView(ctx), access.From(ctx).ContentScope()
+	show, scope := s.titleInfoView(ctx), access.From(ctx).ContentScope()
 	out := make([]DiscoverSourceItem, 0, len(items))
 	for _, item := range items {
 		key := discoverTitleKey(item.Title)
