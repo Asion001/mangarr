@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -48,10 +49,10 @@ type mangalib struct {
 	mu      sync.Mutex
 	servers map[string]string
 	fetched time.Time
-	// token is the account's sign-in ("" = none) and hidden the titles known
-	// to need it, with when that was seen; see mangalib_signin.go.
+	// token is the account's sign-in ("" = none) and hidden the titles guests
+	// get 404 for; see mangalib_signin.go.
 	token  string
-	hidden map[string]time.Time
+	hidden map[string]mangalibMissing
 }
 
 func (m *mangalib) Info() sourcekit.Info {
@@ -362,12 +363,21 @@ func (m *mangalib) Chapters(ctx context.Context, ref sourcekit.Ref) ([]sourcekit
 	}
 	path, token := "/api/manga/"+slug+"/chapters", m.currentToken()
 	var err error
-	if token == "" || !m.knownHidden(slug) {
+	hidden := token != "" && m.knownHidden(slug)
+	if !hidden {
 		err = m.get(ctx, path, nil, &out)
+		// a hidden title's list comes back empty to a guest, or as a 404
+		none := isNotFound(err) || err == nil && len(out.Data) == 0
+		hidden = token != "" && none && m.hiddenFromGuests(ctx, slug, false)
 	}
-	// a hidden title's list comes back empty to a guest, not as an error
-	if err == nil && len(out.Data) == 0 && token != "" && m.hiddenFromGuests(ctx, slug) {
-		err = m.getSigned(ctx, path, nil, token, &out)
+	if hidden {
+		err = m.getHidden(ctx, slug, path, nil, token, &out)
+		if err == nil && len(out.Data) == 0 {
+			// an ended sign-in gets the guest's empty list
+			if _, e := m.CheckToken(ctx, token); errors.Is(e, sourcekit.ErrUnauthorized) {
+				err = sourcekit.ErrSignInExpired
+			}
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -440,7 +450,17 @@ func (m *mangalib) Pages(ctx context.Context, ch sourcekit.PageRef) ([]sourcekit
 			} `json:"pages"`
 		} `json:"data"`
 	}
-	if err := m.getTitle(ctx, slug, "/api/manga/"+slug+"/chapter", q, &out); err != nil {
+	// guests can read the pages of some hidden titles, so they're asked first
+	path = "/api/manga/" + slug + "/chapter"
+	if token := m.currentToken(); token != "" && m.knownHidden(slug) {
+		err = m.get(ctx, path, q, &out)
+		if isNotFound(err) || err == nil && len(out.Data.Pages) == 0 {
+			err = m.getHidden(ctx, slug, path, q, token, &out)
+		}
+	} else {
+		err = m.getTitle(ctx, slug, path, q, &out)
+	}
+	if err != nil {
 		return nil, err
 	}
 	server, err := m.imageServer(ctx)

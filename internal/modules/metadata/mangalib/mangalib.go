@@ -201,22 +201,31 @@ func (m *Module) GetLanguage(ctx context.Context, id, language string) (*metadat
 	fields := url.Values{"fields[]": {"eng_name", "otherNames", "summary", "genres", "releaseDate", "rate", "rate_avg"}}
 	err := m.call(ctx, path, fields, "", &out)
 	if errors.Is(err, metadata.ErrNotFound) {
-		// a hidden title answers 404 like a removed one, but still has a
-		// chapter list, which comes back empty; saying so keeps its link
+		// a hidden title answers 404 like a removed one. Most still have a
+		// chapter list, which comes back empty; for the others only the
+		// account can tell. Saying it is hidden keeps its link.
 		var chapters struct {
 			Data []json.RawMessage `json:"data"`
 		}
-		switch e := m.call(ctx, path+"/chapters", nil, "", &chapters); {
-		case e == nil:
-			t := m.account()
-			if t == "" {
-				return nil, ErrHidden
-			}
-			if err = m.call(ctx, path, fields, t, &out); errors.Is(err, metadata.ErrNotFound) {
+		e := m.call(ctx, path+"/chapters", nil, "", &chapters)
+		if e != nil && !errors.Is(e, metadata.ErrNotFound) {
+			return nil, e // can't tell: not a reason to drop the link
+		}
+		t := m.account()
+		if t != "" {
+			err = m.call(ctx, path, fields, t, &out)
+		}
+		if errors.Is(err, metadata.ErrNotFound) {
+			if e == nil {
 				return nil, ErrHidden // from this account too
 			}
-		case !errors.Is(e, metadata.ErrNotFound):
-			return nil, e // can't tell: not a reason to drop the link
+			if t != "" {
+				// an ended sign-in gets a guest's answers
+				var me json.RawMessage
+				if m.call(ctx, "/api/auth/me", nil, t, &me) != nil {
+					return nil, ErrHidden
+				}
+			}
 		}
 	}
 	if err != nil {

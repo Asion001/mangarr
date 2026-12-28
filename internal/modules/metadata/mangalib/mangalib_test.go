@@ -112,6 +112,7 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 // person, and never goes to another endpoint.
 func TestSignIn(t *testing.T) {
 	var signed []string
+	ended := false // the sign-in
 	m := &Module{s: &Settings{Endpoint: defaultEndpoint + "/"}, token: func(id string) string {
 		if id != sourceID {
 			t.Errorf("asked for the account of %q", id)
@@ -132,6 +133,12 @@ func TestSignIn(t *testing.T) {
 			_, _ = rec.WriteString(`{"data":{"name":"X","slug_url":"1--x"}}`)
 		case strings.HasSuffix(r.URL.Path, "/chapters") && !strings.Contains(r.URL.Path, "removed"):
 			_, _ = rec.WriteString(`{"data":[]}`)
+		case r.URL.Path == "/api/manga/8--removed-list" && auth != "":
+			_, _ = rec.WriteString(`{"data":{"name":"X","slug_url":"8--x"}}`)
+		case r.URL.Path == "/api/auth/me" && !ended:
+			_, _ = rec.WriteString(`{"data":{"username":"reader"}}`)
+		case r.URL.Path == "/api/auth/me":
+			rec.WriteHeader(http.StatusUnauthorized)
 		default:
 			rec.WriteHeader(http.StatusNotFound)
 		}
@@ -154,9 +161,18 @@ func TestSignIn(t *testing.T) {
 	if _, err := m.Get(ctx, "2--memorial"); err != nil || signed != nil {
 		t.Errorf("a title guests see: signed in for %v (%v)", signed, err)
 	}
-	if _, err := m.Get(ctx, "6--removed"); !errors.Is(err, metadata.ErrNotFound) || signed != nil {
+	if _, err := m.Get(ctx, "6--removed"); !errors.Is(err, metadata.ErrNotFound) || len(signed) != 2 {
 		t.Errorf("a removed title: signed in for %v (%v)", signed, err)
 	}
+	ended = true
+	if _, err := m.Get(ctx, "6--removed"); !errors.Is(err, ErrHidden) {
+		t.Errorf("a title that may be hidden, with an ended sign-in: %v", err)
+	}
+	signed, ended = nil, false
+	if _, err := m.Get(ctx, "8--removed-list"); err != nil || len(signed) != 1 {
+		t.Errorf("a hidden title without a chapter list: signed in for %v (%v)", signed, err)
+	}
+	signed = nil
 	if _, err := m.Get(ctx, "1--berserk"); err != nil || len(signed) != 1 {
 		t.Errorf("a hidden title: signed in for %v (%v)", signed, err)
 	}

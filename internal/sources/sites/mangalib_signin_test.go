@@ -117,6 +117,12 @@ func TestMangaLibHiddenTitle(t *testing.T) {
 
 	// the site answers an ended sign-in as it does a guest
 	m.valid = "another"
+	if _, err := m.Chapters(ctx, ref); !errors.Is(err, sourcekit.ErrSignInExpired) {
+		t.Fatalf("a list read with an ended sign-in: %v", err)
+	}
+	if _, err := m.Details(ctx, sourcekit.Ref{URL: "/98--no-list"}); !errors.Is(err, sourcekit.ErrSignInExpired) {
+		t.Fatalf("a title that may be hidden, with an ended sign-in: %v", err)
+	}
 	if _, err := m.Details(ctx, ref); !errors.Is(err, sourcekit.ErrSignInExpired) {
 		t.Fatalf("ended sign-in: %v", err)
 	}
@@ -199,6 +205,20 @@ func TestMangaLibGuestFirst(t *testing.T) {
 			body = mlDetailsJSON
 		case "/api/manga/4--announced/chapters":
 			body = `{"data":[]}`
+		case "/api/auth/me":
+			if in {
+				body = `{"data":{"username":"reader"}}`
+			}
+		case "/api/manga/8--bare":
+			if in {
+				body = mlDetailsJSON
+			}
+		case "/api/manga/8--bare/chapters":
+			if in {
+				body = mlChaptersJSON
+			}
+		case "/api/manga/8--bare/chapter":
+			body = mlPagesJSON
 		case "/api/manga/1--berserk":
 			if in {
 				body = mlDetailsJSON
@@ -243,9 +263,6 @@ func TestMangaLibGuestFirst(t *testing.T) {
 	if _, err := m.Pages(ctx, sourcekit.PageRef{URL: "/3--naruto/chapter?number=9&volume=1"}); err == nil || errors.Is(err, sourcekit.ErrNeedsAccount) {
 		t.Errorf("a removed chapter: %v", err)
 	}
-	if _, err := m.Details(ctx, sourcekit.Ref{URL: "/99--removed"}); err == nil || errors.Is(err, sourcekit.ErrNeedsAccount) {
-		t.Errorf("a removed title: %v", err)
-	}
 	if _, err := m.Chapters(ctx, sourcekit.Ref{URL: "/4--announced"}); !errors.Is(err, sourcekit.ErrNotFound) {
 		t.Errorf("a title without chapters: %v", err)
 	}
@@ -256,6 +273,36 @@ func TestMangaLibGuestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	used("titles guests see")
+
+	// a removed title looks hidden until the account has asked, once
+	removed := sourcekit.Ref{URL: "/99--removed"}
+	for i := range 2 {
+		if _, err := m.Details(ctx, removed); !isNotFound(err) {
+			t.Errorf("a removed title: %v", err)
+		}
+		if _, err := m.Chapters(ctx, removed); !isNotFound(err) {
+			t.Errorf("a removed title's chapters: %v", err)
+		}
+		if i == 0 {
+			used("a removed title", "/api/manga/99--removed", "/api/manga/99--removed/chapters", "/api/auth/me")
+		}
+	}
+	used("a removed title asked for again")
+
+	// some hidden titles have no chapter list for guests either, but do show
+	// them the pages
+	bare := sourcekit.Ref{URL: "/8--bare"}
+	if d, err := m.Details(ctx, bare); err != nil || d.Title != "Black Butler" {
+		t.Fatalf("a hidden title without a list: %v %+v", err, d)
+	}
+	if chs, err := m.Chapters(ctx, bare); err != nil || len(chs) != 3 {
+		t.Fatalf("its chapters: %v %+v", err, chs)
+	}
+	used("a hidden title without a list", "/api/manga/8--bare", "/api/manga/8--bare/chapters")
+	if pages, err := m.Pages(ctx, sourcekit.PageRef{URL: "/8--bare/chapter?number=1&volume=1"}); err != nil || len(pages) != 2 {
+		t.Fatalf("its pages: %v %+v", err, pages)
+	}
+	used("pages guests can read")
 
 	// a hidden title's list can be asked for first: it is empty, not refused
 	hidden := sourcekit.Ref{URL: "/1--berserk"}

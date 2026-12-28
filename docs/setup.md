@@ -105,8 +105,9 @@ links to both.
   catalog's row then say how many of your series need an account. An admin
   signs in once for the whole server, in the catalog's settings. The account is
   used as little as possible: everything is read as a guest, and only the
-  titles MangaLib hides are read with the account (their details, chapters and
-  page lists). Guests aren't told when a search leaves a title out, so the
+  titles MangaLib hides are read with the account (their details and chapters,
+  and page lists a guest can't read). A removed title can look hidden, so the
+  account asks for one about once a day. Guests aren't told when a search leaves a title out, so the
   account searches once more when no result has exactly the name searched for;
   MangaLib as a metadata provider does that only for searches a person makes.
   Chapters the account has bought aren't read unless the title is hidden.

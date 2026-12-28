@@ -117,6 +117,11 @@ func (m *mangalib) CheckToken(ctx context.Context, token string) (string, error)
 func (m *mangalib) UseToken(token string) {
 	m.mu.Lock()
 	m.token = token
+	for slug, seen := range m.hidden {
+		if seen.removed { // another account may see it
+			delete(m.hidden, slug)
+		}
+	}
 	m.mu.Unlock()
 }
 
@@ -164,33 +169,54 @@ func (m *mangalib) getSigned(ctx context.Context, path string, q url.Values, tok
 // when the site hides the title from guests.
 func (m *mangalib) getTitle(ctx context.Context, slug, path string, q url.Values, out any) error {
 	token := m.currentToken()
-	if token == "" || !m.knownHidden(slug) {
-		err := m.get(ctx, path, q, out)
-		if !isNotFound(err) || !m.emptyList(ctx, slug, "") {
-			return err
-		}
-		m.setHidden(slug, true)
-		if token == "" {
+	if token != "" && m.knownHidden(slug) {
+		return m.getHidden(ctx, slug, path, q, token, out)
+	}
+	err := m.get(ctx, path, q, out)
+	if !isNotFound(err) {
+		return err
+	}
+	if token == "" {
+		if m.knownHidden(slug) || m.emptyList(ctx, slug, "") {
+			m.setHidden(slug, true)
 			return sourcekit.ErrNeedsAccount
 		}
+		return err
 	}
+	if !m.hiddenFromGuests(ctx, slug, path == mangalibTitlePath(slug)) {
+		return err // removed, or only this chapter is
+	}
+	return m.getHidden(ctx, slug, path, q, token, out)
+}
+
+// getHidden reads something of a title hidden from guests with the account.
+func (m *mangalib) getHidden(ctx context.Context, slug, path string, q url.Values, token string, out any) error {
 	err := m.getSigned(ctx, path, q, token, out)
 	if !isNotFound(err) {
 		return err
 	}
-	if !m.emptyList(ctx, slug, token) { // removed, or only this chapter is
-		m.setHidden(slug, false)
-		return err
-	}
+	hidden := m.emptyList(ctx, slug, token)
 	// the site answers an ended sign-in as it does a guest
 	if _, e := m.CheckToken(ctx, token); errors.Is(e, sourcekit.ErrUnauthorized) {
 		return sourcekit.ErrSignInExpired
+	} else if e != nil && !hidden {
+		return e // can't tell: not a reason to call the title removed
 	}
-	return sourcekit.ErrNeedsAccount
+	if hidden {
+		return sourcekit.ErrNeedsAccount
+	}
+	if !strings.HasSuffix(path, "/chapter") { // the title, not one chapter
+		m.setHidden(slug, false)
+	}
+	return err
 }
 
-// emptyList reports whether a title that answers 404 is hidden, not removed:
-// a hidden one still has a chapter list, which comes back empty.
+func mangalibTitlePath(slug string) string { return "/api/manga/" + slug }
+
+// emptyList reports whether a title that answers 404 is surely hidden, not
+// removed: most hidden ones still have a chapter list, which comes back empty.
+// Some (Berserk) answer 404 there too, as a removed title does, and only the
+// account can tell those apart.
 func (m *mangalib) emptyList(ctx context.Context, slug, token string) bool {
 	var chapters struct {
 		Data []json.RawMessage `json:"data"`
@@ -199,15 +225,21 @@ func (m *mangalib) emptyList(ctx context.Context, slug, token string) bool {
 	return err == nil && len(chapters.Data) == 0
 }
 
-// hiddenFromGuests tells a hidden title from one without chapters, whose
-// lists both come back empty.
-func (m *mangalib) hiddenFromGuests(ctx context.Context, slug string) bool {
-	if m.knownHidden(slug) {
-		return true
+// hiddenFromGuests reports whether the account should be asked for a title: a
+// guest gets 404 for it, and the account hasn't lately got the same. missing
+// says a guest was just told so.
+func (m *mangalib) hiddenFromGuests(ctx context.Context, slug string, missing bool) bool {
+	m.mu.Lock()
+	seen, ok := m.hidden[slug]
+	m.mu.Unlock()
+	if ok && time.Since(seen.at) < mangalibHiddenFor {
+		return !seen.removed
 	}
-	var out json.RawMessage
-	if !isNotFound(m.get(ctx, "/api/manga/"+slug, nil, &out)) {
-		return false
+	if !missing {
+		var out json.RawMessage
+		if !isNotFound(m.get(ctx, mangalibTitlePath(slug), nil, &out)) {
+			return false
+		}
 	}
 	m.setHidden(slug, true)
 	return true
@@ -216,21 +248,25 @@ func (m *mangalib) hiddenFromGuests(ctx context.Context, slug string) bool {
 func (m *mangalib) knownHidden(slug string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	at, ok := m.hidden[slug]
-	return ok && time.Since(at) < mangalibHiddenFor
+	seen, ok := m.hidden[slug]
+	return ok && !seen.removed && time.Since(seen.at) < mangalibHiddenFor
 }
 
+// setHidden remembers a title guests get 404 for: hidden from them, or
+// removed when the account gets 404 too.
 func (m *mangalib) setHidden(slug string, hidden bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !hidden {
-		delete(m.hidden, slug)
-		return
-	}
 	if m.hidden == nil {
-		m.hidden = map[string]time.Time{}
+		m.hidden = map[string]mangalibMissing{}
 	}
-	m.hidden[slug] = time.Now()
+	m.hidden[slug] = mangalibMissing{at: time.Now(), removed: !hidden}
+}
+
+// mangalibMissing is a title guests get 404 for, and when that was seen.
+type mangalibMissing struct {
+	at      time.Time
+	removed bool // the account gets 404 as well
 }
 
 // addHidden adds the titles a guest's search leaves out without a word. The
