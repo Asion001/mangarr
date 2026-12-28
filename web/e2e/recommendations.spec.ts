@@ -81,8 +81,10 @@ for (const found of [true, false]) {
       asked = route.request().postDataJSON();
       await answered;
       return found ? route.fulfill({ json: { seriesId: 12, inLibrary: false, created: true } })
-        : route.fulfill({ status: 404, contentType: "application/problem+json", json: { status: 404, detail: "none of your sources has this title" } });
+        : route.fulfill({ status: 404, contentType: "application/problem+json", json: { status: 404, detail: "none of the sources that answered has this title; no answer from", errors: [{ message: "Slow Shelf", location: "source" }] } });
     });
+    let searches = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/api/v1/previews")) searches++; });
     await page.goto("/series/9");
     await page.getByRole("region", { name: "Same story" }).getByRole("link", { name: /After Hours/ }).click();
     await expect(page).toHaveURL(/\/title\/1\/20\?lang=en$/);
@@ -97,7 +99,12 @@ for (const found of [true, false]) {
       await expect(page).toHaveURL(/\/series\/9$/);
       return;
     }
-    await expect(page.getByText("None of your sources has this title")).toBeVisible();
+    await expect(page.getByText("None of the sources that answered has this title.")).toBeVisible();
+    await expect(page.getByText("No answer from: Slow Shelf")).toBeVisible();
+    // coming back to the tab keeps the answer instead of searching again
+    await page.evaluate(() => { window.dispatchEvent(new Event("visibilitychange")); document.dispatchEvent(new Event("visibilitychange")); });
+    await page.waitForTimeout(300);
+    expect(searches).toBe(1);
     await expect(page.getByText("The garden opens again.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Search again" })).toBeVisible();
     await page.getByRole("button", { name: "Request", exact: true }).click();

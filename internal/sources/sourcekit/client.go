@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -123,7 +124,10 @@ func (c *Client) Do(ctx context.Context, r Request) ([]byte, error) {
 			return data, err
 		}
 	}
-	if isGet(r) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if isGet(r) && !errors.Is(solveErr, errSolverRefused) {
 		c.Solver.proxy(r.fullURL())
 		return c.Solver.Fetch(ctx, r.fullURL())
 	}

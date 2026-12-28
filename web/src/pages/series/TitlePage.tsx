@@ -52,6 +52,9 @@ export function TitlePage() {
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
+    // a search that found nothing would start over each time the tab is opened again
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const seriesId = item?.existingSeriesId || search.data?.seriesId;
   useEffect(() => {
@@ -60,6 +63,8 @@ export function TitlePage() {
 
   if (!item) return lookup.error ? <ErrorBox error={lookup.error} /> : <Loading />;
   const none = search.error instanceof ApiError && search.error.status === 404;
+  // sources that were blocked or too slow may still have it
+  const silent = none ? (search.error as ApiError).details.filter((d) => d.location === "source" && d.message).map((d) => d.message) : [];
   const genres = item.genres ?? [];
   return (
     <>
@@ -85,7 +90,8 @@ export function TitlePage() {
               <p role="status" className="text-sm text-muted">{t("Manga sources have no chapters of novels")}</p>
             ) : search.error ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p role="status" className="text-sm text-warn">{none ? t("None of your sources has this title, so there are no chapters to try.") : search.error.message}</p>
+                <p role="status" className="text-sm text-warn">{none ? (silent.length > 0 ? t("None of the sources that answered has this title.") : t("None of your sources has this title, so there are no chapters to try.")) : search.error.message}</p>
+                {silent.length > 0 && <p className="basis-full text-sm text-muted">{t("No answer from: {sources}", { sources: silent.join(", ") })}</p>}
                 <Button size="sm" icon={<RefreshCw className="size-3.5" />} loading={search.isFetching} onClick={() => void search.refetch()}>{t("Search again")}</Button>
               </div>
             ) : (

@@ -3,10 +3,12 @@ package sourcekit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestSolverFetchesThroughWhenCookiesAreRefused: a site that turns the
@@ -54,5 +56,44 @@ func TestSolverFetchesThroughWhenCookiesAreRefused(t *testing.T) {
 	// a form post can't go through it
 	if _, err := c.Do(ctx, Request{Method: http.MethodPost, URL: site.URL + "/form"}); err == nil {
 		t.Fatal("a refused post should fail")
+	}
+}
+
+// A check the solver can't pass is tried once: a request that gives up
+// early leaves it running, and the next ones fail at once instead of waiting.
+func TestSolverRemembersACheckItCannotPass(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<title>Just a moment...</title>`))
+	}))
+	t.Cleanup(site.Close)
+	asked := make(chan struct{}, 10)
+	answer := make(chan struct{})
+	flare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		<-answer
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"status":"error","message":"Error: Error solving the challenge. Timeout after 60.0 seconds."}`))
+	}))
+	t.Cleanup(flare.Close)
+	c := NewClient(nil)
+	c.Solver = NewSolver(flare.URL)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := c.Do(ctx, Request{URL: site.URL + "/search"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a request out of time: %v", err)
+	}
+	if c.Solver.Proxied(site.URL) {
+		t.Fatal("running out of time sends the site's pages through the solver")
+	}
+	close(answer)
+	var se *StatusError
+	for range 2 {
+		if _, err := c.Do(t.Context(), Request{URL: site.URL + "/search"}); !errors.As(err, &se) || !se.Challenged() {
+			t.Fatalf("a check that can't be passed: %v", err)
+		}
+	}
+	if len(asked) != 1 {
+		t.Fatalf("the solver was asked %d times", len(asked))
 	}
 }

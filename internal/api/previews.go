@@ -12,7 +12,6 @@ import (
 	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/series"
-	"github.com/Asion001/mangarr/internal/sourcesearch"
 )
 
 // TitlePreviewInput opens a title without adding it: either an exact source
@@ -75,9 +74,21 @@ func (s *Server) registerPreviews() {
 				if b.Title == "" {
 					return nil, huma.Error400BadRequest("a title or a source is required")
 				}
-				m, err := s.findTitle(ctx, b)
+				lang, only := b.Language, b.Language != ""
+				if !only {
+					lang = b.PreferredLanguage
+				}
+				found, err := s.app.Search.Find(ctx, b.Title, b.Titles, lang, only)
 				if err != nil {
 					return nil, toHTTPError(err)
+				}
+				m := found.Match
+				if m == nil && len(found.Unanswered) > 0 {
+					var silent []error
+					for _, name := range found.Unanswered {
+						silent = append(silent, &huma.ErrorDetail{Message: name, Location: "source"})
+					}
+					return nil, huma.Error404NotFound("none of the sources that answered has this title; no answer from", silent...)
 				}
 				if m == nil {
 					return nil, huma.Error404NotFound("none of your sources has this title")
@@ -105,17 +116,4 @@ func (s *Server) registerPreviews() {
 			}
 			return &struct{ Body TitlePreview }{TitlePreview{SeriesID: ser.ID, Created: created}}, nil
 		})
-}
-
-// findTitle looks for a title at the sources, in its language when one was
-// asked for. Nil when none has it.
-func (s *Server) findTitle(ctx context.Context, b TitlePreviewInput) (*sourcesearch.QuickCandidate, error) {
-	if b.Language == "" {
-		return s.app.Search.Find(ctx, b.Title, b.Titles, b.PreferredLanguage)
-	}
-	res, err := s.app.Search.Quick(ctx, sourcesearch.QuickSearchInput{Query: b.Title, Titles: b.Titles, Lang: b.Language}, sourcesearch.QuickOptions{})
-	if err != nil {
-		return nil, err
-	}
-	return res.Match, nil
 }

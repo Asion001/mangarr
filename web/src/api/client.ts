@@ -11,8 +11,11 @@ export class ApiError extends Error {
   status: number;
   /** unreachable: mangarr wasn't there to answer (restarting), not an answer of its own */
   unreachable: boolean;
-  constructor(status: number, message: string, unreachable = false) {
+  /** details of the answer: what each part of the request ran into */
+  details: { message?: string; location?: string }[];
+  constructor(status: number, message: string, unreachable = false, details: ApiError["details"] = []) {
     super(message);
+    this.details = details;
     this.status = status;
     this.unreachable = unreachable;
   }
@@ -74,7 +77,7 @@ export async function unwrap<T>(p: Promise<{ data?: T; error?: unknown; response
     // an answer without a message (a proxy's, or a crash) still says its status
     let msg = e?.detail || e?.title || response.statusText || `Request failed (HTTP ${response.status})`;
     if (e?.errors?.length) msg += ": " + e.errors.map((x) => x.message).filter(Boolean).join(", ");
-    throw new ApiError(response.status, msg, proxyGap(response));
+    throw new ApiError(response.status, msg, proxyGap(response), e?.errors ?? []);
   }
   return data as T;
 }
