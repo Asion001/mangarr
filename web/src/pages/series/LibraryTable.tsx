@@ -9,7 +9,7 @@ import { Badge, Button, Progress, Table, Td, Th } from "../../components/ui";
 import { bytes, date, languageName, relative } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { useToast } from "../../lib/toast";
-import { outOf10 } from "./Ratings";
+import { outOf10, RatingHover } from "./Ratings";
 
 export type Sort = "title" | "added" | "latest" | "missing" | "size" | "read" | "progress" | "chapters" | "year" | "status" | "requested" | "rating";
 export type Order = "asc" | "desc";
@@ -236,7 +236,7 @@ function cell(id: string, s: Series, edit: boolean, roots: Map<number, string>):
     case "year":
       return s.metadata.year || "—";
     case "rating":
-      return s.score != null ? <b className="font-semibold tabular-nums">{outOf10(s.score)}</b> : <span className="text-muted">—</span>;
+      return s.score != null ? <RatingHover series={s} side="below" className="-mx-1.5 px-1.5 py-0.5"><b className="font-semibold tabular-nums">{outOf10(s.score)}</b></RatingHover> : <span className="text-muted">—</span>;
     case "genres":
       return <span className="block max-w-[16rem] truncate text-muted" title={(s.metadata.genres ?? []).map(genreName).join(", ")}>{(s.metadata.genres ?? []).map(genreName).join(", ") || "—"}</span>;
     case "sources":

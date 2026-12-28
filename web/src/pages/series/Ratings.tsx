@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { Star, X } from "lucide-react";
 import type { S, Series } from "../../api/client";
@@ -44,7 +45,7 @@ export function averageScore(ratings: Record<string, Rating> | undefined): numbe
 /** ScoreBadge is a title's one score: a star and "8.6". */
 export function ScoreBadge({ score, className }: { score: number; className?: string }) {
   return (
-    <span className={clsx("inline-flex items-center gap-0.5 font-semibold tabular-nums", className)} title={t("Rating")}>
+    <span className={clsx("inline-flex items-center gap-0.5 font-semibold tabular-nums", className)}>
       <Star className="size-3 fill-accent text-accent" aria-hidden />
       {outOf10(score)}
     </span>
@@ -68,6 +69,100 @@ export function RatingPill({ rating, className }: { rating?: Rating | null; clas
 }
 
 type Row = { key: string; name: string; note?: string; rating?: Rating; url?: string };
+
+/** providerRows are the metadata providers' scores of a title, the highest first. */
+function providerRows(md: Series["metadata"]): Row[] {
+  const links = md.links ?? {};
+  const rows: Row[] = Object.entries(md.ratings ?? {})
+    .map(([key, rating]) => {
+      const name = providerNames[key] ?? key;
+      return { key, name, rating, url: links[name] };
+    })
+    .sort((a, b) => b.rating.score / b.rating.max - a.rating.score / a.rating.max);
+  // MyAnimeList shares no score without an API key: a link only
+  if (links.MyAnimeList && !md.ratings?.mal) rows.push({ key: "mal", name: "MyAnimeList", url: links.MyAnimeList });
+  return rows;
+}
+
+// The window waits a moment before it opens, so crossing a page of covers
+// doesn't flash it, and before it closes, so the pointer can move into it.
+const OPEN_DELAY = 120;
+const CLOSE_DELAY = 150;
+
+/**
+ * RatingHover shows what each metadata provider scores a title while the
+ * mouse is over its score in the library. It is drawn over the page (a table
+ * would clip it, and a cover is a link, which can't hold other links). A
+ * finger opens nothing: it taps the title, whose page has the same list.
+ */
+export function RatingHover({ series: s, side, className, children }: { series: Series; side: "above" | "below"; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ left: number; top: number }>();
+  const trigger = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const timer = useRef(0);
+  const later = (next: boolean) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(next), next ? OPEN_DELAY : CLOSE_DELAY);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLayoutEffect(() => {
+    if (!open || !trigger.current || !panel.current) return setAt(undefined);
+    const box = trigger.current.getBoundingClientRect();
+    const { width, height } = panel.current.getBoundingClientRect();
+    const above = box.top - height - 6;
+    const below = box.bottom + 6;
+    const fitsBelow = below + height <= window.innerHeight - 8;
+    const top = side === "above" ? (above >= 8 || !fitsBelow ? above : below) : fitsBelow || above < 8 ? below : above;
+    setAt({ left: Math.max(8, Math.min(box.left, document.documentElement.clientWidth - width - 8)), top: Math.max(8, top) });
+  }, [open, side]);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    // it stays where it opened, so it goes when the page moves under it
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    document.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const rows = providerRows(s.metadata);
+  if (rows.length === 0) return <span className={className}>{children}</span>;
+  return (
+    <span
+      ref={trigger}
+      className={className}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") later(true);
+      }}
+      onPointerLeave={() => later(false)}
+    >
+      {children}
+      {open && createPortal(
+        // React passes clicks in here on to the cover's link: keep them
+        <div
+          ref={panel}
+          role="group"
+          aria-label={t("Ratings")}
+          onClick={(e) => e.stopPropagation()}
+          style={at ?? { left: 0, top: 0, visibility: "hidden" }}
+          className="fixed z-50 flex w-64 flex-col gap-0.5 rounded-xl border border-border bg-panel p-2 text-sm text-fg shadow-2xl"
+        >
+          <div className="px-2.5 pb-1 text-xs text-muted">{t("Ratings")}</div>
+          {rows.map((r) => <RatingRow key={r.key} row={r} />)}
+          {rows.some((r) => r.url) && <p className="mt-1 border-t border-border px-2.5 pt-2 text-xs text-muted">{t("Each row opens the title on that site.")}</p>}
+        </div>,
+        document.body,
+      )}
+    </span>
+  );
+}
 
 /**
  * RatingChip is the title's score in its facts line. It opens what each
@@ -106,15 +201,7 @@ export function RatingChip({ series: s }: { series: Series }) {
   }, [open]);
 
   const md = s.metadata;
-  const links = md.links ?? {};
-  const providers: Row[] = Object.entries(md.ratings ?? {})
-    .map(([key, rating]) => {
-      const name = providerNames[key] ?? key;
-      return { key, name, rating, url: links[name] };
-    })
-    .sort((a, b) => b.rating.score / b.rating.max - a.rating.score / a.rating.max);
-  // MyAnimeList shares no score without an API key: a link only
-  if (links.MyAnimeList && !md.ratings?.mal) providers.push({ key: "mal", name: "MyAnimeList", url: links.MyAnimeList });
+  const providers = providerRows(md);
   const sources: Row[] = (s.sources ?? [])
     .filter((l) => l.rating)
     .map((l) => ({ key: `source-${l.id}`, name: l.sourceName, note: l.lang ? languageName(l.lang) : undefined, rating: l.rating ?? undefined, url: l.webUrl || undefined }));
@@ -128,6 +215,7 @@ export function RatingChip({ series: s }: { series: Series }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
+        title={t("Rating")}
         className="inline-flex h-7 items-center rounded-md bg-panel-2 px-1.5 text-fg hover:bg-border sm:h-6"
       >
         {score !== undefined ? <ScoreBadge score={score} /> : <Star className="size-3 text-muted" aria-label={t("Rating")} />}
