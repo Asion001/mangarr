@@ -30,6 +30,7 @@ const SeriesIndex = lazy(() => retryWhenBack(() => import("./pages/series/Series
 const SoundtrackPage = lazy(() => retryWhenBack(() => import("./pages/series/Soundtrack"), (m) => ({ default: m.SoundtrackPage })));
 const PageMoodsPage = lazy(() => retryWhenBack(() => import("./pages/series/PageMoods"), (m) => ({ default: m.PageMoodsPage })));
 const SeriesDetail = lazy(() => retryWhenBack(() => import("./pages/series/SeriesDetail"), (m) => ({ default: m.SeriesDetail })));
+const TitlePage = lazy(() => retryWhenBack(() => import("./pages/series/TitlePage"), (m) => ({ default: m.TitlePage })));
 const AddOptionsRedirect = lazy(() => retryWhenBack(() => import("./pages/series/AddSeries"), (m) => ({ default: m.AddOptionsRedirect })));
 const AddReviewStep = lazy(() => retryWhenBack(() => import("./pages/series/AddSeries"), (m) => ({ default: m.AddReviewStep })));
 const AddSearchStep = lazy(() => retryWhenBack(() => import("./pages/series/AddSeries"), (m) => ({ default: m.AddSearchStep })));
@@ -138,6 +139,7 @@ export function App() {
           <Route path="series/:id" element={<SeriesDetail />} />
           <Route path="series/:id/soundtrack" element={<SoundtrackPage />} />
           <Route path="series/:id/soundtrack/pages" element={<Need perm="admin"><PageMoodsPage /></Need>} />
+          <Route path="title/:moduleId/:metaId" element={<Need perm={["library.add", "requests.manage", "requests.create"]}><TitlePage /></Need>} />
           <Route path="updates" element={<UpdatesPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="on-device" element={<OnDevicePage />} />

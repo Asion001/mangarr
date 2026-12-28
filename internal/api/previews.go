@@ -21,9 +21,13 @@ type TitlePreviewInput struct {
 	Metadata *metadataagg.Ref `json:"metadata,omitempty"`
 	Title    string           `json:"title,omitempty" maxLength:"500"`
 	// Titles are other names to match at the sources.
-	Titles   []string           `json:"titles,omitempty" maxItems:"20"`
-	Language string             `json:"language,omitempty" maxLength:"20"`
-	Source   *series.SourceLink `json:"source,omitempty"`
+	Titles []string `json:"titles,omitempty" maxItems:"20"`
+	// Language opens the title in that language only.
+	Language string `json:"language,omitempty" maxLength:"20"`
+	// PreferredLanguage is looked for first; the other search languages
+	// follow when no source has the title in it.
+	PreferredLanguage string             `json:"preferredLanguage,omitempty" maxLength:"20"`
+	Source            *series.SourceLink `json:"source,omitempty"`
 	// DiscoverToken is a popular title's previewToken: it names the source
 	// link and the title, so the other fields are ignored.
 	DiscoverToken string `json:"discoverToken,omitempty" maxLength:"8192"`
@@ -71,14 +75,13 @@ func (s *Server) registerPreviews() {
 				if b.Title == "" {
 					return nil, huma.Error400BadRequest("a title or a source is required")
 				}
-				res, err := s.app.Search.Quick(ctx, sourcesearch.QuickSearchInput{Query: b.Title, Titles: b.Titles, Lang: b.Language}, sourcesearch.QuickOptions{})
+				m, err := s.findTitle(ctx, b)
 				if err != nil {
 					return nil, toHTTPError(err)
 				}
-				if res.Match == nil {
+				if m == nil {
 					return nil, huma.Error404NotFound("none of your sources has this title")
 				}
-				m := res.Match
 				link = &series.SourceLink{ModuleID: m.ModuleID, SourceID: m.SourceID, URL: m.Manga.URL, EngineRef: m.Manga.EngineRef,
 					Title: m.Manga.Title, SourceName: m.SourceName, Lang: m.Lang}
 			}
@@ -102,4 +105,17 @@ func (s *Server) registerPreviews() {
 			}
 			return &struct{ Body TitlePreview }{TitlePreview{SeriesID: ser.ID, Created: created}}, nil
 		})
+}
+
+// findTitle looks for a title at the sources, in its language when one was
+// asked for. Nil when none has it.
+func (s *Server) findTitle(ctx context.Context, b TitlePreviewInput) (*sourcesearch.QuickCandidate, error) {
+	if b.Language == "" {
+		return s.app.Search.Find(ctx, b.Title, b.Titles, b.PreferredLanguage)
+	}
+	res, err := s.app.Search.Quick(ctx, sourcesearch.QuickSearchInput{Query: b.Title, Titles: b.Titles, Lang: b.Language}, sourcesearch.QuickOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return res.Match, nil
 }

@@ -15640,6 +15640,10 @@
           "metadata": {
             "$ref": "#/components/schemas/MetadataRef"
           },
+          "preferredLanguage": {
+            "maxLength": 20,
+            "type": "string"
+          },
           "source": {
             "$ref": "#/components/schemas/SourceLink"
           },

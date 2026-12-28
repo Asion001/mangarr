@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Check, PlusCircle } from "lucide-react";
-import { api, apiUrl, unwrap, type S } from "../../api/client";
+import { api, apiUrl, unwrap, type LookupResult, type S } from "../../api/client";
 import { Cover } from "../../components/Cover";
 import { Badge, Button } from "../../components/ui";
 import { useAccount } from "../../lib/account";
@@ -11,7 +11,6 @@ import { genreName } from "../../lib/genres";
 import { edgeRow } from "../../lib/scroll";
 import { t } from "../../lib/i18n/core";
 import { AskModal } from "../requests/Requests";
-import { useOpenPreview } from "./Preview";
 import { RatingPill } from "./Ratings";
 
 type Item = S["RecommendationItem"];
@@ -40,10 +39,10 @@ function why(item: Item) {
 /**
  * Recommendations closes a title's page: titles in the same story (sequels,
  * prequels, side stories) and titles like it, from the metadata provider's
- * recommendations and the library's titles with the same genres. Each says
- * whether it's in the library or offers the add or request flow.
+ * recommendations and the library's titles with the same genres. Each opens
+ * its page, says whether it's in the library, or offers the add or request flow.
  */
-export function Recommendations({ seriesId }: { seriesId: number }) {
+export function Recommendations({ seriesId, language }: { seriesId: number; language?: string }) {
   // Recommendations wait for the title and its chapters, and for the reader
   // to scroll near them, so they never hold up what the page opens with.
   const near = useRef<HTMLDivElement>(null);
@@ -64,7 +63,7 @@ export function Recommendations({ seriesId }: { seriesId: number }) {
     enabled: visible && !pageLoading,
   });
   const [filter, setFilter] = useState<"all" | "library" | "new">("all");
-  const [asking, setAsking] = useState<Item | null>(null);
+  const [asking, setAsking] = useState<LookupResult | null>(null);
   const relatedId = useId();
   const similarId = useId();
   // an answer without both lists (an older server, a stubbed one) shows nothing
@@ -87,7 +86,7 @@ export function Recommendations({ seriesId }: { seriesId: number }) {
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 xl:grid-cols-3">
             {data.related.map((item) => (
-              <RelatedRow key={`${item.moduleId}:${item.id}`} item={item} onAsk={setAsking} />
+              <RelatedRow key={`${item.moduleId}:${item.id}`} item={item} language={language} onAsk={setAsking} />
             ))}
           </div>
         </section>
@@ -117,7 +116,7 @@ export function Recommendations({ seriesId }: { seriesId: number }) {
           </div>
           <div className={`${edgeRow} gap-4 pb-2`}>
             {similar.map((item) => (
-              <Card key={item.existingSeriesId ? `s${item.existingSeriesId}` : `${item.moduleId}:${item.id}`} item={item} onAsk={setAsking} />
+              <Card key={item.existingSeriesId ? `s${item.existingSeriesId}` : `${item.moduleId}:${item.id}`} item={item} language={language} onAsk={setAsking} />
             ))}
           </div>
         </section>
@@ -137,20 +136,19 @@ function coverOf(item: Item) {
   return item.seriesCoverUrl ? apiUrl(item.seriesCoverUrl) : item.coverUrl;
 }
 
-/** useOpenItem opens a title: its page when it's in the library, else a preview. */
-function useOpenItem() {
-  const { open, opening } = useOpenPreview();
-  const go = (item: Item) =>
-    void open(`${item.moduleId}:${item.id}`, {
-      metadata: { moduleId: item.moduleId, provider: item.provider, id: item.id },
-      title: item.title,
-      titles: (item.altTitles ?? []).slice(0, 10),
-    });
-  return { go, opening };
+/** titlePath is the page of a title that may not be in the library; lang is searched first. */
+export function titlePath(moduleId: number, id: string, lang?: string) {
+  return `/title/${moduleId}/${encodeURIComponent(id)}${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`;
+}
+
+/** ItemLink opens a title: its page in the library, or what is known about it with chapters to try. */
+function ItemLink({ item, language, className, children }: { item: Item; language?: string; className: string; children: ReactNode }) {
+  if (item.existingSeriesId) return <Link to={`/series/${item.existingSeriesId}`} className={className}>{children}</Link>;
+  return <Link to={titlePath(item.moduleId, item.id, language)} state={{ item }} className={className}>{children}</Link>;
 }
 
 /** Action is In library, Requested, or the add or request button. */
-function Action({ item, onAsk, compact }: { item: Item; onAsk: (i: Item) => void; compact?: boolean }) {
+function Action({ item, onAsk, compact }: { item: LookupResult; onAsk: (i: LookupResult) => void; compact?: boolean }) {
   const { can } = useAccount();
   const nav = useNavigate();
   if (item.existingSeriesId) return compact ? <Badge tone="ok"><Check className="size-3" />{t("In library")}</Badge> : null;
@@ -170,8 +168,18 @@ function Action({ item, onAsk, compact }: { item: Item; onAsk: (i: Item) => void
   );
 }
 
-function RelatedRow({ item, onAsk }: { item: Item; onAsk: (i: Item) => void }) {
-  const { go, opening } = useOpenItem();
+/** TitleAction is Action with its own request dialog. */
+export function TitleAction({ item, onDone }: { item: LookupResult; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Action item={item} onAsk={() => setAsking(true)} />
+      {asking && <AskModal result={item} onClose={() => setAsking(false)} onDone={onDone} />}
+    </>
+  );
+}
+
+function RelatedRow({ item, language, onAsk }: { item: Item; language?: string; onAsk: (i: LookupResult) => void }) {
   const meta = [item.relation ? relationName(item.relation) : "", item.format ?? "", item.year ? String(item.year) : ""].filter(Boolean).join(" · ");
   const body = (
     <>
@@ -184,18 +192,13 @@ function RelatedRow({ item, onAsk }: { item: Item; onAsk: (i: Item) => void }) {
   );
   return (
     <div className="flex min-h-16 items-center gap-2.5 rounded-lg border border-border bg-panel py-2 pl-2 pr-3">
-      {item.existingSeriesId ? (
-        <Link to={`/series/${item.existingSeriesId}`} className="flex min-w-0 flex-1 items-center gap-2.5 hover:text-accent-2">{body}</Link>
-      ) : (
-        <button type="button" disabled={!!opening} onClick={() => go(item)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left hover:text-accent-2">{body}</button>
-      )}
+      <ItemLink item={item} language={language} className="flex min-w-0 flex-1 items-center gap-2.5 hover:text-accent-2">{body}</ItemLink>
       <Action item={item} onAsk={onAsk} compact />
     </div>
   );
 }
 
-function Card({ item, onAsk }: { item: Item; onAsk: (i: Item) => void }) {
-  const { go, opening } = useOpenItem();
+function Card({ item, language, onAsk }: { item: Item; language?: string; onAsk: (i: LookupResult) => void }) {
   const cover = (
     <>
       <Cover src={coverOf(item)} alt={item.title} className="aspect-[2/3] w-full" />
@@ -212,17 +215,10 @@ function Card({ item, onAsk }: { item: Item; onAsk: (i: Item) => void }) {
   const title = <span className="line-clamp-2 text-sm font-medium leading-snug" title={item.title}>{item.title}</span>;
   return (
     <div className="flex w-32 shrink-0 flex-col gap-1.5 sm:w-36">
-      {item.existingSeriesId ? (
-        <Link to={`/series/${item.existingSeriesId}`} className="flex flex-col gap-1.5 hover:text-accent-2">
-          <span className="relative block">{cover}</span>
-          {title}
-        </Link>
-      ) : (
-        <button type="button" disabled={!!opening} onClick={() => go(item)} className="flex flex-col gap-1.5 text-left hover:text-accent-2">
-          <span className="relative block w-full">{cover}</span>
-          {title}
-        </button>
-      )}
+      <ItemLink item={item} language={language} className="flex flex-col gap-1.5 hover:text-accent-2">
+        <span className="relative block">{cover}</span>
+        {title}
+      </ItemLink>
       <span className="line-clamp-2 text-xs text-muted">{why(item)}</span>
       {!item.request?.mine && <Action item={item} onAsk={onAsk} />}
     </div>

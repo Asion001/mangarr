@@ -8,6 +8,7 @@ import { useNavigate } from "react-router";
 export function parentOf(pathname: string): string | null {
   const rules: [RegExp, string][] = [
     [/^\/series\/[^/]+/, "/"],
+    [/^\/title\/.+/, "/"],
     [/^\/settings\/[^/]+/, "/settings"],
     [/^\/discover\/[^/]+/, "/discover"],
     [/^\/import\/[^/]+/, "/import"],

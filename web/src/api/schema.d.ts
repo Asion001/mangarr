@@ -9985,6 +9985,7 @@ export interface components {
             discoverToken?: string;
             language?: string;
             metadata?: components["schemas"]["MetadataRef"];
+            preferredLanguage?: string;
             source?: components["schemas"]["SourceLink"];
             title?: string;
             titles?: string[];

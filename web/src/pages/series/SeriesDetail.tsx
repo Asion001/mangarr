@@ -257,7 +257,7 @@ export function SeriesDetail() {
         <ChaptersTable key={String(manage)} seriesId={id} seriesTitle={s.title} manage={manage} nextChapterId={readTarget?.id} editions={s.editions ?? []} />
       )}
       {!s.preview && <SeriesSoundtrack seriesId={id} />}
-      <Recommendations seriesId={id} />
+      <Recommendations seriesId={id} language={s.language} />
 
       {manage && edit && <EditSeriesModal series={s} onClose={() => setEdit(false)} onMetadata={() => { setEdit(false); setMetadata("match"); }} />}
       {manage && metadata && <MetadataModal series={s} tab={metadata} onClose={() => setMetadata(null)} />}

@@ -66,3 +66,46 @@ test("on a phone the recommendations fit the screen", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Same story" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+// related and similar titles open a page of their own, which looks for chapters
+for (const found of [true, false]) {
+  test(`a similar title opens at once, and ${found ? "turns into its preview" : "says when no source has it"}`, async ({ page }) => {
+    await mock(page);
+    let asked: Record<string, unknown> | undefined;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/v1/series/lookup/1/20", (route) =>
+      route.fulfill({ json: item({ id: "20", title: "Moonlit Garden: After Hours", altTitles: ["Tsukiyo no Niwa"], description: "The garden opens again.", genres: ["Drama"] }) }));
+    await page.route("**/api/v1/series/12", (route) => route.fulfill({ json: { ...series, id: 12, title: "Moonlit Garden: After Hours", preview: true } }));
+    await page.route("**/api/v1/previews", async (route) => {
+      asked = route.request().postDataJSON();
+      await answered;
+      return found ? route.fulfill({ json: { seriesId: 12, inLibrary: false, created: true } })
+        : route.fulfill({ status: 404, contentType: "application/problem+json", json: { status: 404, detail: "none of your sources has this title" } });
+    });
+    await page.goto("/series/9");
+    await page.getByRole("region", { name: "Same story" }).getByRole("link", { name: /After Hours/ }).click();
+    await expect(page).toHaveURL(/\/title\/1\/20\?lang=en$/);
+    await expect(page.getByRole("heading", { name: "Moonlit Garden: After Hours" })).toBeVisible();
+    await expect(page.getByText("The garden opens again.")).toBeVisible();
+    await expect(page.getByText("Looking for chapters in your sources…")).toBeVisible();
+    expect(asked).toMatchObject({ metadata: { moduleId: 1, provider: "anilist", id: "20" }, titles: ["Tsukiyo no Niwa"], preferredLanguage: "en" });
+    answer();
+    if (found) {
+      await expect(page).toHaveURL(/\/series\/12$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/series\/9$/);
+      return;
+    }
+    await expect(page.getByText("None of your sources has this title")).toBeVisible();
+    await expect(page.getByText("The garden opens again.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search again" })).toBeVisible();
+    await page.getByRole("button", { name: "Request", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // on a phone, Back in the top bar returns to the title it came from
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("banner").getByRole("button", { name: "Back" }).click();
+    await expect(page).toHaveURL(/\/series\/9$/);
+  });
+}
