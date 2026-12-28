@@ -22,6 +22,7 @@ import (
 	"github.com/Asion001/mangarr/internal/requests"
 	"github.com/Asion001/mangarr/internal/series"
 	"github.com/Asion001/mangarr/internal/sso"
+	"github.com/Asion001/mangarr/internal/titleinfo"
 	"github.com/Asion001/mangarr/internal/userimport"
 )
 
@@ -39,6 +40,8 @@ type MoreServices struct {
 	Backups    *backup.Service
 	// Duplicates finds titles that are one work, and titles without metadata.
 	Duplicates *duplicates.Service
+	// TitleInfo knows scores and facts of titles that aren't in the library.
+	TitleInfo *titleinfo.Service
 }
 
 // wireMore registers library sync, notifications, health, backups and
@@ -70,6 +73,8 @@ func (a *App) wireMore(ctx context.Context) error {
 			log.Warn("messenger: can't queue a message", "event", event, "err", err)
 		}
 	}
+	a.TitleInfo = titleinfo.New(a.DB, a.Metadata, log.With("component", "titleinfo"))
+	a.AddService(a.TitleInfo)
 	a.wireRequests()
 	a.SSO = &sso.Service{Settings: a.Settings, Auth: a.Auth, DB: a.DB, HTTP: a.HTTP, Log: log.With("component", "sso")}
 	a.Rescanner = libsync.New(a.Modules, a.Bus, log.With("component", "libsync"))
@@ -254,6 +259,9 @@ func (a *App) housekeeping(ctx context.Context, r *jobs.Run) error {
 	previews, err := a.Series.PurgePreviews(ctx, time.Now().UTC().Add(-series.PreviewTTL))
 	if err != nil {
 		a.Log.Warn("preview purge", "err", err)
+	}
+	if err := a.TitleInfo.Purge(ctx); err != nil {
+		a.Log.Warn("title lookups purge", "err", err)
 	}
 	g, _ := a.Settings.General(ctx)
 	cleaned := a.ImageCache.Trim(30*24*time.Hour, int64(g.ImageCacheMaxMB)<<20)

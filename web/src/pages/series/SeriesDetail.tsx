@@ -20,7 +20,7 @@ import { MetadataModal, type MetadataTab } from "./MetadataModal";
 import { RenameModal } from "./Organize";
 import { useAccount } from "../../lib/account";
 import { AddLanguageModal, RequestLanguageModal } from "./AddLanguage";
-import { PreviewBanner } from "./Preview";
+import { AddPreviewButton, SampleChapters } from "./Preview";
 import { AdaptationsChip } from "./Adaptations";
 import { ReleaseLine } from "./ReleaseSchedule";
 import { RequestDownloadButton, waitingChapters } from "./RequestDownload";
@@ -28,7 +28,7 @@ import { capital, Dot, Facts, FollowButton, statusClass } from "./SeriesFacts";
 import { useSeriesActions } from "./useSeriesActions";
 import { ListsButton } from "./ListsButton";
 import { Recommendations } from "./Recommendations";
-import { RatingChip } from "./Ratings";
+import { RatingChip, RatingPanel } from "./Ratings";
 import { SeriesSoundtrack } from "./Soundtrack";
 import { useSpotifyReturn } from "../../lib/soundtrack/spotify";
 
@@ -133,7 +133,6 @@ export function SeriesDetail() {
     <>
       {/* phones have Back in the top bar */}
       <button onClick={back} className="mb-4 hidden items-center gap-1.5 rounded-md py-1 text-sm text-muted hover:text-fg md:inline-flex"><ArrowLeft className="size-4" />{t("Back")}</button>
-      {s.preview && <PreviewBanner series={s} />}
       {/* on a phone the cover sits beside the title and everything else runs full width under them */}
       <div className="mb-6 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 sm:flex sm:items-start sm:gap-9">
         {manage ? (
@@ -145,6 +144,7 @@ export function SeriesDetail() {
         )}
         <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-4 sm:pt-1">
           <div className="flex min-w-0 flex-col gap-2 self-end sm:self-auto">
+            {s.preview && <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-info"><Eye className="size-3.5" aria-hidden />{t("Preview, not in your library")}</p>}
             <h1 className="text-xl font-bold leading-tight sm:text-3xl">{name}</h1>
             {editions.length > 1 && s.workTitle && s.workTitle !== name && <p className="text-sm text-muted">{s.workTitle}</p>}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted">
@@ -154,7 +154,7 @@ export function SeriesDetail() {
                 </span>
               )}
               {(md.format || md.year) && <Dot>{[md.format ? label(capital(md.format)) : "", md.year ? String(md.year) : ""].filter(Boolean).join(", ")}</Dot>}
-              <RatingChip series={s} />
+              <RatingChip series={s} sites={s.preview} className={s.preview ? "lg:hidden" : undefined} />
               {credits.length > 0 && <Dot>{credits.slice(0, 2).join(", ")}</Dot>}
               {editions.length > 1 || adds || asksLang ? (
                 <Menu
@@ -177,23 +177,31 @@ export function SeriesDetail() {
               <AdaptationsChip adaptations={s.adaptations ?? []} />
             </div>
           </div>
-          {(readTarget || waiting > 0 || follows || lists || manage) && (
+          {(readTarget || waiting > 0 || follows || lists || manage || s.preview) && (
             <div className="col-span-2 flex flex-wrap items-center gap-2">
               {readTarget && (
                 <Link to={`/read/${readTarget.id}`} className="inline-flex h-11 basis-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover sm:basis-auto">
                   <BookOpen className="size-4" /> {readTarget.label}
                 </Link>
               )}
+              {s.preview && <AddPreviewButton seriesId={id} title={s.title} className="h-11 basis-full px-5 sm:basis-auto" />}
               {waiting > 0 && <RequestDownloadButton seriesId={id} waiting={waiting} />}
               {follows && <FollowButton seriesId={id} following={s.following} />}
               {lists && <ListsButton seriesId={id} />}
               {manage && <Menu className="h-11 px-3" label={<span className="sr-only">{t("Manage")}</span>} icon={<MoreHorizontal className="size-4" />} align="right" items={manageItems} />}
             </div>
           )}
-          {md.description && (
+          {s.preview && md.description ? (
+            <p className="col-span-2 max-w-[70ch] whitespace-pre-line text-sm leading-relaxed text-fg/85">{md.description}</p>
+          ) : md.description && (
             <p className={`col-span-2 max-w-[70ch] cursor-pointer whitespace-pre-line text-sm leading-relaxed text-fg/85 ${showDesc ? "" : "line-clamp-3"}`} onClick={() => setShowDesc(!showDesc)}>
               {md.description}
             </p>
+          )}
+          {s.preview && (md.genres ?? []).length > 0 && (
+            <ul aria-label={t("Genres")} className="col-span-2 flex flex-wrap gap-1.5">
+              {(md.genres ?? []).map((g) => <li key={g} className="inline-flex h-7 items-center rounded-full bg-panel-2 px-2.5 text-xs font-medium text-fg/80">{genreName(g)}</li>)}
+            </ul>
           )}
           <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
             {showsRead && (
@@ -204,7 +212,7 @@ export function SeriesDetail() {
                 <span className="text-fg/85">{t("{read} of {total} read", { read: s.stats.readCount, total: s.stats.chapterCount })}</span>
               </>
             )}
-            {s.stats.missingCount > 0 && <Dot className="text-warn">{t("{count} not downloaded", { count: s.stats.missingCount })}</Dot>}
+            {s.stats.missingCount > 0 && !s.preview && <Dot className="text-warn">{t("{count} not downloaded", { count: s.stats.missingCount })}</Dot>}
             {s.reading?.nextUnread && !readTarget && (
               <Dot>
                 {t("Continue: ch.") + " " + s.reading.nextUnread.number}
@@ -239,12 +247,17 @@ export function SeriesDetail() {
             )}
           </div>
         </div>
+        {s.preview && <RatingPanel series={s} className="hidden w-64 shrink-0 lg:block" />}
       </div>
 
       {manage && <SourcesPanel series={s} />}
-      <ChaptersTable key={String(manage)} seriesId={id} seriesTitle={s.title} manage={manage} nextChapterId={readTarget?.id} editions={s.editions ?? []} />
+      {s.preview ? (
+        <SampleChapters series={s}><ChaptersTable key={String(manage)} seriesId={id} seriesTitle={s.title} manage={manage} nextChapterId={readTarget?.id} editions={s.editions ?? []} /></SampleChapters>
+      ) : (
+        <ChaptersTable key={String(manage)} seriesId={id} seriesTitle={s.title} manage={manage} nextChapterId={readTarget?.id} editions={s.editions ?? []} />
+      )}
       {!s.preview && <SeriesSoundtrack seriesId={id} />}
-      {!s.preview && <Recommendations seriesId={id} />}
+      <Recommendations seriesId={id} />
 
       {manage && edit && <EditSeriesModal series={s} onClose={() => setEdit(false)} onMetadata={() => { setEdit(false); setMetadata("match"); }} />}
       {manage && metadata && <MetadataModal series={s} tab={metadata} onClose={() => setMetadata(null)} />}

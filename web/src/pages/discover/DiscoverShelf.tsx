@@ -7,9 +7,10 @@ import { Button, EmptyState, ErrorBox, Input, Modal, PageHeader, Select, Spinner
 import { useAccount } from "../../lib/account";
 import { languageName } from "../../lib/format";
 import { t, type MessageKey } from "../../lib/i18n/core";
-import { useUIMode } from "../../lib/uiPreferences";
 import { LibraryCard, SourceCard, useDiscover } from "./Discover";
 import { scrollBox } from "../../lib/scroll";
+import { previewPermissions } from "../series/Preview";
+import { useTitleInfo } from "./titleInfo";
 import { shelfQueryOptions } from "./shelfQuery";
 import { parseShelfFilters, restoreShelfFilters, shelfParams, shelves, shelfSorts, shouldLoadShelfPage, type Shelf, type ShelfFilters } from "./shelfState";
 
@@ -17,7 +18,7 @@ const titles: Record<Shelf, MessageKey> = { recommendations: "Recommendations", 
 const subtitles: Record<Shelf, MessageKey> = {
   recommendations: "Picked from your unread library using what you read and follow.",
   "recently-updated": "The latest changes across your library.",
-  popular: "Prioritized using your library and language source order.",
+  popular: "Open a title to read about it and try a few chapters. Nothing is added until you say so.",
 };
 const sortLabels: Record<string, MessageKey> = { recommended: "Recommended", popularity: "Popularity", "recently-updated": "Recently updated", newest: "Newest", title: "Title" };
 const statusLabels: Record<string, MessageKey> = { unknown: "Unknown", ongoing: "Ongoing", completed: "Completed", hiatus: "Hiatus", cancelled: "Cancelled" };
@@ -44,7 +45,6 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
   }, [canonical, params, setParams, storageKey]);
   const apply = (next: ShelfFilters) => setParams(shelfParams(parseShelfFilters(shelf, shelfParams(next))));
   const { can } = useAccount();
-  const { editing } = useUIMode();
   const manage = can(["library.add", "requests.manage"]);
   const discover = useDiscover();
   const catalogs = useQuery({ queryKey: ["catalogs"], enabled: manage, queryFn: () => unwrap(api.GET("/api/v1/catalogs")), staleTime: 30_000 });
@@ -57,6 +57,7 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
   const pages = query.data?.pages ?? [];
   const library = pages.flatMap((page) => page.library);
   const popular = pages.flatMap((page) => page.popular);
+  const infoOf = useTitleInfo(popular);
   const errors = [...new Map(pages.flatMap((page) => page.sourceErrors).map((error) => [error.source, error])).values()];
   const count = shelf === "popular" ? popular.length : library.length;
   const sourceOptions = new Map<string, string>();
@@ -100,9 +101,9 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
         <ul className="mt-2 space-y-1 text-xs text-muted">{errors.map((error) => <li key={error.source}><span className="text-fg">{error.name}:</span> {error.error}</li>)}</ul>
         <Button size="sm" className="mt-3" onClick={restart} loading={query.isFetching}>{t("Retry sources")}</Button>
       </details>}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 [&>*]:[contain-intrinsic-size:auto_320px] [&>*]:[content-visibility:auto]" aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 [&>*]:[contain-intrinsic-size:auto_360px] [&>*]:[content-visibility:auto]" aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
         {library.map((item) => <LibraryCard key={item.seriesId} item={item} recommendation={shelf === "recommendations"} grid />)}
-        {popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} manage={editing && manage} request={can("requests.create") && !manage} grid />)}
+        {popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} info={infoOf(item)} preview={can(previewPermissions)} grid />)}
         {query.isPending && Array.from({ length: 12 }, (_, i) => <div key={i} aria-hidden className="animate-pulse"><div className="aspect-[2/3] rounded-md bg-panel" /><div className="mt-2 h-4 w-3/4 rounded bg-panel" /><div className="mt-2 h-3 w-1/2 rounded bg-panel" /></div>)}
       </div>
       {query.isError && <div role="alert" className="mt-5 space-y-3">

@@ -10,6 +10,7 @@ import { fromServer, onServerBack, serverAnswered, serverGone, unreachable } fro
 import { ErrorBox, Spinner } from "../../components/ui";
 import { AUTO_SCROLL_MAX, AUTO_SCROLL_MIN, useReaderSettings } from "./settings";
 import { useDims, useViewport, widths, type Half } from "./page";
+import { keysBusy } from "./zones";
 import { chapterQuery } from "./query";
 import { buildViews, indexOf, pageSrc, PagedViewer } from "./PagedViewer";
 import { WebtoonViewer } from "./WebtoonViewer";
@@ -327,7 +328,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   // global keys
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (keysBusy(e)) return;
       if (e.key === "Escape") {
         if (panel) setPanel(false);
         else if (ch) navigate(`/series/${ch.seriesId}`);

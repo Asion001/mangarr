@@ -14,7 +14,7 @@ async function mockDiscover(page: Page) {
           popularCached: false,
           recommendations: [{ seriesId: 1, title: "Recommended One", language: "en", status: "ongoing", books: 10, unread: 4, changedAt: "2026-09-19T11:00:00Z", coverUrl: "", genres: ["Drama"], matchingGenres: ["Drama"], reason: "matches-genres" }],
           updates: [{ seriesId: 2, title: "Updated One", language: "uk", status: "ongoing", books: 8, unread: 1, changedAt: "2026-09-19T10:00:00Z", coverUrl: "", genres: [], latestChapter: "8", reason: "recent-update" }],
-          popular: [{ moduleId: 4, moduleName: "source", sourceId: "catalog", sourceName: "Catalog", title: "Popular One", language: "ru", url: "/popular-one" }],
+          popular: [{ moduleId: 4, moduleName: "source", sourceId: "catalog", sourceName: "Catalog", title: "Popular One", language: "ru", url: "/popular-one", previewToken: "tok-one" }],
           sourceErrors: [{ source: "slow", name: "Slow source", error: "timed out" }],
         },
       });
@@ -42,7 +42,7 @@ test("reader Discover page combines recommendations, updates and source titles",
   await expect(page.getByRole("link", { name: "Open series: Recommended One" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recently updated" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Popular from your sources" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Request: Popular One" })).toHaveAttribute("href", "/requests?tab=ask&q=Popular%20One");
+  await expect(page.getByRole("button", { name: "Preview: Popular One" })).toBeVisible();
   await expect(page.getByText("Some sources are unavailable")).toBeVisible();
   for (const shelf of ["recommendations", "recently-updated", "popular"]) {
     await expect(page.locator(`a[href="/discover/${shelf}"]`)).toHaveText("See all");
@@ -54,7 +54,7 @@ function libraryItem(id: number, title = `Lantern Journey ${id}`) {
 }
 
 function sourceItem(id: number, existingSeriesId = 0) {
-  return { moduleId: 4, moduleName: "source", sourceId: "catalog", sourceName: "Cloud Catalog", title: `Cloudbound Ledger ${id}`, language: "en", url: `/cloud-${id}`, existingSeriesId };
+  return { moduleId: 4, moduleName: "source", sourceId: "catalog", sourceName: "Cloud Catalog", title: `Cloudbound Ledger ${id}`, language: "en", url: `/cloud-${id}`, existingSeriesId, previewToken: `tok-${id}` };
 }
 
 test("shelves follow empty continuation pages and stop at the end", async ({ page }) => {
@@ -66,12 +66,12 @@ test("shelves follow empty continuation pages and stop at the end", async ({ pag
     await route.fulfill({ json: { library: [], popular: cursor === null ? Array.from({ length: 36 }, (_, i) => sourceItem(i)) : cursor === "empty" ? [] : [sourceItem(99)], sourceErrors: [], nextCursor: cursor === null ? "empty" : cursor === "empty" ? "last" : undefined } });
   });
   await page.goto("/discover/popular");
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 0", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 0", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Load more", exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByText("You’ve reached the end of this shelf.")).toBeVisible();
   // StrictMode can cancel and replay the first request; continuation requests must not repeat.
   expect(cursors.filter(Boolean)).toEqual(["empty", "last"]);
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 99", exact: true })).toHaveAttribute("href", "/requests?tab=ask&q=Cloudbound%20Ledger%2099");
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 99", exact: true })).toBeVisible();
 });
 
 test("filters and sort survive reload, Back and a return to the shelf", async ({ page }) => {
@@ -184,17 +184,17 @@ test("initial and continuation failures retry, and source warnings preserve resu
   await expect(page.getByText("Temporarily unavailable")).toBeVisible();
   failInitial = false;
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   failContinuation = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("You’ve reached the end of this shelf.")).toBeVisible();
   await expect(page.getByText("Some sources are unavailable")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 2" })).toBeVisible();
   expect(cursors.filter(Boolean)).toEqual(["next", "next"]);
 });
 
-test("manager shelf cards preserve Add actions and library cards use the shared design", async ({ page }, testInfo) => {
+test("manager shelf cards open previews and library cards use the shared design", async ({ page }, testInfo) => {
   await mockDiscover(page);
   await page.addInitScript(() => localStorage.setItem("mangarr:ui:local:7", JSON.stringify({ mode: "editing", locale: "en" })));
   await page.route("**/api/v1/auth/status", (route) => route.fulfill({ json: { authenticated: true, account: { kind: "local", id: 7, username: "manager", permissions: ["library.manage"] } } }));
@@ -203,7 +203,7 @@ test("manager shelf cards preserve Add actions and library cards use the shared 
   await page.route("**/api/v1/tags", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/v1/discover/popular?**", (route) => route.fulfill({ json: { library: [], popular: [sourceItem(1)], sourceErrors: [] } }));
   await page.goto("/discover/popular");
-  await expect(page.getByRole("link", { name: "Add series: Cloudbound Ledger 1" })).toHaveAttribute("href", "/add/manual/-/sources?title=Cloudbound%20Ledger%201&sq=Cloudbound%20Ledger%201&src=4%3Acatalog");
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 1" })).toBeVisible();
   await page.route("**/api/v1/discover/recommendations?**", (route) => route.fulfill({ json: { library: Array.from({ length: 12 }, (_, i) => libraryItem(i + 1)), popular: [], sourceErrors: [] } }));
   await page.goto("/discover/recommendations?genre=Adventure&sort=recommended");
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1", exact: true })).toBeVisible();
@@ -258,12 +258,12 @@ test("a phone's browser tab loads more of a shelf only when you scroll to its en
     await route.fulfill({ json: { library: [], popular: Array.from({ length: 36 }, (_, i) => sourceItem(from + i)), sourceErrors: [], nextCursor: String(from + 36) } });
   });
   await page.goto("/discover/popular");
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 0", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 0", exact: true })).toBeVisible();
   // the page scrolls here, not main: the old observer took main as its root and fetched every page
   await page.waitForTimeout(1000);
   expect(cursors.filter(Boolean)).toEqual([]);
   await page.getByRole("button", { name: "Load more", exact: true }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("link", { name: "Request: Cloudbound Ledger 36", exact: true })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 36", exact: true })).toBeAttached();
   await page.waitForTimeout(500);
   expect(cursors.filter(Boolean)).toEqual(["36"]);
 });
@@ -281,4 +281,36 @@ test("Discover rows scroll out to the screen's edges and start in line with the 
   expect(rowBox!.width).toBe(390);
   expect(cardBox!.x).toBe(headingBox!.x);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("popular cards get their score and facts when found, and open as previews", async ({ page }) => {
+  await mockDiscover(page);
+  await page.route("**/api/v1/discover/popular?**", (route) => route.fulfill({ json: { library: [], sourceErrors: [], popular: [
+    { ...sourceItem(1), info: { format: "manhwa", year: 2018, status: "completed", genres: ["Action", "Fantasy", "Drama"], score: 8.7 } },
+    { ...sourceItem(2), infoPending: true },
+    { ...sourceItem(3), infoPending: true },
+  ] } }));
+  const asked: string[][] = [];
+  await page.route("**/api/v1/discover/info", async (route) => {
+    asked.push((route.request().postDataJSON() as { titles: string[] }).titles);
+    await route.fulfill({ json: { items: { "Cloudbound Ledger 2": { format: "manga", year: 2021, status: "ongoing", genres: [], score: 7.4 } }, pending: [] } });
+  });
+  let opened: unknown;
+  await page.route("**/api/v1/previews", async (route) => {
+    opened = route.request().postDataJSON();
+    await route.fulfill({ json: { seriesId: 55, created: true, inLibrary: false } });
+  });
+  await page.goto("/discover/popular");
+  const first = page.getByRole("button", { name: "Preview: Cloudbound Ledger 1" });
+  await expect(first).toContainText("8.7");
+  await expect(first).toContainText("Manhwa · 2018 · Completed");
+  await expect(first).toContainText("Action, Fantasy");
+  await expect(first).not.toContainText("Drama");
+  const second = page.getByRole("button", { name: "Preview: Cloudbound Ledger 2" });
+  await expect(second).toContainText("7.4");
+  await expect(second).toContainText("Manga · 2021 · Ongoing");
+  expect(asked).toEqual([["Cloudbound Ledger 2", "Cloudbound Ledger 3"]]);
+  await second.click();
+  await expect(page).toHaveURL(/\/series\/55$/);
+  expect(opened).toEqual({ discoverToken: "tok-2" });
 });

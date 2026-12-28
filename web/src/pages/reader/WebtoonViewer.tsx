@@ -4,10 +4,11 @@ import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { S } from "../../api/client";
 import { autoScrollPxPerSecond, type ReaderSettings } from "./settings";
-import { tapAction } from "./zones";
+import { keysBusy, tapAction } from "./zones";
 import { displayWidth, imageWidth, PageImage, pageUrl, placeholderUrl, useDims, useViewport } from "./page";
 import { widen } from "./preload";
 import { chapterQuery } from "./query";
+import { PreviewEnd } from "../series/Preview";
 import { scrollToTop } from "../../lib/scroll";
 import { onFullscreenChange, pageScrolls } from "./fullscreen";
 
@@ -313,7 +314,7 @@ export function WebtoonViewer({
   // keys scroll by most of a screen
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (!scroller.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (!scroller.current || keysBusy(e)) return;
       const root = scrollBox(scroller.current, pageScroll);
       const step = root.clientHeight * s.tapScroll;
       const nudge = root.clientHeight * 0.3;
@@ -479,6 +480,7 @@ function Divider({ chapter, next, failed, onNext }: { chapter: Chapter; next?: C
             >{t("Back to the series")}</Link>
           </>
         )}
+        {chapter.preview && <div className="mt-4"><PreviewEnd seriesId={chapter.seriesId} title={chapter.seriesTitle} /></div>}
       </div>
       {line}
     </div>

@@ -1,6 +1,7 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
+import { PreviewEnd } from "../series/Preview";
 
 type Chapter = S["ReadChapter"];
 
@@ -42,6 +43,7 @@ export function Transition({ edge, chapter, onGo, onBack }: { edge: "start" | "e
             </button>
           )}
         </div>
+        {edge === "end" && chapter.preview && <PreviewEnd seriesId={chapter.seriesId} title={chapter.seriesTitle} />}
       </div>
     </div>
   );

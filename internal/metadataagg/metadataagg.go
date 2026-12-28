@@ -437,6 +437,8 @@ const (
 	FoundByName = "name"
 )
 
+const oneshot = "oneshot"
+
 // NameThreshold is the name score a match by name needs.
 const NameThreshold = 0.92
 
@@ -502,6 +504,63 @@ func (a *Aggregator) FindAtModule(ctx context.Context, moduleID int64, k Known) 
 	return nil, errors.New("metadata module not found or disabled")
 }
 
+// FindTitle finds a catalog's title at the providers: at the one its link
+// belongs to (for providers that are a catalog as well), then by name at the
+// one picked for the library's score and at the others by priority. It
+// returns nil without an error only when every provider was asked and none
+// has it.
+func (a *Aggregator) FindTitle(ctx context.Context, link model.SeriesSource, name string) (*Candidate, error) {
+	mods := modules.ActiveAs[metadata.Module](a.mods, modules.KindMetadata)
+	var failed error
+	for _, ref := range a.SourceRefs([]model.SeriesSource{link}) {
+		for _, m := range mods {
+			if m.Def.ID != ref.ModuleID {
+				continue
+			}
+			md, err := m.Instance.Get(ctx, ref.ID)
+			if err == nil && md != nil {
+				return &Candidate{SeriesMetadata: *md, ModuleID: m.Def.ID, ModuleName: m.Def.Name}, nil
+			}
+			if err != nil && !errors.Is(err, metadata.ErrNotFound) {
+				failed = err
+			}
+		}
+	}
+	if picked := a.ScoreModule(ctx); picked != nil {
+		mods = slices.Clone(mods)
+		slices.SortStableFunc(mods, func(x, y modules.Typed[metadata.Module]) int {
+			switch {
+			case x.Def.ID == picked.ID && y.Def.ID != picked.ID:
+				return -1
+			case y.Def.ID == picked.ID && x.Def.ID != picked.ID:
+				return 1
+			}
+			return 0
+		})
+	}
+	// catalogs have comics, so a novel of the same name is never it
+	k := Known{Names: []string{name}, Format: "manga"}
+	for _, m := range mods {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		c, _, _, err := a.findAt(ctx, m, k)
+		if c == nil {
+			if err != nil {
+				failed = err
+			}
+			continue
+		}
+		if c.Rating == nil { // some searches leave the score out
+			if md, err := m.Instance.Get(ctx, c.ID); err == nil && md != nil {
+				c.SeriesMetadata = *md
+			}
+		}
+		return c, nil
+	}
+	return nil, failed
+}
+
 // findAt's error is why a title that wasn't found may still be there.
 func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module], k Known) (*Candidate, string, float64, error) {
 	var failed error
@@ -544,7 +603,10 @@ func (a *Aggregator) findAt(ctx context.Context, m modules.Typed[metadata.Module
 				cn = append(cn, t)
 			}
 			for _, n := range names {
-				if sc := titlematch.Best(cn, n); sc > score {
+				// a one-shot often shares its name with the series it became
+				sc := titlematch.Best(cn, n)
+				series := sc == score && best != nil && best.Format == oneshot && md.Format != oneshot && k.Format != oneshot
+				if sc > score || series {
 					best, score = &Candidate{SeriesMetadata: md, ModuleID: m.Def.ID, ModuleName: m.Def.Name}, sc
 				}
 			}

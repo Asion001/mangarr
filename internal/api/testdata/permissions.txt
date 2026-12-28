@@ -47,6 +47,7 @@ database-move POST /api/v1/system/database/move -> admin
 database-move-cancel POST /api/v1/system/database/cancel -> admin
 database-test POST /api/v1/system/database/test -> admin
 discover GET /api/v1/discover -> signedin
+discover-info POST /api/v1/discover/info -> signedin
 discover-shelf GET /api/v1/discover/{shelf} -> signedin
 discover-thumbnail GET /api/v1/discover/thumbnail -> public
 duplicates-dismiss PUT /api/v1/duplicates/{id}/dismissed -> admin

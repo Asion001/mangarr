@@ -10,6 +10,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/metadataagg"
+	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/series"
 	"github.com/Asion001/mangarr/internal/sourcesearch"
 )
@@ -23,6 +24,9 @@ type TitlePreviewInput struct {
 	Titles   []string           `json:"titles,omitempty" maxItems:"20"`
 	Language string             `json:"language,omitempty" maxLength:"20"`
 	Source   *series.SourceLink `json:"source,omitempty"`
+	// DiscoverToken is a popular title's previewToken: it names the source
+	// link and the title, so the other fields are ignored.
+	DiscoverToken string `json:"discoverToken,omitempty" maxLength:"8192"`
 }
 
 type TitlePreview struct {
@@ -41,7 +45,26 @@ func (s *Server) registerPreviews() {
 			b := in.Body
 			b.Title = strings.TrimSpace(b.Title)
 			link := b.Source
-			if link != nil && !access.From(ctx).Can(access.LibraryAdd) && !access.From(ctx).Can(access.RequestsManage) {
+			var info *model.TitleInfo
+			if b.DiscoverToken != "" {
+				payload, err := s.verifyDiscoverToken(ctx, b.DiscoverToken)
+				if err != nil || payload.Purpose != discoverPreviewPurpose {
+					return nil, huma.Error410Gone("this list is out of date; reload it")
+				}
+				if err := s.allowedCatalog(ctx, payload.ModuleID, payload.SourceID); err != nil {
+					return nil, err
+				}
+				link = &series.SourceLink{ModuleID: payload.ModuleID, SourceID: payload.SourceID, URL: payload.URL,
+					EngineRef: payload.EngineRef, Title: payload.Title, SourceName: payload.SourceName, Lang: payload.Lang}
+				info = s.previewInfo(ctx, payload)
+				b.Title, b.Metadata, b.Language = payload.Title, nil, ""
+				if info != nil {
+					if scope := access.From(ctx).ContentScope(); scope != nil && !scope.AllowsContent(info.AllGenres()) {
+						return nil, huma.Error403Forbidden("this title has a genre your group doesn't show")
+					}
+					b.Metadata = &metadataagg.Ref{ModuleID: info.ModuleID, Provider: info.Provider, ID: info.ID}
+				}
+			} else if link != nil && !access.From(ctx).Can(access.LibraryAdd) && !access.From(ctx).Can(access.RequestsManage) {
 				return nil, huma.Error403Forbidden("only library managers can pick a source")
 			}
 			if link == nil {
@@ -59,9 +82,14 @@ func (s *Server) registerPreviews() {
 				link = &series.SourceLink{ModuleID: m.ModuleID, SourceID: m.SourceID, URL: m.Manga.URL, EngineRef: m.Manga.EngineRef,
 					Title: m.Manga.Title, SourceName: m.SourceName, Lang: m.Lang}
 			}
-			ser, created, err := s.app.Series.Preview(ctx, series.AddRequest{Metadata: b.Metadata, Title: b.Title, Language: b.Language,
-				Sources: []series.SourceLink{*link}})
+			req := series.AddRequest{Metadata: b.Metadata, Title: b.Title, Language: b.Language, Sources: []series.SourceLink{*link}}
+			ser, created, err := s.app.Series.Preview(ctx, req)
 			var exists series.ExistsError
+			if err != nil && info != nil && !errors.As(err, &exists) && ctx.Err() == nil {
+				// the provider doesn't answer: open it with what the source has
+				req.Metadata = nil
+				ser, created, err = s.app.Series.Preview(ctx, req)
+			}
 			if errors.As(err, &exists) {
 				return &struct{ Body TitlePreview }{TitlePreview{SeriesID: exists.SeriesID, InLibrary: true}}, nil
 			}

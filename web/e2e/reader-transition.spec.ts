@@ -49,3 +49,39 @@ test("the last chapter's divider leads back to the series", async ({ page }) => 
   await tapNext(page);
   await expect(page).toHaveURL(/\/series\/7$/);
 });
+
+for (const mode of ["paged", "webtoon"]) {
+  test(`a preview's chapter ends with an offer to add it (${mode})`, async ({ page }) => {
+    await mock(page);
+    await page.route("**/api/v1/auth/status", (route) => route.fulfill({ json: { authenticated: true, authDisabled: true, account: { kind: "anonymous", id: 0, permissions: ["library.manage"] } } }));
+    await page.route("**/api/v1/read/settings**", (route) => route.fulfill({ json: { defaults: { direction: "ltr", mode, spread: "single" }, series: null } }));
+    await page.route("**/api/v1/read/chapters/2", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { ...chapter(2), preview: true, readingDirection: mode === "webtoon" ? "webtoon" : "ltr" } }) : route.fulfill({ json: {} })));
+    await page.route("**/api/v1/series/7", (route) => route.fulfill({ json: { id: 7, title: "Divider Test", preview: true, language: "en", metadata: {}, sources: [{ moduleId: 1, sourceId: "a", mangaUrl: "/x", title: "Divider Test", sourceName: "A", lang: "en" }] } }));
+    await page.route("**/api/v1/profiles", (route) => route.fulfill({ json: [] }));
+    let added = false;
+    await page.route("**/api/v1/series", (route) => {
+      if (route.request().method() === "POST") added = true;
+      return route.fulfill({ json: route.request().method() === "POST" ? { id: 7 } : [] });
+    });
+    await page.goto("/read/2?page=last");
+    if (mode === "paged") {
+      await expect(page.getByText("3 / 3")).toBeVisible();
+      await tapNext(page);
+    }
+    const add = page.getByRole("button", { name: "Add to library…" });
+    await add.scrollIntoViewIfNeeded();
+    await expect(page.getByRole("link", { name: "Back to the preview" })).toHaveAttribute("href", /\/series\/7$/);
+    await add.click();
+    // Escape closes the dialog, not the reader
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/read\/2/);
+    await add.click();
+    await page.getByRole("button", { name: "Add without downloading" }).click();
+    await expect(page.getByText("Divider Test added").first()).toBeVisible();
+    await expect(add).toHaveCount(0);
+    expect(added).toBe(true);
+    await expect(page).toHaveURL(/\/read\/2/);
+  });
+}

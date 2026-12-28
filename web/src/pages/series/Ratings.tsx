@@ -35,9 +35,12 @@ function votesText(votes?: number): string {
   return new Intl.NumberFormat(getLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(votes);
 }
 
+// counted are the scores that make the average: not ones from a few voters.
+const counted = (ratings: Record<string, Rating> | undefined) => Object.values(ratings ?? {}).filter((r) => r.max > 0 && r.score > 0 && (!r.votes || r.votes >= 20));
+
 /** averageScore is the providers' scores averaged out of 10, like the server's. */
 export function averageScore(ratings: Record<string, Rating> | undefined): number | undefined {
-  const list = Object.values(ratings ?? {}).filter((r) => r.max > 0 && r.score > 0 && (!r.votes || r.votes >= 20));
+  const list = counted(ratings);
   if (list.length === 0) return undefined;
   return list.reduce((sum, r) => sum + (r.score * 10) / r.max, 0) / list.length;
 }
@@ -164,12 +167,35 @@ export function RatingHover({ series: s, side, className, children }: { series: 
   );
 }
 
+const sitesText = (count: number) => (count === 1 ? t("1 site") : t("{count} sites", { count }));
+
+/** RatingPanel lays a preview's scores out: the average, and what each site says. */
+export function RatingPanel({ series: s, className }: { series: Series; className?: string }) {
+  const headingId = useId();
+  const rows = providerRows(s.metadata);
+  const average = averageScore(s.metadata.ratings);
+  if (!rows.some((r) => r.rating)) return null;
+  return (
+    <section aria-labelledby={headingId} className={clsx("rounded-xl border border-border bg-panel p-3 text-sm", className)}>
+      <h2 id={headingId} className="px-2.5 text-xs text-muted">{t("Ratings")}</h2>
+      {average !== undefined && (
+        <div className="flex items-baseline gap-2 px-2.5 pb-2 pt-1">
+          <Star className="size-5 self-center fill-accent text-accent" aria-hidden />
+          <b className="text-3xl font-bold tabular-nums">{outOf10(average)}</b>
+          <span className="text-xs text-muted">{t("average of {sites}", { sites: sitesText(counted(s.metadata.ratings).length) })}</span>
+        </div>
+      )}
+      {rows.map((r) => <RatingRow key={r.key} row={r} />)}
+    </section>
+  );
+}
+
 /**
  * RatingChip is the title's score in its facts line. It opens what each
  * metadata provider and each followed source scores it, each linking to
  * the title on that site: a popover on wide screens, a sheet on a phone.
  */
-export function RatingChip({ series: s }: { series: Series }) {
+export function RatingChip({ series: s, sites = false, className }: { series: Series; sites?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -208,7 +234,7 @@ export function RatingChip({ series: s }: { series: Series }) {
   const score = s.score ?? averageScore(md.ratings);
   if (score === undefined && sources.length === 0) return null;
   return (
-    <div ref={ref} className="relative inline-flex items-center gap-2.5">
+    <div ref={ref} className={clsx("relative inline-flex items-center gap-2.5", className)}>
       <span className="text-muted/60" aria-hidden="true">·</span>
       <button
         type="button"
@@ -219,6 +245,7 @@ export function RatingChip({ series: s }: { series: Series }) {
         className="inline-flex h-7 items-center rounded-md bg-panel-2 px-1.5 text-fg hover:bg-border sm:h-6"
       >
         {score !== undefined ? <ScoreBadge score={score} /> : <Star className="size-3 text-muted" aria-label={t("Rating")} />}
+        {sites && counted(md.ratings).length > 0 && <span className="ml-1.5 text-xs text-muted">{sitesText(counted(md.ratings).length)}</span>}
       </button>
       {open && (
         <>

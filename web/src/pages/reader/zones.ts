@@ -35,3 +35,8 @@ export function tapAction(x: number, y: number, s: ReaderSettings): TapAction {
   if (s.invertTaps && a !== "menu") a = a === "prev" ? "next" : "prev";
   return a;
 }
+
+/** keysBusy: a key press belongs to a field or an open dialog, not to the reader. */
+export function keysBusy(e: KeyboardEvent): boolean {
+  return e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || !!document.querySelector("[role=dialog][aria-modal=true]");
+}

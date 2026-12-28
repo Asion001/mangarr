@@ -34,7 +34,9 @@ type ReadChapter struct {
 	ID          int64  `json:"id"`
 	SeriesID    int64  `json:"seriesId"`
 	SeriesTitle string `json:"seriesTitle"`
-	Number      string `json:"number"`
+	// Preview: the title isn't in the library.
+	Preview bool   `json:"preview,omitempty"`
+	Number  string `json:"number"`
 	// NumberSort is the chapter's number as soundtrack cues name it.
 	NumberSort float64 `json:"numberSort"`
 	Title      string  `json:"title,omitempty"`
@@ -178,7 +180,7 @@ func (s *Server) registerRead() {
 				return nil, readError(err)
 			}
 			ch := b.Chapter
-			out := ReadChapter{ID: ch.ID, SeriesID: ser.ID, SeriesTitle: ser.Title, Number: ch.NumberKey, NumberSort: ch.NumberSort, Title: ch.Title, Volume: ch.Volume,
+			out := ReadChapter{ID: ch.ID, SeriesID: ser.ID, SeriesTitle: ser.Title, Preview: ser.Preview, Number: ch.NumberKey, NumberSort: ch.NumberSort, Title: ch.Title, Volume: ch.Volume,
 				ReadingDirection: ser.ReadingDirection, Downloaded: b.File != nil, CanDownload: b.File != nil && access.From(ctx).Can(access.Download),
 				PageBase: s.signedPagesURL(ctx, b), Pages: make([]ReadPage, len(pages))}
 			for i, p := range pages {

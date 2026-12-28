@@ -8,6 +8,7 @@ import (
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/downloads"
+	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/readstate"
@@ -140,5 +141,33 @@ func TestPurgePreviewsNobodyOpened(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A preview opened before its metadata was found gets it when it is opened
+// again, and stays the same preview.
+func TestPreviewGetsItsMetadataLater(t *testing.T) {
+	sc := fakesource.NewScenario("preview-later")
+	sc.Sources = []source.SourceInfo{{ID: "paper", Name: "Paper Source", Lang: "en"}}
+	sc.AddManga(&fakesource.Manga{SourceID: "paper", URL: "/k8", Title: "Kaiju 8", Status: source.StatusOngoing})
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	moduleID := e.addFakeModule(t, "preview-later")
+	meta := &model.ProviderDefinition{Kind: "metadata", Implementation: "fakemeta", Name: "Meta", Enabled: true}
+	if err := e.App.Modules.Create(e.Ctx, meta); err != nil {
+		t.Fatal(err)
+	}
+	req := series.AddRequest{Title: "Kaiju 8", Sources: []series.SourceLink{{ModuleID: moduleID, SourceID: "paper", URL: "/k8", Lang: "en", Title: "Kaiju 8"}}}
+	pv, _, err := e.App.Series.Preview(e.Ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Metadata = &metadataagg.Ref{ModuleID: meta.ID, Provider: "fakemeta", ID: "7"}
+	again, created, err := e.App.Series.Preview(e.Ctx, req)
+	if err != nil || created || again.ID != pv.ID {
+		t.Fatalf("open again: %+v created=%v err=%v", again, created, err)
+	}
+	stored, err := e.App.Series.Get(e.Ctx, pv.ID)
+	if err != nil || !stored.Preview || stored.Title != "Kaiju No. 8" || stored.Metadata.ExternalIDs["fakemeta"] != "7" {
+		t.Fatalf("metadata wasn't filled in: %+v %v", stored, err)
 	}
 }

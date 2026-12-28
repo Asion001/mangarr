@@ -577,6 +577,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discover/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scores and facts found so far for popular titles
+         * @description Popular titles are looked up at the metadata providers in the background after Discover lists them. Ask again while pending isn't empty; asking doesn't start a lookup.
+         */
+        post: operations["discover-info"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/thumbnail": {
         parameters: {
             query?: never;
@@ -6237,6 +6257,15 @@ export interface components {
             clientSecret: string;
             enabled: boolean;
         };
+        DiscoverInfo: {
+            items: {
+                [key: string]: components["schemas"]["DiscoverTitleInfo"];
+            };
+            pending: string[];
+        };
+        DiscoverInfoInput: {
+            titles: string[];
+        };
         DiscoverLibraryItem: {
             /** Format: int64 */
             books: number;
@@ -6283,15 +6312,27 @@ export interface components {
             engineRef?: string;
             /** Format: int64 */
             existingSeriesId?: number;
+            info?: components["schemas"]["DiscoverTitleInfo"];
+            infoPending?: boolean;
             language: string;
             /** Format: int64 */
             moduleId: number;
             moduleName: string;
+            previewToken?: string;
             sourceId: string;
             sourceName: string;
             thumbnailUrl?: string;
             title: string;
             url: string;
+        };
+        DiscoverTitleInfo: {
+            format?: string;
+            genres: string[];
+            /** Format: double */
+            score?: number;
+            status?: string;
+            /** Format: int64 */
+            year?: number;
         };
         DownloadJob: {
             /** Format: int64 */
@@ -8226,6 +8267,7 @@ export interface components {
             pageBase?: string;
             pages: components["schemas"]["ReadPage"][];
             prev?: components["schemas"]["ChapterLink"];
+            preview?: boolean;
             progress: components["schemas"]["ReadProgress"];
             readingDirection: string;
             /** Format: int64 */
@@ -9940,6 +9982,7 @@ export interface components {
             seriesId: number;
         };
         TitlePreviewInput: {
+            discoverToken?: string;
             language?: string;
             metadata?: components["schemas"]["MetadataRef"];
             source?: components["schemas"]["SourceLink"];
@@ -11720,6 +11763,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoverResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "discover-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverInfoInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverInfo"];
                 };
             };
             /** @description Error */

@@ -11,7 +11,9 @@ import (
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/library"
+	"github.com/Asion001/mangarr/internal/metadataagg"
 	"github.com/Asion001/mangarr/internal/model"
+	"github.com/Asion001/mangarr/internal/naming"
 )
 
 // PreviewTTL is how long a preview nobody opens is kept.
@@ -31,12 +33,30 @@ func (s *Service) Preview(ctx context.Context, req AddRequest) (ser *model.Serie
 	if pv, err := s.previewFor(ctx, req.Sources, req.Language); err != nil {
 		return nil, false, err
 	} else if pv != nil {
+		if req.Metadata != nil && len(pv.Metadata.ExternalIDs) == 0 {
+			// opened before without its metadata: fill it in now
+			if err := s.fillPreview(ctx, pv, *req.Metadata); err != nil {
+				s.log.Warn("metadata for a preview", "series", pv.Title, "err", err)
+			}
+		}
 		return pv, false, s.TouchPreview(ctx, pv.ID)
 	}
 	req.Preview, req.NoRefresh = true, true
 	req.Monitor, req.SearchMissing, req.RequestID = model.MonitorNone, false, 0
 	ser, err = s.Add(ctx, req)
 	return ser, err == nil, err
+}
+
+// fillPreview gives a preview the metadata of a provider's record.
+func (s *Service) fillPreview(ctx context.Context, pv *model.Series, ref metadataagg.Ref) error {
+	resolved, err := s.agg.ResolveLanguage(ctx, ref, nil, pv.Language)
+	if err != nil {
+		return err
+	}
+	metadataagg.Apply(pv, resolved)
+	pv.SortTitle, pv.UpdatedAt = naming.SortTitle(pv.Title), time.Now().UTC()
+	_, err = s.db.NewUpdate().Model(pv).Column("title", "sort_title", "status", "reading_direction", "metadata", "updated_at").WherePK().Exec(ctx)
+	return err
 }
 
 // TouchPreview records that a preview was opened, so cleanup keeps it.

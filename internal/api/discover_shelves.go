@@ -184,6 +184,7 @@ func (s *Server) discoverShelf(ctx context.Context, in DiscoverShelfInput) (Disc
 			}
 		}
 		s.discoverPopularPage(ctx, in, existing, &state, &out)
+		out.Popular = s.addTitleInfo(ctx, out.Popular)
 	} else {
 		matching, err := s.discoverShelfLibrary(ctx, all, in)
 		if err != nil {
@@ -365,13 +366,7 @@ func (s *Server) discoverPopularPage(ctx context.Context, in DiscoverShelfInput,
 			if (in.InLibrary == "true" && id == 0) || (in.InLibrary == "false" && id != 0) {
 				continue
 			}
-			item := DiscoverSourceItem{ModuleID: catalog.ModuleID, ModuleName: catalog.ModuleName, SourceID: catalog.ID,
-				SourceName: catalog.DisplayName, Language: catalog.Lang, Title: manga.Title, URL: manga.URL,
-				EngineRef: manga.EngineRef, ChapterCount: manga.ChapterCount, ExistingSeriesID: id}
-			if manga.ThumbnailURL != "" {
-				item.ThumbnailURL = s.signDiscoverThumbnail(ctx, discoverThumbToken{ModuleID: catalog.ModuleID, SourceID: catalog.ID,
-					URL: manga.URL, EngineRef: manga.EngineRef, Generation: s.app.Catalogs.Generation(), Expires: discoverThumbExpiry(time.Now())})
-			}
+			item := s.discoverSourceItem(ctx, catalog, manga, id)
 			out.Popular = append(out.Popular, item)
 		}
 		if len(state.Pending) == 0 {

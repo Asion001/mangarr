@@ -3,15 +3,18 @@ import { ArrowRight, BookOpen, Clock3, Compass, RefreshCw, Sparkles, TriangleAle
 import { Link } from "react-router";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, EmptyState, ErrorBox, PageHeader, ButtonLink } from "../../components/ui";
+import { Badge, Button, EmptyState, ErrorBox, PageHeader, ButtonLink, Spinner } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { relative } from "../../lib/format";
 import { edgeRow } from "../../lib/scroll";
-import { t } from "../../lib/i18n/core";
+import { label, t } from "../../lib/i18n/core";
 import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
-import { useUIMode } from "../../lib/uiPreferences";
 import { ContinueReading, useReadingShelf } from "../series/ContinueReading";
+import { previewPermissions, useOpenPreview } from "../series/Preview";
+import { ScoreBadge } from "../series/Ratings";
+import { capital } from "../series/SeriesFacts";
+import { useTitleInfo, type TitleInfo } from "./titleInfo";
 
 type LibraryItem = S["DiscoverLibraryItem"];
 type SourceItem = S["DiscoverSourceItem"];
@@ -66,36 +69,34 @@ export function LibraryCard({ item, recommendation = false, grid = false }: { it
   );
 }
 
-function sourceDestination(item: SourceItem, manage: boolean, request: boolean) {
-  if (item.existingSeriesId) return `/series/${item.existingSeriesId}`;
-  if (manage) {
-    const title = encodeURIComponent(item.title);
-    const source = encodeURIComponent(`${item.moduleId}:${item.sourceId}`);
-    return `/add/manual/-/sources?title=${title}&sq=${title}&src=${source}`;
-  }
-  if (request) return `/requests?tab=ask&q=${encodeURIComponent(item.title)}`;
-  return "";
-}
-
-export function SourceCard({ item, manage, request, grid = false }: { item: SourceItem; manage: boolean; request: boolean; grid?: boolean }) {
-  const destination = sourceDestination(item, manage, request);
+/** SourceCard is a catalog's title: its page when it's in the library, else it opens as a preview. */
+export function SourceCard({ item, info, preview, grid = false }: { item: SourceItem; info?: TitleInfo | null; preview: boolean; grid?: boolean }) {
+  const { open, opening } = useOpenPreview();
+  const facts = info ? [info.format && label(capital(info.format)), info.year && String(info.year), info.status && info.status !== "unknown" && label(capital(info.status))].filter(Boolean).join(" · ") : "";
+  const genres = info?.genres?.slice(0, 2).map(genreName).join(", ");
   const card = (
     <>
-      <div className="relative">
+      <span className="relative block">
         <Cover src={item.thumbnailUrl ? apiUrl(item.thumbnailUrl) : undefined} alt={item.title} className="aspect-[2/3] w-full ring-accent/60 transition duration-200 group-hover:-translate-y-1 group-hover:ring-2" />
         <span className="absolute left-1.5 top-1.5"><Badge tone={item.existingSeriesId ? "ok" : "default"}>{item.existingSeriesId ? t("In library") : languageName(item.language)}</Badge></span>
-        {destination && !item.existingSeriesId && (
-          <span className="absolute bottom-2 right-2 rounded-full bg-black/75 p-2 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-            <ArrowRight className="size-4" />
-          </span>
-        )}
-      </div>
-      <div className="mt-2 line-clamp-2 text-sm font-medium leading-tight group-hover:text-accent-2">{item.title}</div>
-      <div className="mt-1 line-clamp-1 text-xs text-muted">{item.sourceName}</div>
+        {info?.score ? <ScoreBadge score={info.score} className="absolute bottom-1.5 left-1.5 rounded-full bg-black/80 px-2 py-0.5 text-xs text-white" /> : null}
+        {opening && <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60 text-white"><Spinner /></span>}
+      </span>
+      <span className="mt-2 line-clamp-2 text-sm font-medium leading-tight group-hover:text-accent-2">{item.title}</span>
+      {facts && <span className="mt-1 line-clamp-1 text-xs text-fg/80">{facts}</span>}
+      {genres && <span className="mt-0.5 line-clamp-1 text-xs text-muted">{genres}</span>}
+      <span className="mt-0.5 line-clamp-1 text-xs text-muted">{item.sourceName}</span>
     </>
   );
   const className = grid ? "group min-w-0" : "group w-36 shrink-0 snap-start sm:w-40";
-  return destination ? <Link to={destination} className={className} aria-label={`${item.existingSeriesId ? t("Open series") : manage ? t("Add series") : t("Request")}: ${item.title}`}>{card}</Link> : <article className={className}>{card}</article>;
+  if (item.existingSeriesId) return <Link to={`/series/${item.existingSeriesId}`} className={className} aria-label={`${t("Open series")}: ${item.title}`}>{card}</Link>;
+  const token = item.previewToken;
+  if (!preview || !token) return <article className={className}>{card}</article>;
+  return (
+    <button type="button" disabled={!!opening} aria-busy={!!opening} className={`${className} flex flex-col items-stretch text-left`} aria-label={`${t("Preview")}: ${item.title}`} onClick={() => void open(token, { discoverToken: token })}>
+      {card}
+    </button>
+  );
 }
 
 function Spotlight({ item }: { item: LibraryItem }) {
@@ -135,10 +136,8 @@ function DiscoverSkeleton() {
 export function DiscoverPage() {
   const query = useDiscover();
   const { can } = useAccount();
-  const { editing } = useUIMode();
-  const manage = editing && can(["library.add", "requests.manage"]);
-  const request = can("requests.create") && !can(["library.add", "requests.manage"]);
   const data = query.data;
+  const infoOf = useTitleInfo(data?.popular ?? []);
   // the spotlight is for something new: never a series already on the Continue reading shelf
   const shelf = useReadingShelf();
   const reading = new Set((shelf.data?.items ?? []).map((i) => i.seriesId));
@@ -169,7 +168,7 @@ export function DiscoverPage() {
           )}
           {data.popular.length > 0 && (
             <Shelf href="/discover/popular" title={t("Popular from your sources")} subtitle={t("Prioritized using your library and language source order.")} icon={<Compass className="size-4 text-ok" />}>
-              {data.popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} manage={manage} request={request} />)}
+              {data.popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} info={infoOf(item)} preview={can(previewPermissions)} />)}
             </Shelf>
           )}
           {empty && <EmptyState title={t("Nothing to discover yet")} icon={<Sparkles className="size-8" />}>{t("Add series or enable source catalogs to fill this page.")}</EmptyState>}

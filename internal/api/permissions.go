@@ -60,6 +60,7 @@ var operationPermissions = map[string][]string{
 	"user-lists":                    {access.LibraryManage},
 	"series-unfollow":               {permSignedIn},
 	"discover":                      {permSignedIn},
+	"discover-info":                 {permSignedIn},
 	"discover-shelf":                {permSignedIn},
 	"discover-thumbnail":            {permPublic},
 

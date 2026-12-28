@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { S } from "../../api/client";
 import type { ReaderSettings } from "./settings";
-import { tapAction } from "./zones";
+import { keysBusy, tapAction } from "./zones";
 import { displayWidth, fit, imageWidth, isWide, PageImage, pageUrl, placeholderUrl, useViewport, type Dims, type Half } from "./page";
 import { Transition } from "./Transition";
 
@@ -101,7 +101,7 @@ export function PagedViewer({
   // keys: arrows follow the reading direction
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (keysBusy(e)) return;
       const rtl = s.direction === "rtl";
       const map: Record<string, "prev" | "next"> = {
         ArrowRight: rtl ? "prev" : "next",

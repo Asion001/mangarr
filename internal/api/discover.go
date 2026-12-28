@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/uptrace/bun"
@@ -23,6 +22,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/reading"
 	"github.com/Asion001/mangarr/internal/sourcecache"
+	"github.com/Asion001/mangarr/internal/titleinfo"
 )
 
 func init() { register((*Server).registerDiscover) }
@@ -59,6 +59,13 @@ type DiscoverSourceItem struct {
 	ThumbnailURL     string `json:"thumbnailUrl,omitempty"`
 	ChapterCount     *int   `json:"chapterCount,omitempty"`
 	ExistingSeriesID int64  `json:"existingSeriesId,omitempty"`
+	// PreviewToken opens this title as a preview (previews-open), also for
+	// people who can't pick sources themselves.
+	PreviewToken string `json:"previewToken,omitempty"`
+	// Info is what a metadata provider says about the title, once known.
+	Info *DiscoverTitleInfo `json:"info,omitempty"`
+	// InfoPending: the title is being looked up; ask discover-info later.
+	InfoPending bool `json:"infoPending,omitempty"`
 }
 
 type DiscoverSourceError struct {
@@ -78,6 +85,11 @@ type DiscoverResponse struct {
 }
 
 type discoverThumbToken struct {
+	// Purpose keeps preview tokens apart from thumbnail ones (empty).
+	Purpose    string `json:"p,omitempty"`
+	Title      string `json:"t,omitempty"`
+	SourceName string `json:"n,omitempty"`
+	Lang       string `json:"l,omitempty"`
 	ModuleID   int64  `json:"m"`
 	SourceID   string `json:"s"`
 	URL        string `json:"u"`
@@ -86,23 +98,7 @@ type discoverThumbToken struct {
 	Expires    int64  `json:"e"`
 }
 
-func discoverTitleKey(value string) string {
-	var out strings.Builder
-	space := false
-	for _, r := range strings.ToLower(strings.TrimSpace(value)) {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsNumber(r):
-			if space && out.Len() > 0 {
-				out.WriteByte(' ')
-			}
-			space = false
-			out.WriteRune(r)
-		default:
-			space = true
-		}
-	}
-	return out.String()
-}
+func discoverTitleKey(value string) string { return titleinfo.Key(value) }
 
 func discoverLibraryItem(info reading.SeriesInfo) DiscoverLibraryItem {
 	ser := info.Series
@@ -333,13 +329,7 @@ func (s *Server) discoverPopular(ctx context.Context, rootFolderID int64, lang s
 				continue
 			}
 			seen[key] = true
-			item := DiscoverSourceItem{ModuleID: catalog.ModuleID, ModuleName: catalog.ModuleName, SourceID: catalog.ID,
-				SourceName: catalog.DisplayName, Language: catalog.Lang, Title: manga.Title, URL: manga.URL,
-				EngineRef: manga.EngineRef, ChapterCount: manga.ChapterCount, ExistingSeriesID: existing[key]}
-			if manga.ThumbnailURL != "" {
-				item.ThumbnailURL = s.signDiscoverThumbnail(ctx, discoverThumbToken{ModuleID: catalog.ModuleID, SourceID: catalog.ID,
-					URL: manga.URL, EngineRef: manga.EngineRef, Generation: s.app.Catalogs.Generation(), Expires: discoverThumbExpiry(time.Now())})
-			}
+			item := s.discoverSourceItem(ctx, catalog, manga, existing[key])
 			out = append(out, item)
 			if len(out) == limit {
 				return out, errs, allCached
@@ -347,6 +337,21 @@ func (s *Server) discoverPopular(ctx context.Context, rootFolderID int64, lang s
 		}
 	}
 	return out, errs, allCached
+}
+
+// discoverSourceItem is a catalog's title as a Discover card.
+func (s *Server) discoverSourceItem(ctx context.Context, catalog catalogs.Catalog, manga source.Manga, existing int64) DiscoverSourceItem {
+	item := DiscoverSourceItem{ModuleID: catalog.ModuleID, ModuleName: catalog.ModuleName, SourceID: catalog.ID,
+		SourceName: catalog.DisplayName, Language: catalog.Lang, Title: manga.Title, URL: manga.URL,
+		EngineRef: manga.EngineRef, ChapterCount: manga.ChapterCount, ExistingSeriesID: existing}
+	token := discoverThumbToken{ModuleID: catalog.ModuleID, SourceID: catalog.ID,
+		URL: manga.URL, EngineRef: manga.EngineRef, Generation: s.app.Catalogs.Generation(), Expires: discoverThumbExpiry(time.Now())}
+	if manga.ThumbnailURL != "" {
+		item.ThumbnailURL = s.signDiscoverThumbnail(ctx, token)
+	}
+	token.Purpose, token.Title, token.SourceName, token.Lang = discoverPreviewPurpose, manga.Title, catalog.DisplayName, catalog.Lang
+	item.PreviewToken = s.signDiscoverToken(ctx, token)
+	return item
 }
 
 func (s *Server) discoverTokenSecret(ctx context.Context) []byte {
@@ -366,6 +371,14 @@ func discoverThumbExpiry(now time.Time) int64 {
 }
 
 func (s *Server) signDiscoverThumbnail(ctx context.Context, payload discoverThumbToken) string {
+	token := s.signDiscoverToken(ctx, payload)
+	if token == "" {
+		return ""
+	}
+	return "/api/v1/discover/thumbnail?token=" + token
+}
+
+func (s *Server) signDiscoverToken(ctx context.Context, payload discoverThumbToken) string {
 	secret := s.discoverTokenSecret(ctx)
 	data, err := json.Marshal(payload)
 	if err != nil || len(secret) == 0 {
@@ -375,10 +388,18 @@ func (s *Server) signDiscoverThumbnail(ctx context.Context, payload discoverThum
 	mac := hmac.New(sha256.New, secret)
 	_, _ = mac.Write([]byte(encoded))
 	signature := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return "/api/v1/discover/thumbnail?token=" + encoded + "." + signature
+	return encoded + "." + signature
 }
 
 func (s *Server) verifyDiscoverThumbnail(ctx context.Context, token string) (discoverThumbToken, error) {
+	payload, err := s.verifyDiscoverToken(ctx, token)
+	if err == nil && payload.Purpose != "" {
+		return discoverThumbToken{}, fmt.Errorf("invalid thumbnail token")
+	}
+	return payload, err
+}
+
+func (s *Server) verifyDiscoverToken(ctx context.Context, token string) (discoverThumbToken, error) {
 	var payload discoverThumbToken
 	encoded, signature, ok := strings.Cut(token, ".")
 	if !ok {
@@ -415,6 +436,7 @@ func (s *Server) registerDiscover() {
 				return nil, toHTTPError(err)
 			}
 			popular, sourceErrors, cached := s.discoverPopular(ctx, in.RootFolderID, strings.TrimSpace(strings.ToLower(in.Lang)), in.Limit, existing)
+			popular = s.addTitleInfo(ctx, popular)
 			return &struct{ Body DiscoverResponse }{DiscoverResponse{Recommendations: recommendations, Updates: updates,
 				Popular: popular, SourceErrors: sourceErrors, PopularCached: cached, GeneratedAt: time.Now().UTC()}}, nil
 		})
