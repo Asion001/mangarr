@@ -10,12 +10,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/mediaserver"
 	_ "github.com/Asion001/mangarr/internal/modules/mediaserver/jellyfin"
 	_ "github.com/Asion001/mangarr/internal/modules/mediaserver/silo"
+	"github.com/Asion001/mangarr/internal/modules/metadata"
 )
 
 func instance(t *testing.T, kind, address string) mediaserver.Module {
@@ -204,5 +206,50 @@ func TestFailuresAndRedirects(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// An unreachable server is an outage that health checks wait out; a wrong key
+// or a wrong answer is not.
+func TestOutageIsRetryable(t *testing.T) {
+	for _, kind := range []string{"jellyfin", "silo"} {
+		t.Run(kind, func(t *testing.T) {
+			down := httptest.NewServer(http.NotFoundHandler())
+			address := down.URL
+			down.Close()
+			err := instance(t, kind, address).Test(context.Background())
+			if !metadata.Retryable(err) || strings.Contains(err.Error(), address) {
+				t.Fatal("unreachable:", err)
+			}
+
+			release := make(chan struct{})
+			slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+			defer slow.Close()
+			defer close(release)
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			err = instance(t, kind, slow.URL).Test(ctx)
+			if !metadata.Retryable(err) || !strings.Contains(err.Error(), "timed out") {
+				t.Fatal("slow:", err)
+			}
+
+			canceled, stop := context.WithCancel(context.Background())
+			stop()
+			if err = instance(t, kind, slow.URL).Test(canceled); err == nil || metadata.Retryable(err) {
+				t.Fatal("canceled:", err)
+			}
+
+			for _, status := range []int{http.StatusUnauthorized, http.StatusOK} {
+				wrong := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(status)
+					io.WriteString(w, "not json")
+				}))
+				err = instance(t, kind, wrong.URL).Test(context.Background())
+				wrong.Close()
+				if err == nil || metadata.Retryable(err) {
+					t.Fatal(status, err)
+				}
+			}
+		})
 	}
 }

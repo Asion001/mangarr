@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,6 +46,20 @@ type StatusError struct{ Code int }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("media server returned HTTP %d", e.Code) }
 
+// NetworkError is a request that got no answer. It leaves the cause out, which
+// may echo credentials, but keeps what health checks need to know: such a
+// failure usually passes by itself.
+type NetworkError struct{ timeout bool }
+
+func (e *NetworkError) Error() string {
+	if e.timeout {
+		return "media server timed out"
+	}
+	return "could not connect to the media server (check URL and connection)"
+}
+
+func (e *NetworkError) Retryable() bool { return true }
+
 // Get deliberately omits upstream bodies and transport errors: they may echo
 // credentials and Test errors are returned by the admin API and health checks.
 func Get(ctx context.Context, c *http.Client, address string, headers map[string]string, out any) error {
@@ -55,6 +70,10 @@ func Get(ctx context.Context, c *http.Client, address string, headers map[string
 	var status *httpx.StatusError
 	if errors.As(err, &status) {
 		return &StatusError{Code: status.Code}
+	}
+	var ne net.Error
+	if !errors.Is(err, context.Canceled) && errors.As(err, &ne) {
+		return &NetworkError{timeout: ne.Timeout()}
 	}
 	return errors.New("media server request failed (check URL, connection and response)")
 }
