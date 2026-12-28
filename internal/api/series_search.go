@@ -241,6 +241,14 @@ func compareTimes(a, b *time.Time) int {
 	return a.Compare(*b)
 }
 
+// ratingRank is where a title with a score stands in the rating sort.
+func ratingRank(r SeriesResource) float64 {
+	if r.rankScore != nil {
+		return *r.rankScore
+	}
+	return *r.Score
+}
+
 // sortSeriesSearch orders items by a sort, in order ("asc" or "desc"; empty
 // is the sort's own default); ties keep title order.
 func sortSeriesSearch(items []SeriesResource, by, order string) {
@@ -260,7 +268,7 @@ func sortSeriesSearch(items []SeriesResource, by, order string) {
 		switch by {
 		case "rating":
 			if a.Score != nil && b.Score != nil {
-				c = cmp.Compare(*a.Score, *b.Score)
+				c = cmp.Compare(ratingRank(a), ratingRank(b))
 			}
 		case "added":
 			c = a.AddedAt.Compare(b.AddedAt)
@@ -384,6 +392,9 @@ func (s *Server) registerSeriesSearch() {
 				if matchesSeriesQuery(item, filters) {
 					items = append(items, item)
 				}
+			}
+			if in.Sort == "rating" {
+				s.addRankScores(ctx, items, list)
 			}
 			sortSeriesSearch(items, in.Sort, in.Order)
 			total := len(items)

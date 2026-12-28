@@ -822,18 +822,28 @@ const MinScoreVotes = 20
 // average of every provider's, leaving out those rated by too few people.
 // ok is false when no score fits.
 func (m SeriesMetadata) Score(order []string) (score float64, ok bool) {
+	return m.score(order, func(_ string, r Rating) float64 { return r.OutOf10() })
+}
+
+// RankScore is Score for ordering titles: it picks the same ratings, but a
+// high one from few voters counts a bit lower (see VoteWeights.Weigh).
+func (m SeriesMetadata) RankScore(order []string, w VoteWeights) (score float64, ok bool) {
+	return m.score(order, w.Weigh)
+}
+
+func (m SeriesMetadata) score(order []string, value func(provider string, r Rating) float64) (score float64, ok bool) {
 	if len(order) > 0 {
 		for _, p := range order {
 			if r, found := m.Ratings[p]; found && r.Valid() {
-				return r.OutOf10(), true
+				return value(p, r), true
 			}
 		}
 		return 0, false
 	}
 	sum, n := 0.0, 0
-	for _, r := range m.Ratings {
+	for p, r := range m.Ratings {
 		if r.Valid() && (r.Votes == 0 || r.Votes >= MinScoreVotes) {
-			sum += r.OutOf10()
+			sum += value(p, r)
 			n++
 		}
 	}
@@ -841,6 +851,54 @@ func (m SeriesMetadata) Score(order []string) (score float64, ok bool) {
 		return 0, false
 	}
 	return sum / float64(n), true
+}
+
+// VoteWeights holds, per provider, what its ratings in a library usually
+// look like. Providers differ a lot in how many people vote and how high
+// they score, so each one's ratings are judged against its own.
+type VoteWeights map[string]voteWeight
+
+type voteWeight struct {
+	mean  float64 // the provider's average score, out of 10
+	votes float64 // how many votes count as much as that average
+}
+
+// NewVoteWeights measures the ratings of a library's titles. The average
+// weighs as much as the votes nine in ten of the provider's titles exceed,
+// so only the least voted titles move noticeably.
+func NewVoteWeights(titles []SeriesMetadata) VoteWeights {
+	sums, counts, votes := map[string]float64{}, map[string]int{}, map[string][]int{}
+	for _, m := range titles {
+		for p, r := range m.Ratings {
+			if !r.Valid() {
+				continue
+			}
+			sums[p] += r.OutOf10()
+			counts[p]++
+			if r.Votes > 0 {
+				votes[p] = append(votes[p], r.Votes)
+			}
+		}
+	}
+	w := VoteWeights{}
+	for p, v := range votes {
+		slices.Sort(v)
+		w[p] = voteWeight{mean: sums[p] / float64(counts[p]), votes: float64(max(v[(len(v)-1)/10], MinScoreVotes))}
+	}
+	return w
+}
+
+// Weigh is a provider's rating out of 10, pulled down toward the provider's
+// average the fewer people voted (a Bayesian average). It never raises a
+// rating, and leaves one alone when the site doesn't say how many voted.
+func (w VoteWeights) Weigh(provider string, r Rating) float64 {
+	score := r.OutOf10()
+	pw, ok := w[provider]
+	if !ok || r.Votes <= 0 || score <= pw.mean {
+		return score
+	}
+	n := float64(r.Votes)
+	return (score*n + pw.mean*pw.votes) / (n + pw.votes)
 }
 
 // OutOf10 is the score on a 0–10 scale.

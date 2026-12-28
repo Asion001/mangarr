@@ -86,6 +86,8 @@ type SeriesResource struct {
 	// Score is the title's score out of 10 as the library shows it (see
 	// settings.Metadata.LibraryScore); none when it has no ratings.
 	Score *float64 `json:"score,omitempty"`
+	// rankScore is Score as the rating sort weighs it by votes, when set.
+	rankScore *float64
 }
 
 type EditionSummary struct {
@@ -358,11 +360,24 @@ func (s *Server) libraryScore(ctx context.Context, md model.SeriesMetadata) *flo
 	if len(md.Ratings) == 0 {
 		return nil
 	}
+	order, on := s.scoreOrder(ctx)
+	if !on {
+		return nil
+	}
+	if score, ok := md.Score(order); ok {
+		score = math.Round(score*10) / 10
+		return &score
+	}
+	return nil
+}
+
+// scoreOrder is the providers whose score the library shows, the first
+// preferred, or none for their average; on is false when it shows no score.
+func (s *Server) scoreOrder(ctx context.Context) (order []string, on bool) {
 	cfg, _ := s.app.Settings.Metadata(ctx)
-	var order []string
 	switch cfg.LibraryScore {
 	case settings.ScoreOff:
-		return nil
+		return nil, false
 	case settings.ScoreAverage, "":
 	default: // the picked provider's first, then by priority
 		if p := cfg.ScoreProvider(); p != "" {
@@ -372,11 +387,26 @@ func (s *Server) libraryScore(ctx context.Context, md model.SeriesMetadata) *flo
 			order = append(order, m.Provider)
 		}
 	}
-	if score, ok := md.Score(order); ok {
-		score = math.Round(score*10) / 10
-		return &score
+	return order, true
+}
+
+// addRankScores weighs the items' scores by their votes for the rating
+// sort, against what each provider's ratings in the whole library look like.
+func (s *Server) addRankScores(ctx context.Context, items []SeriesResource, library []model.Series) {
+	order, on := s.scoreOrder(ctx)
+	if !on {
+		return
 	}
-	return nil
+	titles := make([]model.SeriesMetadata, len(library))
+	for i := range library {
+		titles[i] = library[i].Metadata
+	}
+	weights := model.NewVoteWeights(titles)
+	for i := range items {
+		if score, ok := items[i].Metadata.RankScore(order, weights); ok {
+			items[i].rankScore = &score
+		}
+	}
 }
 
 // seriesCoverURL is a series' cover, relative to the URL base, with the

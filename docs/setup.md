@@ -195,7 +195,9 @@ from every provider it is linked to, with your own edits locked.
   written to ComicInfo. Titles not linked to the picked provider yet are looked
   up there by name at their next daily refresh, or taken from the MangaLib
   source they follow. MangaLib hides many titles (18+, licensed) from guests:
-  sign its catalog in (Sources) to get their scores too.
+  sign its catalog in (Sources) to get their scores too. Sorting by rating
+  ranks a high score from few votes a bit lower, compared with how many votes
+  that provider's titles usually get; the score shown stays the provider's.
 - **Library check** (in the menu) finds duplicate titles, titles without
   metadata, titles linked only to lower providers (with what the primary
   has for them, to move them over in a batch), and titles kept in several
