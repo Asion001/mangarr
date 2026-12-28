@@ -147,7 +147,7 @@ func (s *Server) registerImports() {
 	tags := []string{"Import"}
 	huma.Register(s.api, huma.Operation{OperationID: "imports-create", Method: http.MethodPost, Path: "/api/v1/imports", Tags: tags,
 		Summary:      "Upload a Mihon/Tachiyomi/Suwayomi (.tachibk, .proto.gz) or Aidoku (.aib) backup; its manga are matched in the background",
-		MaxBodyBytes: 128 << 20, DefaultStatus: http.StatusCreated},
+		MaxBodyBytes: 128 << 20, BodyReadTimeout: uploadTimeout, DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *struct {
 			FileName string `query:"fileName"`
 			RawBody  []byte `contentType:"application/octet-stream"`

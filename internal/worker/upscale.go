@@ -200,7 +200,7 @@ func (w *Worker) output(ctx context.Context, taskID int64, data []byte) error {
 	for i := 0; i < chunks; i++ {
 		start := i * chunkBytes
 		end := min(start+chunkBytes, len(data))
-		if err := w.outputChunk(ctx, taskID, i+1, chunks, data[start:end]); err != nil {
+		if err := w.retryUpload(ctx, func() error { return w.outputChunk(ctx, taskID, i+1, chunks, data[start:end]) }); err != nil {
 			return err
 		}
 	}

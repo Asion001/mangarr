@@ -216,7 +216,7 @@ func (w *Worker) download(ctx context.Context, t Task) (result, error) {
 				kept = append(kept, k)
 			}
 		} else {
-			err = w.upload(ctx, t.ID, page.spec.Index+1, page.data)
+			err = w.retryUpload(ctx, func() error { return w.upload(ctx, t.ID, page.spec.Index+1, page.data) })
 		}
 		budget.give(len(page.data))
 		if err != nil {

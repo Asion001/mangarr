@@ -82,7 +82,7 @@ func (s *Server) registerMyData() {
 			return &struct{ Body userdata.Summary }{userdata.Summarize(data)}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "me-data-preview", Method: http.MethodPost, Path: "/api/v1/me/data/preview", Tags: tags,
-		Summary: "Match an exported account's titles to this server's library without importing anything", MaxBodyBytes: maxDataImport},
+		Summary: "Match an exported account's titles to this server's library without importing anything", MaxBodyBytes: maxDataImport, BodyReadTimeout: uploadTimeout},
 		func(ctx context.Context, in *myDataImportInput) (*struct{ Body []userdata.DataTitleMatch }, error) {
 			m, err := (&userdata.Service{DB: s.app.DB}).Preview(ctx, &in.Body.Data, in.Body.Options.Picked)
 			if err != nil {
@@ -91,7 +91,7 @@ func (s *Server) registerMyData() {
 			return &struct{ Body []userdata.DataTitleMatch }{m}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "me-data-import", Method: http.MethodPost, Path: "/api/v1/me/data/import", Tags: tags,
-		Summary: "Import an exported account's data into your own; progress already further here is kept", MaxBodyBytes: maxDataImport},
+		Summary: "Import an exported account's data into your own; progress already further here is kept", MaxBodyBytes: maxDataImport, BodyReadTimeout: uploadTimeout},
 		func(ctx context.Context, in *myDataImportInput) (*struct{ Body *userdata.DataImportResult }, error) {
 			acc, err := s.myAccount(ctx)
 			if err != nil {
@@ -155,7 +155,7 @@ func (s *Server) registerMyData() {
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "me-data-from-backup", Method: http.MethodPost, Path: "/api/v1/me/data/from-backup", Tags: tags,
 		Summary:      "Read another app's backup (Mihon, Tachiyomi, Suwayomi, Aidoku) as your data, to preview and import like an export",
-		MaxBodyBytes: 128 << 20},
+		MaxBodyBytes: 128 << 20, BodyReadTimeout: uploadTimeout},
 		func(ctx context.Context, in *struct {
 			RawBody []byte `contentType:"application/octet-stream"`
 		}) (*struct{ Body *userdata.Export }, error) {

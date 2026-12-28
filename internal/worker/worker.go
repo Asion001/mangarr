@@ -660,6 +660,39 @@ func (w *Worker) call(ctx context.Context, method, path string, body, out any) e
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// uploadRetries are the waits before a failed upload is sent again.
+var uploadRetries = []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}
+
+// retryUpload runs send again after a hiccup of the connection or the
+// server, so finished work isn't lost to one. Uploads can be repeated
+// safely.
+func (w *Worker) retryUpload(ctx context.Context, send func() error) error {
+	err := send()
+	for _, wait := range uploadRetries {
+		if err == nil || !worthResending(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		err = send()
+	}
+	return err
+}
+
+// worthResending reports whether an upload failed for a reason that may
+// pass: no answer, a timeout, too many requests or a server error, but not
+// a refusal.
+func worthResending(err error) bool {
+	var he *httpError
+	if !errors.As(err, &he) {
+		return !errors.Is(err, context.Canceled)
+	}
+	return he.Status == http.StatusRequestTimeout || he.Status == http.StatusTooManyRequests || he.Status >= 500
+}
+
 // upload sends one finished page.
 func (w *Worker) upload(ctx context.Context, taskID int64, number int, data []byte) error {
 	url := fmt.Sprintf("%s/api/v1/worker/tasks/%d/pages/%d", w.cfg.ServerURL, taskID, number)

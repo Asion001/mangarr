@@ -234,7 +234,7 @@ func (s *Server) registerWorkerProtocol() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "worker-page", Method: http.MethodPut, Path: "/api/v1/worker/tasks/{id}/pages/{n}", Tags: tags,
 		Summary: "Upload one finished page of a download task", DefaultStatus: http.StatusNoContent,
-		MaxBodyBytes: 256 << 20},
+		MaxBodyBytes: 256 << 20, BodyReadTimeout: uploadTimeout},
 		func(ctx context.Context, in *struct {
 			ID      int64  `path:"id"`
 			N       int    `path:"n" minimum:"1"`
@@ -291,7 +291,7 @@ func (s *Server) registerWorkerProtocol() {
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "worker-output", Method: http.MethodPost, Path: "/api/v1/worker/tasks/{id}/output", Tags: tags,
-		Summary: "Upload what a processing task produced", DefaultStatus: http.StatusNoContent, MaxBodyBytes: 1 << 30},
+		Summary: "Upload what a processing task produced", DefaultStatus: http.StatusNoContent, MaxBodyBytes: 1 << 30, BodyReadTimeout: uploadTimeout},
 		func(ctx context.Context, in *struct {
 			ID      int64  `path:"id"`
 			Chunk   int    `header:"X-Mangarr-Chunk"`
@@ -544,6 +544,11 @@ func (s *Server) registerWorkerProtocol() {
 
 const workerOutputChunkBytes = 16 << 20
 
+// uploadTimeout is how long an endpoint that takes a file waits for all of
+// it. Without one the API framework allows 5 seconds, too short for a home
+// connection's upload.
+const uploadTimeout = 10 * time.Minute
+
 func validWorkerOutputChunk(chunk, chunks int) bool {
 	if chunk == 0 && chunks == 0 { // workers before chunked uploads
 		return true
@@ -565,6 +570,14 @@ func storeWorkerOutput(path string, chunk, chunks int, data []byte) error {
 	}
 	if chunk != chunks {
 		return nil
+	}
+	if _, err := os.Stat(path + ".part.000001"); os.IsNotExist(err) {
+		if _, err := os.Stat(path); err == nil {
+			// the last chunk again: it was stored, but the worker never got
+			// the answer
+			_ = os.Remove(part)
+			return nil
+		}
 	}
 	tmp := path + ".part"
 	out, err := os.Create(tmp)

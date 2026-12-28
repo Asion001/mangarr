@@ -33,4 +33,11 @@ func TestStoreWorkerOutputAssemblesChunks(t *testing.T) {
 	if got, err := os.ReadFile(legacy); err != nil || string(got) != "old worker" {
 		t.Fatalf("legacy output = %q, %v", got, err)
 	}
+	// the last chunk again, when its answer got lost
+	if err := storeWorkerOutput(path, len(parts), len(parts), parts[len(parts)-1]); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(path); !bytes.Equal(again, got) {
+		t.Fatalf("resent last chunk changed the output to %q", again)
+	}
 }

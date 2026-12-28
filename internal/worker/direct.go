@@ -81,7 +81,7 @@ func (w *Worker) finishDirect(ctx context.Context, t Task, dir string, pages []k
 			if err != nil {
 				return res, err
 			}
-			if err := w.upload(ctx, t.ID, p.Index+1, data); err != nil {
+			if err := w.retryUpload(ctx, func() error { return w.upload(ctx, t.ID, p.Index+1, data) }); err != nil {
 				return res, fmt.Errorf("uploading page %d: %w", p.Index+1, err)
 			}
 			res.BytesOut += int64(len(data))
