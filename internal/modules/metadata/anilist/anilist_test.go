@@ -122,12 +122,19 @@ func TestAdaptationsEmptyAndTitles(t *testing.T) {
 	if got.Rating != nil {
 		t.Errorf("no score, rating %+v", got.Rating)
 	}
-	var scored media
-	if err := json.Unmarshal([]byte(`{"averageScore":84,"stats":{"scoreDistribution":[{"amount":30},{"amount":12}]}}`), &scored); err != nil {
-		t.Fatal(err)
-	}
-	if r := m.convert(scored).Rating; !reflect.DeepEqual(r, &model.Rating{Score: 84, Max: 100, Votes: 42}) {
-		t.Errorf("rating %+v", r)
+	for raw, want := range map[string]*model.Rating{
+		`{"averageScore":84,"meanScore":85,"stats":{"scoreDistribution":[{"amount":30},{"amount":12}]}}`: {Score: 84, Max: 100, Votes: 42},
+		// too few votes for a weighted score: the plain mean
+		`{"averageScore":null,"meanScore":72,"stats":{"scoreDistribution":[{"amount":9},{"amount":5}]}}`: {Score: 72, Max: 100, Votes: 14},
+		`{"averageScore":null,"meanScore":null,"stats":{"scoreDistribution":[]}}`:                        nil,
+	} {
+		var scored media
+		if err := json.Unmarshal([]byte(raw), &scored); err != nil {
+			t.Fatal(err)
+		}
+		if r := m.convert(scored).Rating; !reflect.DeepEqual(r, want) {
+			t.Errorf("%s: rating %+v", raw, r)
+		}
 	}
 	if len(got.Adaptations) != 1 || got.Adaptations[0].Title != "Lantern Romaji" {
 		t.Fatal(got.Adaptations)
