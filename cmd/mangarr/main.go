@@ -32,8 +32,54 @@ import (
 	"github.com/Asion001/mangarr/internal/worker"
 )
 
+const usage = `Usage: mangarr [command]
+
+Without a command it starts the server, or a worker with MANGARR_MODE=worker.
+
+Commands:
+  version      print the version
+  env          list the environment variables it reads (--markdown for a table)
+  healthcheck  check that the server on this machine answers
+  bench        time the image encoders
+  storage      copy the library to object storage, or set the bucket's CORS rules
+  repair       put saved chapters' pages in the right order
+  openapi      print the API description
+  help         print this text
+
+A worker knows only version, healthcheck and help.
+`
+
+// checkCommand answers help and refuses a command that doesn't exist, before
+// anything starts: a mistyped one must not run a second server on the same
+// data. done is false when the program should go on.
+func checkCommand(args []string, isWorker bool, stdout, stderr io.Writer) (code int, done bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0, true
+	case "version", "healthcheck":
+		return 0, false
+	case "openapi", "bench", "storage", "repair", "env":
+		if !isWorker {
+			return 0, false
+		}
+		fmt.Fprintf(stderr, "mangarr: a worker has no command %q\n\n%s", args[0], usage)
+		return 2, true
+	}
+	fmt.Fprintf(stderr, "mangarr: unknown command %q\n\n%s", args[0], usage)
+	return 2, true
+}
+
 func main() {
-	if mode, err := config.ModeFromEnv(); err == nil {
+	mode, modeErr := config.ModeFromEnv()
+	isWorker := modeErr == nil && (mode == config.ModeWorker || mode == config.ModeUpscaler)
+	if code, done := checkCommand(os.Args[1:], isWorker, os.Stdout, os.Stderr); done {
+		os.Exit(code)
+	}
+	if modeErr == nil {
 		switch mode {
 		case config.ModeWorker:
 			os.Exit(runWorker())
