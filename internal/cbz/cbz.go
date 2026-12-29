@@ -9,6 +9,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -98,7 +99,7 @@ func Write(dst string, pages []Page, comicInfo []byte, mode fs.FileMode, modTime
 }
 
 // openZip opens a CBZ from the library, which may be on object storage.
-func openZip(path string) (*zip.Reader, io.Closer, error) {
+func openZip(path string) (*zip.Reader, *archive, error) {
 	f, err := libfs.Open(path)
 	if err != nil {
 		return nil, nil, err
@@ -108,12 +109,80 @@ func openZip(path string) (*zip.Reader, io.Closer, error) {
 		f.Close()
 		return nil, nil, err
 	}
-	zr, err := zip.NewReader(f, st.Size())
+	a := &archive{File: f}
+	zr, err := zip.NewReader(a, st.Size())
 	if err != nil {
 		f.Close()
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return zr, f, nil
+	return zr, a, nil
+}
+
+// archive is an open CBZ that can tell where an entry's header is.
+type archive struct {
+	libfs.File
+	locating bool
+	at       int64
+}
+
+var errLocating = errors.New("only locating")
+
+func (a *archive) ReadAt(p []byte, off int64) (int, error) {
+	if a.locating {
+		a.at = off
+		return 0, errLocating
+	}
+	return a.File.ReadAt(p, off)
+}
+
+// headerAt is where an entry's header starts, or -1. The archive's directory
+// says so and archive/zip keeps it to itself, so this notes where it would
+// read the header, without reading it.
+func (a *archive) headerAt(f *zip.File) int64 {
+	a.locating, a.at = true, -1
+	defer func() { a.locating = false }()
+	_, _ = f.DataOffset()
+	return a.at
+}
+
+// Sizes of the fixed part of an entry's header, and of what follows the
+// bytes of an entry whose size was only known once it was written.
+const (
+	zipHeaderLen     = 30
+	zipDescriptorLen = 16
+	zipDescriptor    = 0x8 // the flag that says there is one
+)
+
+// dataOffsets works out where the entries' bytes start from the archive's
+// directory alone. Reading each entry's header for it means a request per
+// page on object storage, for close to the whole file. A header can be longer
+// than the directory suggests, so an entry only counts when it then ends
+// exactly where the next one starts; the others are left out.
+func (a *archive) dataOffsets(files []*zip.File) map[*zip.File]int64 {
+	type placed struct {
+		f  *zip.File
+		at int64
+	}
+	order := make([]placed, 0, len(files))
+	for _, f := range files {
+		if at := a.headerAt(f); at >= 0 {
+			order = append(order, placed{f, at})
+		}
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i].at < order[j].at })
+	out := make(map[*zip.File]int64, len(order))
+	for i := 0; i+1 < len(order); i++ {
+		f := order[i].f
+		off := order[i].at + zipHeaderLen + int64(len(f.Name)+len(f.Extra))
+		end := off + int64(f.CompressedSize64)
+		if f.Flags&zipDescriptor != 0 {
+			end += zipDescriptorLen
+		}
+		if end == order[i+1].at {
+			out[f] = off
+		}
+	}
+	return out
 }
 
 // Read loads all pages (sorted) and ComicInfo.xml from a CBZ.
@@ -182,12 +251,18 @@ func List(path string) ([]Entry, error) {
 		return nil, err
 	}
 	defer c.Close()
+	offsets := c.dataOffsets(zr.File)
 	var out []Entry
 	for _, f := range zr.File {
 		if !f.FileInfo().IsDir() && isImageName(f.Name) {
 			e := Entry{Name: filepath.Base(f.Name), Path: f.Name, Size: int64(f.UncompressedSize64)}
 			if f.Method == zip.Store && f.CompressedSize64 == f.UncompressedSize64 {
-				if off, err := f.DataOffset(); err == nil {
+				off, ok := offsets[f]
+				if !ok {
+					off, err = f.DataOffset()
+					ok = err == nil
+				}
+				if ok {
 					e.dataAt = off + 1
 				}
 			}
