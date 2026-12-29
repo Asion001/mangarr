@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameSchedule, scheduleProblem, scheduleText, splitInterval, triggerText } from "./taskSchedule";
+import { sameSchedule, scheduleProblem, scheduleText, splitInterval } from "./taskSchedule";
 
 describe("task schedules", () => {
   it("reads schedules as text", () => {
@@ -28,10 +28,5 @@ describe("task schedules", () => {
   it("treats all seven days as every day", () => {
     expect(sameSchedule({ kind: "daily", timesOfDay: ["03:30"], weekdays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, { kind: "daily", timesOfDay: ["03:30"] })).toBe(true);
     expect(sameSchedule({ kind: "interval", intervalMinutes: 60 }, { kind: "interval", intervalMinutes: 30 })).toBe(false);
-  });
-
-  it("names who started a run", () => {
-    expect(triggerText("scheduled")).toBe("Scheduled");
-    expect(triggerText("manual · roma")).toBe("Manual · roma");
   });
 });

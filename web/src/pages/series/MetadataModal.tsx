@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n/core";
+import { seriesStatus } from "../../lib/names";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -203,7 +204,7 @@ export function MetadataModal({ series, tab: initialTab = "pick", onClose }: { s
             </FieldBox>
           )}
           {scalar("title", (o) => o.title, series.title, t("Title"))}
-          {scalar("status", (o) => o.status, series.status, t("Status"))}
+          {scalar("status", (o) => o.status, series.status, t("Status"), (v) => seriesStatus(String(v)))}
           {scalar("year", (o) => o.year, md.year, t("Year"))}
         </>
       )}

@@ -2,6 +2,7 @@ import { useUIMode } from "../../lib/uiPreferences";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { useBack } from "../../lib/navigation";
 import { label, t as tr, t } from "../../lib/i18n/core";
+import { formatName } from "../../lib/names";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Plus, BookOpen, ChevronDown, Eye, EyeOff, FilePen, Languages, HardDrive, MoreHorizontal, Pencil, RefreshCw, Search, Sparkles, Trash2, FileSearch, BookText, Link2, Unlink } from "lucide-react";
@@ -153,7 +154,7 @@ export function SeriesDetail() {
                   <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{label(capital(s.status))}
                 </span>
               )}
-              {(md.format || md.year) && <Dot>{[md.format ? label(capital(md.format)) : "", md.year ? String(md.year) : ""].filter(Boolean).join(", ")}</Dot>}
+              {(md.format || md.year) && <Dot>{[md.format ? formatName(md.format) : "", md.year ? String(md.year) : ""].filter(Boolean).join(", ")}</Dot>}
               <RatingChip series={s} sites={s.preview} className={s.preview ? "lg:hidden" : undefined} />
               {credits.length > 0 && <Dot>{credits.slice(0, 2).join(", ")}</Dot>}
               {editions.length > 1 || adds || asksLang ? (

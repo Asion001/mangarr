@@ -130,7 +130,7 @@ func (a *App) wire(ctx context.Context) error {
 			r.Progress("%d links moved", moved)
 			return nil
 		}})
-	a.Queue.Register(jobs.Definition{Name: "RefreshSeries", Description: "Refresh all sources of one series (seriesId) or several (seriesIds)",
+	a.Queue.Register(jobs.Definition{Name: "RefreshSeries", Description: "Refresh all sources of one or several series",
 		Handler: func(ctx context.Context, r *jobs.Run) error {
 			var body struct {
 				SeriesID  int64   `json:"seriesId"`
@@ -202,7 +202,7 @@ func (a *App) wire(ctx context.Context) error {
 			r.Progress("%d chapters queued", total)
 			return bulkError(failed, len(ids), "search", lastErr)
 		}})
-	a.Queue.Register(jobs.Definition{Name: "RefreshMetadata", Description: "Refresh series metadata from metadata modules: one series (seriesId), several (seriesIds) or the whole library",
+	a.Queue.Register(jobs.Definition{Name: "RefreshMetadata", Description: "Refresh the metadata of one series, several series or the whole library",
 		Handler: func(ctx context.Context, r *jobs.Run) error {
 			var body struct {
 				SeriesID  int64   `json:"seriesId"`

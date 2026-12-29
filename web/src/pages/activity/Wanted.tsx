@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n/core";
+import { chapterState } from "../../lib/names";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
@@ -56,7 +57,7 @@ export function WantedPage() {
                   <Td className="text-muted">{date(c.releaseDate)}</Td>
                   <Td>{c.releases}</Td>
                   <Td>
-                    <Badge tone={c.state === "failed" ? "err" : c.state === "missing" ? "warn" : "info"}>{c.state}</Badge>
+                    <Badge tone={c.state === "failed" ? "err" : c.state === "missing" ? "warn" : "info"}>{chapterState(c.state)}</Badge>
                   </Td>
                   <Td className="text-right">
                     <IconButton

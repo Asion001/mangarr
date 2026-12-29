@@ -1,5 +1,6 @@
 import { sizeChange, sizeChangeLabel, throughput, signedBytes } from "../../lib/processingMetrics";
 import { t as tr, t } from "../../lib/i18n/core";
+import { commandStatus, taskName, triggerText } from "../../lib/names";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -109,12 +110,12 @@ export function StatusPage() {
           <tbody>
             {commands?.map((c) => (
               <tr key={c.id}>
-                <Td className="font-medium">{c.name}</Td>
+                <Td className="font-medium">{taskName(c.name)}</Td>
                 <Td>
-                  <Badge tone={c.status === "completed" ? "ok" : c.status === "failed" ? "err" : c.status === "started" ? "info" : "default"}>{c.status}</Badge>
+                  <Badge tone={c.status === "completed" ? "ok" : c.status === "failed" ? "err" : c.status === "started" ? "info" : "default"}>{commandStatus(c.status)}</Badge>
                 </Td>
                 <Td className="max-w-md truncate text-xs text-muted" >{c.error || c.message}</Td>
-                <Td className="text-xs text-muted">{c.trigger}</Td>
+                <Td className="text-xs text-muted">{triggerText(c.trigger)}</Td>
                 <Td className="whitespace-nowrap text-xs text-muted">{relative(c.queuedAt)}</Td>
                 <Td className="text-xs text-muted">{duration(c.durationMs)}</Td>
               </tr>

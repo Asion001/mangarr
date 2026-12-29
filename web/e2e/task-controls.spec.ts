@@ -47,10 +47,10 @@ for (const width of [1280, 390]) {
     const housekeeping = page.getByRole("row").filter({ hasText: "Housekeeping" });
     await expect(housekeeping).toContainText("Daily at 03:30");
     await expect(housekeeping).toContainText("Custom");
-    const metadata = page.getByRole("row").filter({ hasText: "RefreshMetadata" });
+    const metadata = page.getByRole("row").filter({ hasText: "Refresh metadata" });
     await expect(metadata).toContainText("Every 24 hours");
     await expect(metadata).toContainText("Failed: 3 of 212 series");
-    await expect(page.getByText("LibraryRescan")).toBeVisible();
+    await expect(page.getByText("Library rescan")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`tasks-${width}.png`), fullPage: true });
 
     await metadata.getByRole("switch").click();

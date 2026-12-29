@@ -113,11 +113,3 @@ export function runDuration(ms?: number | null): string {
   if (h > 0) return m ? `${unit(h, "hour")} ${unit(m, "minute")}` : unit(h, "hour");
   return s % 60 ? `${unit(m, "minute")} ${unit(s % 60, "second")}` : unit(m, "minute");
 }
-
-/** triggerText reads a command trigger: "Scheduled", "Manual · Roma", or whatever started it. */
-export function triggerText(trigger: string): string {
-  if (trigger === "scheduled") return t("Scheduled");
-  if (trigger === "manual") return t("Manual");
-  if (trigger.startsWith("manual · ")) return `${t("Manual")} · ${trigger.slice("manual · ".length)}`;
-  return trigger;
-}

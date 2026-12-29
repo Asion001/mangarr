@@ -1,4 +1,5 @@
 import { t as tr, t } from "../../lib/i18n/core";
+import { chapterState } from "../../lib/names";
 import { Fragment, memo, useState } from "react";
 import { ArrowDownToLine, ArrowUpToLine, BookOpen, History, Check, ChevronDown, ChevronRight, ExternalLink, HelpCircle, Pause, Play, RotateCcw, Search, Sparkles, Eye, Trash2 } from "lucide-react";
 import { Link } from "react-router";
@@ -107,9 +108,9 @@ export const ChapterRow = memo(function ChapterRow({
         <Td>
           <div className="flex flex-col gap-1">
             {queuePaused && c.job?.status === "queued" ? (
-              <Badge tone="warn" title={t("Queue paused")}>{c.state} · {t("paused")}</Badge>
+              <Badge tone="warn" title={t("Queue paused")}>{chapterState(c.state)} · {t("paused")}</Badge>
             ) : (
-              <Badge tone={stateTone[c.state] ?? "default"}>{c.state}</Badge>
+              <Badge tone={stateTone[c.state] ?? "default"}>{chapterState(c.state)}</Badge>
             )}
             {c.job && ["downloading", "processing", "importing"].includes(c.job.status) && (
               <div className="w-20">
@@ -246,9 +247,9 @@ export const ChapterMobileRow = memo(function ChapterMobileRow({
         {next && <Badge tone="accent">{t("Up next")}</Badge>}
         {read && <Badge tone="ok"><Check className="size-3" /> {t("read")}</Badge>}
         {manage && (queuePaused && c.job?.status === "queued" ? (
-          <Badge tone="warn" title={t("Queue paused")}>{c.state} · {t("paused")}</Badge>
+          <Badge tone="warn" title={t("Queue paused")}>{chapterState(c.state)} · {t("paused")}</Badge>
         ) : (
-          <Badge tone={stateTone[c.state] ?? "default"}>{c.state}</Badge>
+          <Badge tone={stateTone[c.state] ?? "default"}>{chapterState(c.state)}</Badge>
         ))}
         {manage && c.file && <span className="text-muted">{c.file.pageCount}{t("p ·") + " "}{bytes(c.file.size)}</span>}
         {manage && c.releases.length > 1 && <Badge>{t("{count} releases", { count: c.releases.length })}</Badge>}
@@ -272,7 +273,7 @@ export const ChapterMobileRow = memo(function ChapterMobileRow({
           )}
           {!manage && (
             <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-              <Badge tone={stateTone[c.state] ?? "default"}>{c.state}</Badge>
+              <Badge tone={stateTone[c.state] ?? "default"}>{chapterState(c.state)}</Badge>
               {c.file && <span className="text-muted">{c.file.pageCount}{t("p ·") + " "}{bytes(c.file.size)}</span>}
               {c.releases.length > 1 && <Badge>{t("{count} releases", { count: c.releases.length })}</Badge>}
               {c.job && ["downloading", "processing", "importing"].includes(c.job.status) && <div className="w-full max-w-48"><Progress value={c.job.progress} /></div>}

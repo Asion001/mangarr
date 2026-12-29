@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n/core";
+import { workerJob } from "../../lib/names";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Plus, Trash2 } from "lucide-react";
@@ -458,11 +459,11 @@ function BusyList({ busy }: { busy: Busy[] }) {
   return (
     <div className="flex w-56 flex-col gap-1">
       {busy.length > shownBusy && (
-        <div className="text-xs text-fg">{t("{count} tasks", { count: busy.length })}: {kinds.map(([k, n]) => `${n} ${k}`).join(", ")}</div>
+        <div className="text-xs text-fg">{t("{count} tasks", { count: busy.length })}: {kinds.map(([k, n]) => `${n} ${workerJob(k)}`).join(", ")}</div>
       )}
       {shown.map((b) => (
         <div key={b.taskId} className="flex items-center gap-2 text-xs" title={`${b.series || "?"}${b.chapter ? ` ch. ${b.chapter}` : ""} · ${bytes(b.bytesIn)}`}>
-          <span className="w-16 shrink-0 text-muted">{b.kind}</span>
+          <span className="w-16 shrink-0 text-muted">{workerJob(b.kind)}</span>
           <span className="min-w-0 flex-1 truncate text-fg">{b.series || "?"}{b.chapter && ` ${b.chapter}`}</span>
           {b.pagesDone > 0 && b.pagesTotal > 0 ? (
             <span className="flex shrink-0 items-center gap-1">

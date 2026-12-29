@@ -1,4 +1,5 @@
 import { t as tr, t } from "../../lib/i18n/core";
+import { backupType } from "../../lib/names";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -115,7 +116,7 @@ export function BackupsPage() {
               <tr key={b.name}>
                 <Td className="font-mono text-xs">{b.name}</Td>
                 <Td>
-                  <Badge>{b.type}</Badge>
+                  <Badge>{backupType(b.type)}</Badge>
                 </Td>
                 <Td>{bytes(b.size)}</Td>
                 <Td className="text-muted">{dateTime(b.created)}</Td>

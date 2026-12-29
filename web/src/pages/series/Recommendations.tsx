@@ -10,6 +10,7 @@ import { useAccount } from "../../lib/account";
 import { genreName } from "../../lib/genres";
 import { edgeRow } from "../../lib/scroll";
 import { t } from "../../lib/i18n/core";
+import { formatName } from "../../lib/names";
 import { AskModal } from "../requests/Requests";
 import { RatingPill } from "./Ratings";
 
@@ -180,7 +181,7 @@ export function TitleAction({ item, onDone }: { item: LookupResult; onDone: () =
 }
 
 function RelatedRow({ item, language, onAsk }: { item: Item; language?: string; onAsk: (i: LookupResult) => void }) {
-  const meta = [item.relation ? relationName(item.relation) : "", item.format ?? "", item.year ? String(item.year) : ""].filter(Boolean).join(" · ");
+  const meta = [item.relation ? relationName(item.relation) : "", item.format ? formatName(item.format) : "", item.year ? String(item.year) : ""].filter(Boolean).join(" · ");
   const body = (
     <>
       <Cover src={coverOf(item)} alt="" className="aspect-[2/3] w-9 shrink-0 rounded-sm" />

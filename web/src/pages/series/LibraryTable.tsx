@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n/core";
+import { seriesStatus } from "../../lib/names";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { Link } from "react-router";
@@ -201,7 +202,7 @@ function cell(id: string, s: Series, edit: boolean, roots: Map<number, string>):
     case "monitored":
       return <MonitorStar s={s} edit={edit} />;
     case "status":
-      return <Badge tone={statusTone(s.status)}>{s.status}</Badge>;
+      return <Badge tone={statusTone(s.status)}>{seriesStatus(s.status)}</Badge>;
     case "chapters": {
       const p = progressOf(s);
       return (

@@ -40,7 +40,7 @@ test("a title page recommends related and similar titles", async ({ page }) => {
   await page.goto("/series/9");
   const story = page.getByRole("region", { name: "Same story" });
   await expect(story).toContainText("Moonlit Garden: After Hours");
-  await expect(story).toContainText("Sequel · manga · 2021");
+  await expect(story).toContainText("Sequel · Manga · 2021");
   await expect(story.getByRole("button", { name: "Request", exact: true })).toBeVisible();
 
   const like = page.getByRole("region", { name: "More like this" });

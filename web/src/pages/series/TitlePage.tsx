@@ -8,6 +8,7 @@ import { Button, ErrorBox, Loading, Spinner } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { genreName } from "../../lib/genres";
 import { label, t } from "../../lib/i18n/core";
+import { formatName } from "../../lib/names";
 import { useBack } from "../../lib/navigation";
 import { isNovel } from "./MetadataSearch";
 import { RatingPill } from "./Ratings";
@@ -81,7 +82,7 @@ export function TitlePage() {
                   <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{label(capital(item.status))}
                 </span>
               )}
-              {(item.format || item.year) && <Dot>{[item.format ? label(capital(item.format)) : "", item.year ? String(item.year) : ""].filter(Boolean).join(", ")}</Dot>}
+              {(item.format || item.year) && <Dot>{[item.format ? formatName(item.format) : "", item.year ? String(item.year) : ""].filter(Boolean).join(", ")}</Dot>}
               <RatingPill rating={item.rating ?? from?.rating} />
             </div>
           </div>

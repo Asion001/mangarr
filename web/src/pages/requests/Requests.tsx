@@ -1,5 +1,6 @@
 import { useUIMode } from "../../lib/uiPreferences";
 import { t as tr, t } from "../../lib/i18n/core";
+import { formatName } from "../../lib/names";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -507,7 +508,7 @@ function RequestRow({ r, actions, showRequesters, selected, onSelect }: {
             <span className="font-medium">{r.title}</span>
           )}
           {md.year ? <Badge>{md.year}</Badge> : null}
-          {md.format && <Badge>{md.format}</Badge>}
+          {md.format && <Badge>{formatName(md.format)}</Badge>}
           {r.kind === "monitor" && <Badge tone="accent">{t("Download")}</Badge>}
           {r.import && <Badge tone="accent">{t("Import")}</Badge>}
           {!r.import && r.importId && r.status === "pending" && (

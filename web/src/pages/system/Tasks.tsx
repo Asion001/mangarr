@@ -1,4 +1,5 @@
-import { t } from "../../lib/i18n/core";
+import { label, t } from "../../lib/i18n/core";
+import { commandStatus, taskName } from "../../lib/names";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock, History, Pause, Play } from "lucide-react";
@@ -36,7 +37,7 @@ export function useTaskActions() {
     onError: (e) => toast.fromError(e, t("Could not change the task")),
   });
   const run = (name: string) =>
-    push.mutate({ name, label: t("{task} queued", { task: name }) }, { onSettled: () => qc.invalidateQueries({ queryKey: ["tasks"] }) });
+    push.mutate({ name, label: t("{task} queued", { task: taskName(name) }) }, { onSettled: () => qc.invalidateQueries({ queryKey: ["tasks"] }) });
   return { pause, run };
 }
 
@@ -62,7 +63,7 @@ function LastRun({ task }: { task: Task }) {
         <span className="whitespace-nowrap text-muted" title={last.endedAt ?? undefined}>{runTime(last.endedAt, task.timezone)}</span>
       </div>
       <div className={`ml-4 max-w-56 truncate text-xs ${failed ? "text-err" : "text-muted"}`} title={last.error || last.message}>
-        {failed ? t("Failed: {error}", { error: last.error || last.message || last.status }) : t("Succeeded in {duration}", { duration: runDuration(last.durationMs) })}
+        {failed ? t("Failed: {error}", { error: last.error || last.message || commandStatus(last.status) }) : t("Succeeded in {duration}", { duration: runDuration(last.durationMs) })}
       </div>
     </div>
   );
@@ -147,14 +148,14 @@ export function TasksPage() {
               {scheduled.map((task) => (
                 <tr key={task.name} className={task.paused ? "bg-warn/5" : undefined}>
                   <Td>
-                    <Switch checked={!task.paused} onChange={(on) => pause.mutate({ name: task.name, paused: !on })} label={<span className="sr-only">{t("Run {task} on schedule", { task: task.name })}</span>} />
+                    <Switch checked={!task.paused} onChange={(on) => pause.mutate({ name: task.name, paused: !on })} label={<span className="sr-only">{t("Run {task} on schedule", { task: taskName(task.name) })}</span>} />
                   </Td>
                   <Td className="min-w-48">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={task.paused ? "font-medium text-muted" : "font-medium"}>{task.name}</span>
+                      <span className={task.paused ? "font-medium text-muted" : "font-medium"}>{taskName(task.name)}</span>
                       {task.paused && <Badge tone="warn">{t("Paused")}</Badge>}
                     </div>
-                    <div className="text-xs text-muted">{task.description}</div>
+                    <div className="text-xs text-muted">{label(task.description)}</div>
                   </Td>
                   <Td className="whitespace-nowrap">
                     <div className="flex items-center gap-2">
@@ -197,8 +198,8 @@ export function TasksPage() {
                 {onDemand.map((task) => (
                   <div key={task.name} className="flex items-center gap-3 rounded-lg border border-border bg-panel px-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium">{task.name}</div>
-                      <div className="truncate text-xs text-muted" title={task.description}>{task.description}</div>
+                      <div className="text-sm font-medium">{taskName(task.name)}</div>
+                      <div className="truncate text-xs text-muted" title={label(task.description)}>{label(task.description)}</div>
                     </div>
                     <Button size="sm" icon={<Play className="size-3.5" />} disabled={!!task.running} onClick={() => run(task.name)}>
                       {task.running ? t("Running") : t("Run")}

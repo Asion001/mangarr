@@ -3,6 +3,8 @@ import { api, unwrap } from "./client";
 import type { paths } from "./schema";
 import { accountKey, forgetCopy, readCopy, saveCopy } from "./persist";
 import { unreachable } from "../lib/connection";
+import { t } from "../lib/i18n/core";
+import { commandStatus, taskName } from "../lib/names";
 import { useToast } from "../lib/toast";
 
 const fetchAuthStatus = () => unwrap(api.GET("/api/v1/auth/status"));
@@ -127,10 +129,10 @@ export function usePushCommand() {
     mutationFn: (v: { name: string; body?: Record<string, unknown>; label?: string }) =>
       unwrap(api.POST("/api/v1/commands", { body: { name: v.name, body: v.body } })),
     onSuccess: (_d, v) => {
-      toast.info(v.label ?? `${v.name} queued`);
+      toast.info(v.label ?? t("{task} queued", { task: taskName(v.name) }));
       qc.invalidateQueries({ queryKey: ["commands"] });
     },
-    onError: (e) => toast.fromError(e, "Command failed"),
+    onError: (e) => toast.fromError(e, t("Command failed")),
   });
 }
 
@@ -148,7 +150,7 @@ export async function followCommand(id: number, title: string, toast: ReturnType
     if (!c || !commandEnded.has(c.status)) continue;
     onDone?.();
     if (c.status === "completed") toast.success(title, c.message || undefined);
-    else toast.error(title, c.error || c.message || c.status);
+    else toast.error(title, c.error || c.message || commandStatus(c.status));
     return;
   }
 }

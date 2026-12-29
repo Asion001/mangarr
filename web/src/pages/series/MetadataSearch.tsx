@@ -1,4 +1,5 @@
 import { getLocale, t as tr, t } from "../../lib/i18n/core";
+import { formatName, seriesStatus } from "../../lib/names";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -110,8 +111,8 @@ export function MetadataSearch({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]" title={r.title}>{r.title}</span>
                 {r.year ? <Badge>{r.year}</Badge> : null}
-                {r.format && <Badge tone={isNovel(r.format) ? "warn" : "default"} title={isNovel(r.format) ? tr("Manga sources have no chapters of novels") : undefined}>{r.format}</Badge>}
-                {r.status && <Badge tone="info">{r.status}</Badge>}
+                {r.format && <Badge tone={isNovel(r.format) ? "warn" : "default"} title={isNovel(r.format) ? tr("Manga sources have no chapters of novels") : undefined}>{formatName(r.format)}</Badge>}
+                {r.status && <Badge tone="info">{seriesStatus(r.status)}</Badge>}
                 <RatingPill rating={r.rating} />
                 <Badge tone="accent">{r.moduleName}</Badge>
                 {r.also?.map((a) => (

@@ -1,4 +1,5 @@
-import { t } from "../../lib/i18n/core";
+import { label, t } from "../../lib/i18n/core";
+import { taskName, triggerText } from "../../lib/names";
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Plus, X } from "lucide-react";
@@ -17,7 +18,6 @@ import {
   scheduleText,
   splitInterval,
   toMinutes,
-  triggerText,
   weekdayName,
   type IntervalUnit,
   type TaskSchedule,
@@ -121,7 +121,7 @@ export function EditScheduleModal({ task, onClose }: { task: Task; onClose: () =
     <Modal
       open
       onClose={onClose}
-      title={t("{task} schedule", { task: task.name })}
+      title={t("{task} schedule", { task: taskName(task.name) })}
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
           {task.custom && (
@@ -137,7 +137,7 @@ export function EditScheduleModal({ task, onClose }: { task: Task; onClose: () =
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted">{task.description}</p>
+          <p className="min-w-0 flex-1 text-sm text-muted">{label(task.description)}</p>
           <Switch checked={enabled} onChange={setEnabled} label={t("Run on schedule")} />
         </div>
 
@@ -291,8 +291,8 @@ export function TaskHistoryDrawer({ task, onClose, onEdit, onRun }: { task: Task
         <header className="flex flex-col gap-3 border-b border-border px-5 py-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="font-semibold">{task.name}</h2>
-              <p className="mt-0.5 text-sm text-muted">{task.description}</p>
+              <h2 id={titleId} className="font-semibold">{taskName(task.name)}</h2>
+              <p className="mt-0.5 text-sm text-muted">{label(task.description)}</p>
             </div>
             <IconButton title={t("Close")} onClick={onClose}>
               <X className="size-4" />

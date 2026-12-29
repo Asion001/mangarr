@@ -8,6 +8,7 @@ import { useAccount } from "../../lib/account";
 import { relative } from "../../lib/format";
 import { edgeRow } from "../../lib/scroll";
 import { label, t } from "../../lib/i18n/core";
+import { formatName } from "../../lib/names";
 import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { ContinueReading, useReadingShelf } from "../series/ContinueReading";
@@ -72,7 +73,7 @@ export function LibraryCard({ item, recommendation = false, grid = false }: { it
 /** SourceCard is a catalog's title: its page when it's in the library, else it opens as a preview. */
 export function SourceCard({ item, info, preview, grid = false }: { item: SourceItem; info?: TitleInfo | null; preview: boolean; grid?: boolean }) {
   const { open, opening } = useOpenPreview();
-  const facts = info ? [info.format && label(capital(info.format)), info.year && String(info.year), info.status && info.status !== "unknown" && label(capital(info.status))].filter(Boolean).join(" · ") : "";
+  const facts = info ? [info.format && formatName(info.format), info.year && String(info.year), info.status && info.status !== "unknown" && label(capital(info.status))].filter(Boolean).join(" · ") : "";
   const genres = info?.genres?.slice(0, 2).map(genreName).join(", ");
   const card = (
     <>

@@ -1,4 +1,5 @@
 import { t as tr, t } from "../../lib/i18n/core";
+import { seriesStatus } from "../../lib/names";
 import { LanguageMenu } from "../../components/LanguageChooser";
 import { useMemo, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -317,7 +318,7 @@ export function HeroMatch({ c, selected, linked, onUse }: { c: QuickCandidate; s
           <Badge tone="accent">{c.sourceName}</Badge>
           <OpenOnSite m={c.manga} g={g} />
           {ch && <Badge tone="info">{ch.count}{" " + t("chapters")}</Badge>}
-          {ch?.status && <Badge>{ch.status}</Badge>}
+          {ch?.status && <Badge>{seriesStatus(ch.status)}</Badge>}
           {ch?.latestName && <Badge>{t("latest:") + " "}{ch.latestName}</Badge>}
           {ch?.latestUpload && <Badge>{t("updated") + " "}{relative(ch.latestUpload)}</Badge>}
           {(ch?.scanlators ?? []).map((s) => (

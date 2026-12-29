@@ -1,4 +1,5 @@
 import { t as tr, t } from "../../lib/i18n/core";
+import { formatName, seriesStatus } from "../../lib/names";
 import { LanguageChips, useSourcesSettings } from "../../components/LanguageChooser";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
@@ -346,8 +347,8 @@ export function AddReviewStep() {
               <h1 className="text-xl font-semibold leading-tight sm:text-2xl">{ctx.title}</h1>
               {ctx.meta?.altTitles?.length ? <p className="line-clamp-1 text-sm text-muted">{ctx.meta.altTitles.slice(0, 3).join(" · ")}</p> : null}
               <div className="flex flex-wrap gap-1.5">
-                {ctx.meta?.status && <Badge tone="info">{ctx.meta.status}</Badge>}
-                {ctx.meta?.format && <Badge>{ctx.meta.format}</Badge>}
+                {ctx.meta?.status && <Badge tone="info">{seriesStatus(ctx.meta.status)}</Badge>}
+                {ctx.meta?.format && <Badge>{formatName(ctx.meta.format)}</Badge>}
                 {ctx.meta?.year ? <Badge>{ctx.meta.year}</Badge> : null}
                 {ctx.meta ? <Badge>{ctx.meta.moduleName}</Badge> : <Badge>{t("title only")}</Badge>}
               </div>

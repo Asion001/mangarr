@@ -1,4 +1,5 @@
 import { label as translateLabel, t as tr, t as translateUI } from "../../lib/i18n/core";
+import { capabilityName } from "../../lib/names";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Pencil, PlugZap } from "lucide-react";
@@ -155,7 +156,7 @@ export function ModulesPage({ kind }: { kind: string }) {
               <Badge>{translateUI("priority") + " "}{m.priority}</Badge>
               {m.capabilities.map((c) => (
                 <Badge key={c} tone="info">
-                  {c}
+                  {capabilityName(c)}
                 </Badge>
               ))}
             </div>
