@@ -4,7 +4,7 @@ import { useDocumentTitle } from "../../lib/documentTitle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { Link } from "react-router";
-import { ArrowDown, ArrowUp, Check, CheckSquare, Inbox, LayoutGrid, List, Plus, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { Check, CheckSquare, Inbox, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, apiUrl, unwrap, type Series } from "../../api/client";
 import { usePushCommand, useRootFolders, useSeriesSearch } from "../../api/queries";
 import { useReachable } from "../../lib/offline/connection";
@@ -12,6 +12,9 @@ import { useSavedChapters } from "../../lib/offline/store";
 import { Cover } from "../../components/Cover";
 import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Progress, Select, ButtonLink } from "../../components/ui";
 import { GenrePicker, type GenreMatch } from "./GenrePicker";
+import { Choices, LibraryFilters, type FilterGroup } from "./LibraryFilters";
+import { SortMenu, voteChoices, votesNumber } from "./SortMenu";
+import { useMedia } from "../../lib/media";
 import { bytes, languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { useListParam, useQueryParam, useStoredListParam } from "../../lib/urlState";
@@ -22,7 +25,7 @@ import { useAccount } from "../../lib/account";
 import { useToast } from "../../lib/toast";
 import { RequestSearch } from "../requests/Requests";
 import { RatingHover, ScoreBadge } from "./Ratings";
-import { ColumnPicker, LibraryTable, progressOf, sortLabel, sortOrder, sorts, useLibraryColumns, type Order, type Sort } from "./LibraryTable";
+import { ColumnPicker, LibraryTable, progressOf, sortOrder, sorts, useLibraryColumns, type Order, type Sort } from "./LibraryTable";
 import { readingListName, readingStatusName, readingStatuses, useReadingLists, type ReadingStatus } from "../../lib/readingLists";
 import { useQuery } from "@tanstack/react-query";
 
@@ -40,10 +43,10 @@ const libraryStateKey = (name: string) => `mangarr:library:${name}`;
 
 type Choice = { value: string; label: string };
 const choiceLabel = (label: string) => t(label as Parameters<typeof t>[0]);
-const monitoredChoices: Choice[] = [{ value: "", label: "Any" }, { value: "yes", label: "Monitored" }, { value: "no", label: "Not monitored" }];
-const statusChoices: Choice[] = [{ value: "", label: "Any" }, { value: "ongoing", label: "Ongoing" }, { value: "completed", label: "Completed" }, { value: "hiatus", label: "Hiatus" }, { value: "cancelled", label: "Cancelled" }];
-const downloadChoices: Choice[] = [{ value: "", label: "Any" }, { value: "missing", label: "Missing chapters" }, { value: "complete", label: "All downloaded" }, { value: "none", label: "Nothing downloaded yet" }];
-const readingChoices: Choice[] = [{ value: "", label: "Any" }, { value: "unstarted", label: "Not started" }, { value: "reading", label: "Started reading" }, { value: "finished", label: "Finished" }, { value: "unread", label: "With unread chapters" }];
+const monitoredChoices: Choice[] = [{ value: "yes", label: "Monitored" }, { value: "no", label: "Not monitored" }];
+const statusChoices: Choice[] = [{ value: "ongoing", label: "Ongoing" }, { value: "completed", label: "Completed" }, { value: "hiatus", label: "Hiatus" }, { value: "cancelled", label: "Cancelled" }];
+const downloadChoices: Choice[] = [{ value: "missing", label: "Missing chapters" }, { value: "complete", label: "All downloaded" }, { value: "none", label: "Nothing downloaded yet" }];
+const readingChoices: Choice[] = [{ value: "unstarted", label: "Not started" }, { value: "reading", label: "Started reading" }, { value: "finished", label: "Finished" }, { value: "unread", label: "With unread chapters" }];
 const chosen = (list: Choice[], value: string) => choiceLabel(list.find((c) => c.value === value)?.label ?? value);
 
 /** ReadBar is a thin bar of chapters read. */
@@ -97,6 +100,12 @@ export function SeriesIndex() {
     setFilter("all");
   }, [filterParam]);
   const requests = account.can("requests.manage");
+  // whose score shows, and how many votes it needs: each person's own choice, on every device of theirs
+  const [scoreParam, setScoreOnly] = useStoredListParam("score", ui.libraryScoreFrom ?? "", libraryStateKey("score"));
+  const scoreFrom = /^[a-z]+$/.test(scoreParam) ? scoreParam : "";
+  const setScore = (v: string) => { setScoreOnly(v); setPage("1"); void saveUI({ options: { libraryScoreFrom: v } }).catch(() => undefined); };
+  const [minVotes, setMinVotesOnly] = useStoredListParam("minVotes", (voteChoices as readonly string[]).includes(ui.libraryMinVotes ?? "") ? ui.libraryMinVotes ?? "" : "", libraryStateKey("minVotes"), voteChoices);
+  const setMinVotes = (v: string) => { setMinVotesOnly(v); setPage("1"); void saveUI({ options: { libraryMinVotes: v } }).catch(() => undefined); };
   const [columns, setColumns] = useLibraryColumns(ui.libraryColumns, (ids) => void saveUI({ options: { libraryColumns: ids } }).catch(() => undefined));
   const [rootParam, setRoot] = useStoredListParam("root", "", libraryStateKey("root"));
   const [language, setLanguage] = useStoredListParam("language", "", libraryStateKey("language"));
@@ -151,6 +160,8 @@ export function SeriesIndex() {
     reading: (reading || undefined) as "unstarted" | "reading" | "finished" | "unread" | undefined,
     following: following || undefined,
     requestedBy: requests && requestedBy ? requestedBy : undefined,
+    scoreFrom: scoreFrom || undefined,
+    minVotes: Number(minVotes) || undefined,
   };
   const [searchDraft, setSearchDraft] = useState(q);
   useEffect(() => setSearchDraft(q), [q]);
@@ -175,7 +186,7 @@ export function SeriesIndex() {
   const [selectingAll, setSelectingAll] = useState(false);
   useEffect(()=>{if(!manage){setSelecting(false);setSelected(new Map());}},[manage]);
   // a shift-click range starts on this page, not where the last one was clicked
-  useEffect(() => setLastClicked(null), [q, monitored, status, downloads, reading, following, requestedBy, listParam, listUser, sort, order, rootFolderId, language, genreParam, genreMatch, page, pageSize]);
+  useEffect(() => setLastClicked(null), [q, monitored, status, downloads, reading, following, requestedBy, listParam, listUser, sort, order, rootFolderId, language, genreParam, genreMatch, scoreFrom, minVotes, page, pageSize]);
   /** toggle flips one series; shift+click sets the whole range from the last click the same way. */
   const toggle = (idx: number, shift = false) => {
     const s = list[idx];
@@ -217,16 +228,32 @@ export function SeriesIndex() {
   const requesterName = (id: string) => id === "none" ? t("Nobody") : data?.requesters?.find((r) => String(r.id) === id)?.name ?? t("Removed user");
 
   useDocumentTitle(t("Series"));
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const toolsRef = useRef<HTMLDivElement>(null);
-  // the filters close on a click outside them or Escape
+  // on a wide screen the filters are a column that stays open, also next time; elsewhere they open over the page
+  const wide = useMedia("(min-width: 1024px)");
+  const [columnOpen, setColumnOpen] = useState(() => localStorage.getItem(libraryStateKey("filtersOpen")) === "1");
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const filtersOpen = wide ? columnOpen : overlayOpen;
+  const setFiltersOpen = (open: boolean) => {
+    if (!wide) return setOverlayOpen(open);
+    setColumnOpen(open);
+    try {
+      localStorage.setItem(libraryStateKey("filtersOpen"), open ? "1" : "");
+    } catch {
+      /* private mode */
+    }
+  };
+  useEffect(() => { if (wide) setOverlayOpen(false); }, [wide]);
+  // where Select and Check now don't fit beside the rest, they are behind "…"
+  const phone = useMedia("(max-width: 767px)");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!filtersOpen) return;
+    if (!menuOpen) return;
     const outside = (e: MouseEvent) => {
-      if (!toolsRef.current?.contains(e.target as Node)) setFiltersOpen(false);
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFiltersOpen(false);
+      if (e.key === "Escape") setMenuOpen(false);
     };
     document.addEventListener("mousedown", outside);
     document.addEventListener("keydown", escape);
@@ -234,7 +261,7 @@ export function SeriesIndex() {
       document.removeEventListener("mousedown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [filtersOpen]);
+  }, [menuOpen]);
   // what narrows the list, as chips that clear one at a time
   const active = [
     monitored && { key: "monitored", label: chosen(monitoredChoices, monitored), clear: () => reset(setMonitored)("") },
@@ -243,7 +270,7 @@ export function SeriesIndex() {
     reading && { key: "reading", label: chosen(readingChoices, reading), clear: () => reset(setReading)("") },
     following && { key: "following", label: t("Following"), clear: () => reset(setFollowing)("") },
     requests && requestedBy && { key: "requestedBy", label: t("Requested by {name}", { name: requesterName(requestedBy) }), clear: () => reset(setRequestedBy)("") },
-    rootFolderId && { key: "root", label: roots?.find((root) => root.id === rootFolderId)?.path ?? t("Removed library"), clear: () => { setRoot(""); setPage("1"); } },
+    rootFolderId && { key: "root", label: roots?.find((root) => root.id === rootFolderId)?.name || roots?.find((root) => root.id === rootFolderId)?.path || t("Removed library"), clear: () => { setRoot(""); setPage("1"); } },
     language && { key: "language", label: languageName(language), clear: () => { setLanguage(""); setPage("1"); } },
     listParam && { key: "list", label: listUser ? t("{name}: {list}", { name: ownerName(listUser), list: listName(listParam) }) : t("List: {name}", { name: listName(listParam) }), clear: () => { setListParam(""); setListUser(""); setPage("1"); } },
     ...genres.map((g) => ({ key: `genre:${g}`, label: genreName(g), clear: () => setGenres(genres.filter((x) => x !== g)) })),
@@ -262,8 +289,68 @@ export function SeriesIndex() {
     setListUser("");
     setGenreParam("");
     setMatch("all");
+    if (minVotes) setMinVotes("");
     setPage("1");
   };
+  const total = data?.total ?? 0;
+  const countText = total === 1 ? t("1 title") : t("{count} titles", { count: total });
+  const single = (key: string, label: string, choices: Choice[], value: string, set: (v: string) => void): FilterGroup => ({
+    key, label, value: value && chosen(choices, value),
+    body: <Choices label={label} value={value} options={choices.map((c) => ({ value: c.value, label: choiceLabel(c.label) }))} onPick={reset(set)} />,
+  });
+  // the filters, most used first; a remembered one stays, so it can be cleared even when it no longer applies
+  const groups: FilterGroup[] = [
+    single("reading", t("Reading"), readingChoices, reading, setReading),
+    single("status", t("Status"), statusChoices, status, setStatus),
+    single("downloads", t("Downloads"), downloadChoices, downloads, setDownloads),
+  ];
+  if (showsLists) {
+    const options = [...(listParam !== "" && !listOptions.some((o) => o.key === listParam) ? [{ key: listParam, label: listName(listParam), count: undefined }] : []), ...listOptions];
+    const others = [...(listUser && !owners?.some((o) => o.id === listUser) ? [{ value: String(listUser), label: ownerName(listUser) }] : []),
+      ...(owners ?? []).filter((o) => o.id !== account.account?.id).map((o) => ({ value: String(o.id), label: o.displayName || o.username }))];
+    const pickOwner = (v: string) => { setListUser(v === "mine" ? "" : v); setListParam(""); setPage("1"); };
+    groups.push({
+      key: "list", label: t("List"),
+      value: listParam && (listUser ? t("{name}: {list}", { name: ownerName(listUser), list: listName(listParam) }) : listName(listParam)),
+      body: (
+        <>
+          {seesOthersLists && others.length > 0 && (
+            <div className="flex flex-col gap-1.5 text-xs text-muted">
+              {t("Whose lists")}
+              <Choices label={t("Whose lists")} value={listUser ? String(listUser) : "mine"} options={[{ value: "mine", label: t("Mine") }, ...others]} onPick={pickOwner} />
+            </div>
+          )}
+          {options.length > 0
+            ? <Choices label={t("List")} value={listParam} options={options.map((o) => ({ value: o.key, label: o.label, count: o.count }))} onPick={(v) => { setListParam(v); setPage("1"); }} />
+            : <p className="text-sm text-muted">{t("No titles in any list.")}</p>}
+        </>
+      ),
+    });
+  }
+  if ((data?.languages?.length ?? 0) > 1 || language !== "") {
+    const codes = [...new Set([...(data?.languages ?? []), ...(language ? [language] : [])])];
+    groups.push({ key: "language", label: t("Language"), value: language && languageName(language), body: <Choices label={t("Language")} value={language} options={codes.map((c) => ({ value: c, label: languageName(c) }))} onPick={reset(setLanguage)} /> });
+  }
+  if ((roots?.length ?? 0) > 1 || rootParam !== "") {
+    const options = (roots ?? []).map((root) => ({ value: String(root.id), label: root.name || root.path }));
+    if (rootParam !== "" && !options.some((o) => o.value === rootParam)) options.push({ value: rootParam, label: t("Removed library") });
+    groups.push({ key: "root", label: t("Library"), value: options.find((o) => o.value === rootParam)?.label ?? "", body: <Choices label={t("Library")} value={rootParam} options={options} onPick={reset(setRoot)} /> });
+  }
+  groups.push(single("monitored", t("Monitoring"), monitoredChoices, monitored, setMonitored));
+  if (requests && ((data?.requesters?.length ?? 0) > 0 || requestedBy !== "")) {
+    const options = (data?.requesters ?? []).map((r) => ({ value: String(r.id), label: r.name }));
+    if (requestedBy !== "" && requestedBy !== "none" && !options.some((o) => o.value === requestedBy)) options.push({ value: requestedBy, label: requesterName(requestedBy) });
+    options.push({ value: "none", label: t("Nobody") });
+    groups.push({ key: "requestedBy", label: t("Requested by"), value: requestedBy && requesterName(requestedBy), body: <Choices label={t("Requested by")} value={requestedBy} options={options} onPick={reset(setRequestedBy)} /> });
+  }
+  if ((data?.genres?.length ?? 0) > 0 || genres.length > 0) {
+    groups.push({
+      key: "genres", label: t("Genres and tags"), value: genres.map(genreName).join(", "),
+      body: <GenrePicker genres={data?.genres ?? []} counts={data?.genreCounts} value={genres} onChange={setGenres} match={genreMatch} onMatch={(m) => { setMatch(m); setPage("1"); }} />,
+    });
+  }
+  const startSelecting = () => { setMenuOpen(false); setSelecting(!selecting); setSelected(new Map()); };
+  const checkNow = () => { setMenuOpen(false); push.mutate({ name: "RefreshSources", label: "Checking sources for new chapters" }); };
 
   const setViewPersist = (v: "posters" | "table") => {
     setView(v);
@@ -276,154 +363,29 @@ export function SeriesIndex() {
       <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="mr-auto flex items-baseline gap-2.5 sm:mr-0">
           <h1 className="text-2xl font-semibold">{t("Series")}</h1>
-          {data && <span className="text-sm text-muted">{data.total}</span>}
+          {data && <span className="text-sm text-muted sm:hidden">{countText}</span>}
         </div>
         {/* on a phone the search takes its own row under the title and the add button */}
-        <div ref={toolsRef} className="relative order-last min-w-0 basis-full sm:order-none sm:flex-[1_1_20rem] sm:basis-auto">
+        <div className="relative order-last min-w-0 basis-full sm:order-none sm:flex-[1_1_20rem] sm:basis-auto">
           <label className="block">
             <span className="sr-only">{t("Search the library")}</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input type="search" className="h-11 rounded-lg bg-panel pl-10 pr-12 text-[15px]" placeholder={t("Search titles, alternative titles and genres…")} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />
+            <Input type="search" className="h-11 rounded-lg bg-panel pl-10 pr-32 text-[15px]" placeholder={t("Search titles, alternative titles and genres…")} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />
           </label>
           <button
             type="button"
-            aria-label={t("Filters")}
-            title={t("Filters, sort and view")}
             aria-expanded={filtersOpen}
             aria-controls="library-filters"
             onClick={() => setFiltersOpen(!filtersOpen)}
-            className={clsx("absolute right-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md hover:bg-panel-2 hover:text-fg", filtersOpen || active.length > 0 ? "text-accent-2" : "text-muted")}
+            className={clsx("absolute right-1.5 top-1/2 inline-flex h-8 -translate-y-1/2 items-center gap-1.5 rounded-md bg-panel-2 px-2.5 text-sm font-medium hover:bg-border", active.length > 0 ? "text-accent-2" : "text-fg")}
           >
-            <SlidersHorizontal className="size-4" />
-            {active.length > 0 && <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-accent" />}
+            <SlidersHorizontal aria-hidden className="size-4" />
+            {active.length > 0 ? t("Filters: {count}", { count: active.length }) : t("Filters")}
           </button>
-          {filtersOpen && (
-            <div id="library-filters" className="absolute right-0 top-full z-30 mt-2 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-panel-2 p-4 shadow-xl">
-              <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Monitoring")}
-                  <Select value={monitored} onChange={(e) => reset(setMonitored)(e.target.value)}>
-                    {monitoredChoices.map((c) => <option key={c.value} value={c.value}>{choiceLabel(c.label)}</option>)}
-                  </Select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Status")}
-                  <Select value={status} onChange={(e) => reset(setStatus)(e.target.value)}>
-                    {statusChoices.map((c) => <option key={c.value} value={c.value}>{choiceLabel(c.label)}</option>)}
-                  </Select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Downloads")}
-                  <Select value={downloads} onChange={(e) => reset(setDownloads)(e.target.value)}>
-                    {downloadChoices.map((c) => <option key={c.value} value={c.value}>{choiceLabel(c.label)}</option>)}
-                  </Select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Reading")}
-                  <Select value={reading} onChange={(e) => reset(setReading)(e.target.value)}>
-                    {readingChoices.map((c) => <option key={c.value} value={c.value}>{choiceLabel(c.label)}</option>)}
-                  </Select>
-                </label>
-              </div>
-              {requests && ((data?.requesters?.length ?? 0) > 0 || requestedBy !== "") && (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Requested by")}
-                  <Select value={requestedBy} onChange={(e) => reset(setRequestedBy)(e.target.value)}>
-                    <option value="">{t("Anyone")}</option>
-                    {(data?.requesters ?? []).map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
-                    {requestedBy !== "" && requestedBy !== "none" && !data?.requesters?.some((r) => String(r.id) === requestedBy) && <option value={requestedBy}>{requesterName(requestedBy)}</option>}
-                    <option value="none">{t("Nobody")}</option>
-                  </Select>
-                </label>
-              )}
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={following} onChange={(e) => reset(setFollowing)(e.target.checked ? "1" : "")} />
-                {t("Only titles I follow")}
-              </label>
-              <div className="flex flex-col gap-1 text-xs text-muted">
-                <label htmlFor="library-sort">{t("Sort")}</label>
-                <div className="flex gap-2">
-                  <Select id="library-sort" className="flex-1" value={sort} onChange={(e) => setSortAndReset(e.target.value)}>
-                    {sorts.filter((s) => s !== "requested" || requests).map((s) => <option key={s} value={s}>{sortLabel(s)}</option>)}
-                  </Select>
-                  <div className="inline-flex shrink-0 overflow-hidden rounded-md border border-border" role="group" aria-label={t("Sort direction")}>
-                    <button type="button" aria-pressed={order === "asc"} aria-label={t("Ascending")} onClick={() => setSortAndReset(sort, "asc")} className={clsx("inline-flex h-9 w-9 items-center justify-center", order === "asc" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
-                      <ArrowUp className="size-4" />
-                    </button>
-                    <button type="button" aria-pressed={order === "desc"} aria-label={t("Descending")} onClick={() => setSortAndReset(sort, "desc")} className={clsx("inline-flex h-9 w-9 items-center justify-center", order === "desc" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
-                      <ArrowDown className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {/* a remembered filter stays visible, so it can be cleared even when it no longer applies */}
-              {((roots?.length ?? 0) > 1 || rootParam !== "") && (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Library")}
-                  <Select value={rootParam} onChange={(e) => { setRoot(e.target.value); setPage("1"); }}>
-                    <option value="">{t("All libraries")}</option>
-                    {rootParam !== "" && !roots?.some((root) => String(root.id) === rootParam) && <option value={rootParam}>{t("Removed library")}</option>}
-                    {roots?.map((root) => <option key={root.id} value={root.id}>{root.path}</option>)}
-                  </Select>
-                </label>
-              )}
-              {((data?.languages?.length ?? 0) > 1 || language !== "") && (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Language")}
-                  <Select value={language} onChange={(e) => { setLanguage(e.target.value); setPage("1"); }}>
-                    <option value="">{t("All languages")}</option>
-                    {language !== "" && !data?.languages?.includes(language) && <option value={language}>{languageName(language)}</option>}
-                    {data?.languages?.map((item) => <option key={item} value={item}>{languageName(item)}</option>)}
-                  </Select>
-                </label>
-              )}
-              {seesOthersLists && showsLists && (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("Whose lists")}
-                  <Select aria-label={t("Whose lists")} value={listUser ? String(listUser) : ""} onChange={(e) => { setListUser(e.target.value); setListParam(""); setPage("1"); }}>
-                    <option value="">{t("Mine")}</option>
-                    {listUser && !owners?.some((o) => o.id === listUser) && <option value={String(listUser)}>{ownerName(listUser)}</option>}
-                    {owners?.filter((o) => o.id !== account.account?.id).map((o) => <option key={o.id} value={String(o.id)}>{o.displayName || o.username}</option>)}
-                  </Select>
-                </label>
-              )}
-              {showsLists && (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  {t("List")}
-                  <Select aria-label={t("List")} value={listParam} onChange={(e) => { setListParam(e.target.value); setPage("1"); }}>
-                    <option value="">{t("All titles")}</option>
-                    {listParam !== "" && !listOptions.some((o) => o.key === listParam) && <option value={listParam}>{listName(listParam)}</option>}
-                    {listOptions.map((o) => <option key={o.key} value={o.key}>{o.label} ({o.count})</option>)}
-                  </Select>
-                </label>
-              )}
-              {((data?.genres?.length ?? 0) > 0 || genres.length > 0) && (
-                <GenrePicker genres={data?.genres ?? []} counts={data?.genreCounts} value={genres} onChange={setGenres} match={genreMatch} onMatch={(m) => { setMatch(m); setPage("1"); }} />
-              )}
-              <div className="flex items-center justify-between gap-3 text-xs text-muted">
-                {t("View")}
-                <div className="inline-flex overflow-hidden rounded-md border border-border" role="group" aria-label={t("View")}>
-                  <button type="button" aria-pressed={view === "posters"} aria-label={t("Posters")} onClick={() => setViewPersist("posters")} className={clsx("inline-flex h-8 w-9 items-center justify-center", view === "posters" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
-                    <LayoutGrid className="size-4" />
-                  </button>
-                  <button type="button" aria-pressed={view === "table"} aria-label={t("Table")} onClick={() => setViewPersist("table")} className={clsx("inline-flex h-8 w-9 items-center justify-center", view === "table" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
-                    <List className="size-4" />
-                  </button>
-                </div>
-              </div>
-              {(manage || active.length > 0) && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  {manage && <Button size="sm" icon={<CheckSquare className="size-3.5" />} onClick={() => { setSelecting(true); setSelected(new Map()); setFiltersOpen(false); }}>{t("Select")}</Button>}
-                  {manage && <Button size="sm" icon={<RefreshCw className="size-3.5" />} title={t("Check sources for new chapters now")} onClick={() => push.mutate({ name: "RefreshSources", label: "Checking sources for new chapters" })}>{t("Check now")}</Button>}
-                  {active.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" onClick={clearFilters}>{t("Clear all")}</Button>}
-                </div>
-              )}
-            </div>
-          )}
         </div>
         {adds ? (
-          <Link to="/add" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
-            <Plus className="size-4" />{t("Add series")}
+          <Link to="/add" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover max-sm:px-3.5">
+            <Plus className="size-4" /><span className="max-sm:sr-only">{t("Add series")}</span>
           </Link>
         ) : requester ? (
           <Link to={q ? `/requests?tab=ask&q=${encodeURIComponent(q)}` : "/requests?tab=ask"} className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
@@ -431,9 +393,64 @@ export function SeriesIndex() {
           </Link>
         ) : null}
       </div>
-      {(active.length > 0 || selecting) && (
-        <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5">
-          {active.map((chip) => (
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {data && <span className="text-sm text-muted max-sm:hidden">{countText}</span>}
+        {minVotes && (
+          <span className="inline-flex h-7 items-center gap-1 rounded-full bg-accent/15 pl-3 pr-1 text-xs text-accent-2 max-sm:order-last">
+            {t("At least {count} votes", { count: votesNumber(minVotes) })}
+            <button type="button" onClick={() => setMinVotes("")} aria-label={t("Remove the minimum votes")} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-accent/25">
+              <X className="size-3" />
+            </button>
+          </span>
+        )}
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:ml-auto">
+          <SortMenu
+            sort={sort}
+            order={order}
+            onSort={(by, next) => setSortAndReset(by, next)}
+            requests={requests}
+            score={scoreFrom || (data?.scoreFrom ?? "average")}
+            picked={scoreFrom}
+            providers={data?.scoreProviders ?? []}
+            onScore={setScore}
+            minVotes={minVotes}
+            onMinVotes={setMinVotes}
+            hidden={data?.hiddenByVotes ?? 0}
+          />
+          <div className="inline-flex shrink-0 overflow-hidden rounded-md border border-border max-sm:ml-auto" role="group" aria-label={t("View")}>
+            <button type="button" aria-pressed={view === "posters"} aria-label={t("Posters")} title={t("Posters")} onClick={() => setViewPersist("posters")} className={clsx("inline-flex h-8.5 w-9 items-center justify-center max-sm:h-10.5 max-sm:w-11", view === "posters" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
+              <LayoutGrid className="size-4" />
+            </button>
+            <button type="button" aria-pressed={view === "table"} aria-label={t("Table")} title={t("Table")} onClick={() => setViewPersist("table")} className={clsx("inline-flex h-8.5 w-9 items-center justify-center max-sm:h-10.5 max-sm:w-11", view === "table" ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>
+              <List className="size-4" />
+            </button>
+          </div>
+          {manage && !phone && (
+            <>
+              <Button aria-pressed={selecting} icon={<CheckSquare className="size-4" />} onClick={startSelecting}>{t("Select")}</Button>
+              <Button icon={<RefreshCw className="size-4" />} title={t("Check sources for new chapters now")} onClick={checkNow}>{t("Check now")}</Button>
+            </>
+          )}
+          {manage && phone && (
+            <div ref={menuRef} className="relative">
+              <button type="button" aria-label={t("More actions")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-panel max-sm:size-11">
+                <MoreHorizontal className="size-5" />
+              </button>
+              {menuOpen && (
+                <div className="absolute right-0 top-full z-30 mt-2 flex w-56 flex-col rounded-xl border border-border bg-panel-2 p-1.5 shadow-xl">
+                  <button type="button" onClick={startSelecting} className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-left text-sm hover:bg-border"><CheckSquare className="size-4" />{t("Select")}</button>
+                  <button type="button" onClick={checkNow} className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-left text-sm hover:bg-border"><RefreshCw className="size-4" />{t("Check now")}</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex items-start gap-5">
+      <div className="min-w-0 flex-1">
+      {((active.length > 0 && !(wide && filtersOpen)) || selecting) && (
+        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-1.5">
+          {!(wide && filtersOpen) && active.map((chip) => (
             <span key={chip.key} className="inline-flex h-7 items-center gap-1 rounded-full bg-panel-2 pl-3 pr-1 text-xs">
               {chip.label}
               <button type="button" onClick={chip.clear} aria-label={t("Remove filter {name}", { name: chip.label })} className="inline-flex size-5 items-center justify-center rounded-full text-muted hover:bg-border hover:text-fg">
@@ -441,8 +458,8 @@ export function SeriesIndex() {
               </button>
             </span>
           ))}
-          {genres.length > 1 && <span className="px-1 text-xs text-muted">{genreMatch === "all" ? t("has all of these") : t("has any of these")}</span>}
-          {active.length > 1 && (
+          {!(wide && filtersOpen) && genres.length > 1 && <span className="px-1 text-xs text-muted">{genreMatch === "all" ? t("has all of these") : t("has any of these")}</span>}
+          {!(wide && filtersOpen) && active.length > 1 && (
             <button type="button" onClick={clearFilters} className="px-1.5 text-xs text-muted hover:text-fg">{t("Clear all")}</button>
           )}
           {selecting && (
@@ -474,7 +491,7 @@ export function SeriesIndex() {
           <Button size="sm" variant="ghost" loading={selectingAll} onClick={() => void selectAllMatching()}>{t("Select all {count} matching", { count: data.total })}</Button>
         </div>
       )}
-      {data && data.total === 0 && !q && active.length === 0 && !rootFolderId && !language && !listParam && !genres.length && (
+      {data && data.total === 0 && !q && !minVotes && active.length === 0 && !rootFolderId && !language && !listParam && !genres.length && (
         account.isAdmin ? (
           <SetupChecklist />
         ) : (
@@ -489,7 +506,7 @@ export function SeriesIndex() {
           </EmptyState>
         )
       )}
-      {data && data.total === 0 && (q || active.length > 0 || rootFolderId || language || listParam || genres.length > 0) && (
+      {data && data.total === 0 && (q || minVotes || active.length > 0 || rootFolderId || language || listParam || genres.length > 0) && (
         <EmptyState title={t("No series match these filters")}>{t("Try a shorter title or clear one of the filters.")}</EmptyState>
       )}
       {view === "posters" ? (
@@ -577,7 +594,7 @@ export function SeriesIndex() {
       )}
       {data && data.total > 0 && account.can("library.edit") && (
         <p className="mt-3 text-center text-sm text-muted">
-          {t(q || active.length > 0 || rootFolderId || language || genres.length > 0 ? "{count} matching series · {size} on disk" : "{count} series · {size} on disk", { count: data.total, size: bytes(data.totalSize) })}
+          {t(q || minVotes || active.length > 0 || rootFolderId || language || genres.length > 0 ? "{count} matching series · {size} on disk" : "{count} series · {size} on disk", { count: data.total, size: bytes(data.totalSize) })}
         </p>
       )}
       {(adds || requester) && q.trim().length > 1 && page === 1 && (
@@ -589,6 +606,20 @@ export function SeriesIndex() {
           <RequestSearch query={q.trim()} hideInput add={adds} />
         </section>
       )}
+      </div>
+      {filtersOpen && (
+        <LibraryFilters
+          key={wide ? "column" : "overlay"}
+          wide={wide}
+          groups={groups}
+          following={following}
+          onFollowing={(on) => reset(setFollowing)(on ? "1" : "")}
+          onClear={active.length > 0 || minVotes ? clearFilters : undefined}
+          onClose={() => setFiltersOpen(false)}
+          showText={total === 1 ? t("Show 1 title") : t("Show {count} titles", { count: total })}
+        />
+      )}
+      </div>
       {selecting && selected.size > 0 && (
         <>
           <div className="h-20" />

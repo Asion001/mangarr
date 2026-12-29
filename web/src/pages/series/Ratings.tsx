@@ -19,6 +19,8 @@ const providerNames: Record<string, string> = {
   shikimori: "Shikimori",
 };
 
+export const providerName = (key: string) => providerNames[key] ?? key;
+
 /** scoreText is a rating in its site's own scale: "86%" or "8.5". */
 export function scoreText(r: Rating): string {
   if (r.max === 100) return `${Math.round(r.score)}%`;
@@ -78,7 +80,7 @@ function providerRows(md: Series["metadata"]): Row[] {
   const links = md.links ?? {};
   const rows: Row[] = Object.entries(md.ratings ?? {})
     .map(([key, rating]) => {
-      const name = providerNames[key] ?? key;
+      const name = providerName(key);
       return { key, name, rating, url: links[name] };
     })
     .sort((a, b) => b.rating.score / b.rating.max - a.rating.score / a.rating.max);

@@ -34,6 +34,10 @@ type UIOptions struct {
 	LibraryView     string `json:"libraryView,omitempty" enum:"posters,table,"`
 	LibrarySort     string `json:"librarySort,omitempty" maxLength:"20"`
 	LibraryPageSize string `json:"libraryPageSize,omitempty" maxLength:"4"`
+	// LibraryScoreFrom is whose score the library shows you (empty: what the
+	// server is set to); LibraryMinVotes hides titles with fewer votes.
+	LibraryScoreFrom string `json:"libraryScoreFrom,omitempty" maxLength:"40"`
+	LibraryMinVotes  string `json:"libraryMinVotes,omitempty" maxLength:"7"`
 	// LibraryColumns are the table view's columns, in order (empty: the default).
 	LibraryColumns []string `json:"libraryColumns,omitempty" maxItems:"30"`
 }

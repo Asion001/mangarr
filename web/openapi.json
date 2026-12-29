@@ -12899,6 +12899,10 @@
             },
             "type": "array"
           },
+          "hiddenByVotes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SeriesResource"
@@ -12925,6 +12929,15 @@
             },
             "type": "array"
           },
+          "scoreFrom": {
+            "type": "string"
+          },
+          "scoreProviders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "total": {
             "format": "int64",
             "type": "integer"
@@ -12942,7 +12955,10 @@
           "totalSize",
           "languages",
           "genres",
-          "genreCounts"
+          "genreCounts",
+          "scoreFrom",
+          "scoreProviders",
+          "hiddenByVotes"
         ],
         "type": "object"
       },
@@ -15682,8 +15698,16 @@
             "maxItems": 30,
             "type": "array"
           },
+          "libraryMinVotes": {
+            "maxLength": 7,
+            "type": "string"
+          },
           "libraryPageSize": {
             "maxLength": 4,
+            "type": "string"
+          },
+          "libraryScoreFrom": {
+            "maxLength": 40,
             "type": "string"
           },
           "librarySort": {
@@ -27365,6 +27389,31 @@
             "schema": {
               "description": "Whose statuses and lists the list filter uses (yours when unset); others' need Manage the library",
               "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Whose score the titles show and the rating sort uses: average, or a metadata provider such as anilist (titles it doesn't score come last); the server's setting when unset",
+            "explode": false,
+            "in": "query",
+            "name": "scoreFrom",
+            "schema": {
+              "description": "Whose score the titles show and the rating sort uses: average, or a metadata provider such as anilist (titles it doesn't score come last); the server's setting when unset",
+              "maxLength": 40,
+              "pattern": "^[a-z]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only titles whose score has at least this many votes; with the average, only providers with that many count",
+            "explode": false,
+            "in": "query",
+            "name": "minVotes",
+            "schema": {
+              "description": "Only titles whose score has at least this many votes; with the average, only providers with that many count",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
               "type": "integer"
             }
           },

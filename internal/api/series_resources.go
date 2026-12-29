@@ -418,25 +418,6 @@ func (s *Server) scoreOrder(ctx context.Context) (order []string, on bool) {
 	return order, true
 }
 
-// addRankScores weighs the items' scores by their votes for the rating
-// sort, against what each provider's ratings in the whole library look like.
-func (s *Server) addRankScores(ctx context.Context, items []SeriesResource, library []model.Series) {
-	order, on := s.scoreOrder(ctx)
-	if !on {
-		return
-	}
-	titles := make([]model.SeriesMetadata, len(library))
-	for i := range library {
-		titles[i] = library[i].Metadata
-	}
-	weights := model.NewVoteWeights(titles)
-	for i := range items {
-		if score, ok := items[i].Metadata.RankScore(order, weights); ok {
-			items[i].rankScore = &score
-		}
-	}
-}
-
 // seriesCoverURL is a series' cover, relative to the URL base, with the
 // series' last change as a cache-buster.
 func seriesCoverURL(ser model.Series) string {

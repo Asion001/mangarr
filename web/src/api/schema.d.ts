@@ -9167,6 +9167,8 @@ export interface components {
                 [key: string]: number;
             };
             genres: string[];
+            /** Format: int64 */
+            hiddenByVotes: number;
             items: components["schemas"]["SeriesResource"][];
             languages: string[];
             /** Format: int64 */
@@ -9174,6 +9176,8 @@ export interface components {
             /** Format: int64 */
             pageSize: number;
             requesters?: components["schemas"]["SeriesRequester"][];
+            scoreFrom: string;
+            scoreProviders: string[];
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -9994,7 +9998,9 @@ export interface components {
             accent?: string;
             hiddenNav?: string[];
             libraryColumns?: string[];
+            libraryMinVotes?: string;
             libraryPageSize?: string;
+            libraryScoreFrom?: string;
             librarySort?: string;
             /** @enum {string} */
             libraryView?: "posters" | "table" | "";
@@ -17511,6 +17517,10 @@ export interface operations {
                 list?: string;
                 /** @description Whose statuses and lists the list filter uses (yours when unset); others' need Manage the library */
                 listUser?: number;
+                /** @description Whose score the titles show and the rating sort uses: average, or a metadata provider such as anilist (titles it doesn't score come last); the server's setting when unset */
+                scoreFrom?: string;
+                /** @description Only titles whose score has at least this many votes; with the average, only providers with that many count */
+                minVotes?: number;
                 page?: number;
                 pageSize?: number;
             };

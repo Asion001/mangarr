@@ -72,9 +72,11 @@ test("a title goes in one status and any lists, and the library filters by them"
   await page.goto("/");
   await page.getByRole("button", { name: "Filters" }).click();
   const panel = page.locator("#library-filters");
-  await expect(panel.getByLabel("Whose lists")).toHaveCount(0);
-  await panel.getByLabel("List", { exact: true }).selectOption("reading");
+  await panel.getByRole("button", { name: /^List/ }).click();
+  await expect(panel.getByRole("group", { name: "Whose lists" })).toHaveCount(0);
+  await panel.getByRole("group", { name: "List", exact: true }).getByRole("button", { name: /Reading/ }).click();
   await expect.poll(() => searches.some((s) => s.includes("list=reading") && !s.includes("listUser"))).toBe(true);
+  await page.getByRole("button", { name: "Filters: 1" }).click();
   await expect(page.getByRole("button", { name: "Remove filter List: Reading" })).toBeVisible();
 });
 
@@ -84,8 +86,10 @@ test("people who manage the library filter by someone else's lists", async ({ pa
   await page.goto("/");
   await page.getByRole("button", { name: "Filters" }).click();
   const panel = page.locator("#library-filters");
-  await panel.getByLabel("Whose lists").selectOption("7");
-  await panel.getByLabel("List", { exact: true }).selectOption("planned");
+  await panel.getByRole("button", { name: /^List/ }).click();
+  await panel.getByRole("group", { name: "Whose lists" }).getByRole("button", { name: "Bob" }).click();
+  await panel.getByRole("group", { name: "List", exact: true }).getByRole("button", { name: /Planned/ }).click();
   await expect.poll(() => searches.some((s) => s.includes("list=planned") && s.includes("listUser=7"))).toBe(true);
+  await page.getByRole("button", { name: "Filters: 1" }).click();
   await expect(page.getByRole("button", { name: "Remove filter Bob: Planned" })).toBeVisible();
 });

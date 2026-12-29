@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -34,6 +35,12 @@ type SeriesSearchResponse struct {
 	// Requesters are the people who asked for a visible title, for the
 	// "Requested by" filter (only for people who manage requests).
 	Requesters []SeriesRequester `json:"requesters,omitempty"`
+	// ScoreFrom is whose score the titles show: average, a provider, or off.
+	ScoreFrom string `json:"scoreFrom"`
+	// ScoreProviders are the providers that score any visible title.
+	ScoreProviders []string `json:"scoreProviders"`
+	// HiddenByVotes is how many matching titles minVotes left out.
+	HiddenByVotes int `json:"hiddenByVotes"`
 }
 
 // SeriesRequester is a person who asked for a title.
@@ -59,6 +66,8 @@ type SeriesSearchQuery struct {
 	GenreMatch   string   `query:"genreMatch" enum:"all,any" default:"all" doc:"Whether a series needs all the genres or any one of them"`
 	List         string   `query:"list,omitempty" maxLength:"20" doc:"Only titles with this reading status (reading, planned, completed, onhold, dropped) or in the list with this id"`
 	ListUser     int64    `query:"listUser,omitempty" doc:"Whose statuses and lists the list filter uses (yours when unset); others' need Manage the library"`
+	ScoreFrom    string   `query:"scoreFrom,omitempty" maxLength:"40" pattern:"^[a-z]*$" doc:"Whose score the titles show and the rating sort uses: average, or a metadata provider such as anilist (titles it doesn't score come last); the server's setting when unset"`
+	MinVotes     int      `query:"minVotes,omitempty" minimum:"0" maximum:"1000000" doc:"Only titles whose score has at least this many votes; with the average, only providers with that many count"`
 	Page         int      `query:"page" minimum:"1" default:"1"`
 	PageSize     int      `query:"pageSize" minimum:"12" maximum:"100" default:"36"`
 	// AcceptLanguage picks which edition's name and cover a title shows.
@@ -319,6 +328,7 @@ func (s *Server) registerSeriesSearch() {
 			principal := access.From(ctx)
 			languages := map[string]bool{}
 			genreCount := map[string]int{}
+			scored := map[string]bool{}
 			visible := make([]model.Series, 0, len(list))
 			for _, series := range list {
 				if !principal.Sees(&series) {
@@ -326,6 +336,11 @@ func (s *Server) registerSeriesSearch() {
 				}
 				if series.Language != "" {
 					languages[series.Language] = true
+				}
+				for provider, r := range series.Metadata.Ratings {
+					if r.Valid() {
+						scored[provider] = true
+					}
 				}
 				seen := map[string]bool{}
 				for _, g := range genres.Normalize(append(slices.Clone(series.Metadata.Genres), series.Metadata.Tags...)) {
@@ -393,8 +408,10 @@ func (s *Server) registerSeriesSearch() {
 					items = append(items, item)
 				}
 			}
+			scores := s.scoreView(ctx, in.ScoreFrom, in.MinVotes)
+			items, hidden := scores.apply(items)
 			if in.Sort == "rating" {
-				s.addRankScores(ctx, items, list)
+				scores.addRanks(items, list)
 			}
 			sortSeriesSearch(items, in.Sort, in.Order)
 			total := len(items)
@@ -420,6 +437,7 @@ func (s *Server) registerSeriesSearch() {
 			})
 			return &struct{ Body SeriesSearchResponse }{SeriesSearchResponse{
 				Items: items[start:end], Page: page, PageSize: pageSize, Total: total, TotalSize: totalSize, Languages: langs, Genres: genreList, GenreCounts: genreCount, Requesters: requesters,
+				ScoreFrom: scores.from(), ScoreProviders: slices.Sorted(maps.Keys(scored)), HiddenByVotes: hidden,
 			}}, nil
 		})
 }
