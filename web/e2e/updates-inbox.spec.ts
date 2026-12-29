@@ -67,3 +67,17 @@ test('a new title says who asked for it and who added it',async({page})=>{
  await expect(page.getByText('Added by Mika',{exact:true}).first()).toBeVisible();
  await expect(page.getByText('Not recorded')).toHaveCount(0);
 });
+
+test('a long list scrolls in one place, not in the page behind it as well',async({page})=>{
+ await page.route('**/api/v1/**',async route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,account:{kind:'user',id:2,username:'reader',permissions:[]}}});
+  if(p.endsWith('/updates'))return route.fulfill({json:{items:Array.from({length:50},(_,i)=>item(50-i,false,'2026-10-20T10:00:00Z',`Title ${i}`)),total:50,page:1,pageSize:50,unseen:50}});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/updates');
+ await expect(page.getByText('Title 49').first()).toBeAttached();
+ expect(await page.locator('main').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+ // hidden labels for screen readers used to stretch the page itself
+ expect(await page.evaluate(()=>document.documentElement.scrollHeight-window.innerHeight)).toBeLessThanOrEqual(0);
+});

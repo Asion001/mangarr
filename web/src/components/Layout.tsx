@@ -349,7 +349,9 @@ export function Layout() {
         <span className="min-w-0 flex-1 truncate px-1 font-semibold">{pageTitle||siteName}</span>
         {parent&&<button onClick={()=>setOpen(true)} aria-label={t("Open navigation")} aria-expanded={open} className="rounded-md p-2 text-muted active:bg-panel-2"><Menu className="size-5"/></button>}
       </header>
-      <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
+      {/* relative: hidden labels (sr-only) are absolute, and would otherwise
+          stretch the page itself and give it a second scrollbar */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
         <OfflineBanner/>
         {tabsFor&&<SectionTabs label={label(tabsFor.label)} items={tabsFor.children!.filter((c)=>!c.need||can(c.need))}/>}
         {onAccount&&accountTabs.length>1&&<SectionTabs label={t("My account")} items={accountTabs}/>}
