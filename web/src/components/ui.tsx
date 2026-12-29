@@ -3,7 +3,7 @@ import { useDocumentTitle } from "../lib/documentTitle";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import clsx from "clsx";
 import { Link, type LinkProps } from "react-router";
-import { ChevronDown, Eye, EyeOff, Loader2, Lock, X, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Download, Eye, EyeOff, Loader2, Lock, X, Plus, Trash2 } from "lucide-react";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
@@ -23,6 +23,11 @@ function buttonClass(variant: Variant, size: "sm" | "md", className?: string) {
 /** ButtonLink is a link that looks like a Button, instead of a button inside a link. */
 export function ButtonLink({ variant = "secondary", size = "md", icon, className, children, ...rest }: LinkProps & { variant?: Variant; size?: "sm" | "md"; icon?: ReactNode }) {
   return <Link {...rest} className={buttonClass(variant, size, className)}>{icon}{children}</Link>;
+}
+
+/** DownloadLink is a link to a file that looks like a Button; the browser downloads it itself. */
+export function DownloadLink({ href, variant = "secondary", size = "md", className, title, label, children }: { href: string; variant?: Variant; size?: "sm" | "md"; className?: string; title?: string; label?: string; children: ReactNode }) {
+  return <a href={href} download title={title} aria-label={label} className={buttonClass(variant, size, className)}><Download className={size === "sm" ? "size-3.5" : "size-4"} />{children}</a>;
 }
 
 export function Button({

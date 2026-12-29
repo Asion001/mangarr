@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, unwrap, type S } from "../../api/client";
+import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { t } from "../../lib/i18n/core";
 import { useToast } from "../../lib/toast";
 
@@ -63,6 +63,36 @@ export const fileName = (r: Recycled) => r.originalRelativePath.split("/").pop()
 export function daysLeft(purgeAt?: string | null, now = Date.now()): number | null {
   if (!purgeAt) return null;
   return Math.max(0, Math.ceil((Date.parse(purgeAt) - now) / 86_400_000));
+}
+
+export type DownloadVersion = "recycled" | "current" | "both";
+type DownloadWhat = { ids: number[] } | { seriesId?: number; title: string; reason?: string; q?: string };
+
+/**
+ * downloadUrl is where chosen files, or all of a title's (under the list's
+ * filters), download from: the ones in the bin, the library files the same
+ * chapters have now, or both.
+ */
+export function downloadUrl(what: DownloadWhat, version: DownloadVersion = "recycled"): string {
+  const query = new URLSearchParams({ version });
+  if ("ids" in what) query.set("ids", what.ids.join(","));
+  else {
+    query.set("series", String(what.seriesId ?? 0));
+    query.set("title", what.title);
+    if (what.reason) query.set("reason", what.reason);
+    if (what.q) query.set("q", what.q);
+  }
+  return apiUrl(`/api/v1/recycle-bin/download?${query}`);
+}
+
+/** startDownload has the browser download a file from a menu, where there is no link to click. */
+export function startDownload(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "";
+  document.body.append(a);
+  a.click();
+  a.remove();
 }
 
 type Result = S["RecycleResult"];

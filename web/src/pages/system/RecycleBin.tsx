@@ -1,17 +1,17 @@
 import { t } from "../../lib/i18n/core";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, FolderSearch, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FolderSearch, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { useTasks } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Confirm, EmptyState, EnvLock, ErrorBox, Input, Loading, Modal, PageHeader, Select, Td, Th } from "../../components/ui";
+import { Badge, Button, Confirm, DownloadLink, EmptyState, EnvLock, ErrorBox, Input, Loading, Menu, Modal, PageHeader, Select, Td, Th } from "../../components/ui";
 import { bytes, date } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
 import { RecycledDrawer, ReprocessModal } from "./RecycleDialogs";
-import { REASONS, chapterText, daysLeft, fileName, processingText, reasonLabel, reasonTone, useRecycleActions, type Recycled } from "./recycle";
+import { REASONS, chapterText, daysLeft, downloadUrl, fileName, processingText, reasonLabel, reasonTone, startDownload, useRecycleActions, type DownloadVersion, type Recycled } from "./recycle";
 
 type Media = { recycleBinDays: number } & Record<string, unknown>;
 
@@ -124,6 +124,7 @@ export function RecycleBinPage() {
     return out;
   }, [items]);
   const groupMeta = (seriesId?: number, title?: string) => data?.groups.find((g) => (g.seriesId ?? 0) === (seriesId ?? 0) && g.seriesTitle === title);
+  const titleFiles = (g: { seriesId?: number; rows: Recycled[] }) => ({ seriesId: g.seriesId, title: g.rows[0].seriesTitle, reason, q: search });
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const reasonTotal = Object.values(data?.reasons ?? {}).reduce((a, b) => a + b, 0);
 
@@ -136,6 +137,8 @@ export function RecycleBinPage() {
   const chosen = [...selected.values()];
   const chosenSeries = [...new Set(chosen.map((r) => r.seriesTitle || t("Unknown series")))];
   const reprocessable = chosen.filter((r) => r.kind === "file" && r.chapterId);
+  const hasCurrent = chosen.some((r) => r.current);
+  const downloadChosen = (version: DownloadVersion) => startDownload(downloadUrl({ ids: chosen.map((r) => r.id) }, version));
   const clear = () => setSelected(new Map());
   const allOnPage = items.length > 0 && items.every((r) => selected.has(r.id));
 
@@ -186,6 +189,17 @@ export function RecycleBinPage() {
           </span>
           <span className="flex-1" />
           <Button size="sm" variant="ghost" onClick={clear}>{t("Clear")}</Button>
+          <Menu
+            size="sm"
+            align="right"
+            label={t("Download")}
+            icon={<Download className="size-3.5" />}
+            items={[
+              { label: t("Old files, from the recycle bin"), onSelect: () => downloadChosen("recycled") },
+              { label: t("New files, from the library"), hidden: !hasCurrent, onSelect: () => downloadChosen("current") },
+              { label: t("Old and new files"), hidden: !hasCurrent, onSelect: () => downloadChosen("both") },
+            ]}
+          />
           <Button size="sm" icon={<RotateCcw className="size-3.5" />} loading={restore.isPending} onClick={() => restore.mutate(chosen.map((r) => r.id), { onSuccess: clear })}>{t("Restore")}</Button>
           <Button size="sm" variant="primary" icon={<Sparkles className="size-3.5" />} disabled={reprocessable.length === 0} onClick={() => setReprocess(reprocessable)}>{t("Reprocess from these…")}</Button>
           <Button size="sm" variant="ghost" className="text-err" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm("delete")}>{t("Delete now")}</Button>
@@ -227,6 +241,10 @@ export function RecycleBinPage() {
                           <Cover src={g.seriesId ? apiUrl(`/api/v1/series/${g.seriesId}/cover`) : undefined} alt="" className="aspect-[2/3] w-6 shrink-0 rounded-sm" />
                           <span className="font-semibold">{g.title}</span>
                           {meta && <span className="text-xs text-muted">{t("{count} files · {size}", { count: meta.count, size: bytes(meta.size) })}</span>}
+                          <DownloadLink size="sm" variant="ghost" title={t("Download the old files, from the recycle bin")} label={t("Download the old files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g))}>{t("Old files")}</DownloadLink>
+                          {g.rows.some((r) => r.current) && (
+                            <DownloadLink size="sm" variant="ghost" title={t("Download the new files of the same chapters, from the library")} label={t("Download the new files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g), "current")}>{t("New files")}</DownloadLink>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -25728,6 +25728,114 @@
         ]
       }
     },
+    "/api/v1/recycle-bin/download": {
+      "get": {
+        "description": "One chapter comes as its CBZ. Several, or a deleted title's folder, come as a zip with a folder per title.",
+        "operationId": "recycle-download",
+        "parameters": [
+          {
+            "description": "Recycled files to download. Leave out to download a title's files",
+            "explode": false,
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "description": "Recycled files to download. Leave out to download a title's files",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Without ids: the title's series, 0 when its files aren't linked to one",
+            "explode": false,
+            "in": "query",
+            "name": "series",
+            "schema": {
+              "description": "Without ids: the title's series, 0 when its files aren't linked to one",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Without ids: the title as the list groups it (seriesTitle)",
+            "explode": false,
+            "in": "query",
+            "name": "title",
+            "schema": {
+              "description": "Without ids: the title as the list groups it (seriesTitle)",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "reason",
+            "schema": {
+              "enum": [
+                "",
+                "upgraded",
+                "reprocessed",
+                "cleaned",
+                "deleted",
+                "series_deleted",
+                "restored_over",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 300,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The files in the recycle bin, the library files the same chapters have now, or both",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "default": "recycled",
+              "description": "The files in the recycle bin, the library files the same chapters have now, or both",
+              "enum": [
+                "recycled",
+                "current",
+                "both"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download recycled files, or the library files that replaced them",
+        "tags": [
+          "Recycle bin"
+        ]
+      }
+    },
     "/api/v1/recycle-bin/reprocess": {
       "post": {
         "operationId": "recycle-reprocess",

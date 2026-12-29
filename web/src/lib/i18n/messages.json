@@ -13718,5 +13718,49 @@
   "No titles in any list.": {
     "ru": "Ни в одном списке нет тайтлов.",
     "uk": "У жодному списку немає тайтлів."
+  },
+  "Download the old file": {
+    "ru": "Скачать старый файл",
+    "uk": "Завантажити старий файл"
+  },
+  "Download the new file": {
+    "ru": "Скачать новый файл",
+    "uk": "Завантажити новий файл"
+  },
+  "Old files, from the recycle bin": {
+    "ru": "Старые файлы, из корзины",
+    "uk": "Старі файли, з кошика"
+  },
+  "New files, from the library": {
+    "ru": "Новые файлы, из библиотеки",
+    "uk": "Нові файли, з бібліотеки"
+  },
+  "Old and new files": {
+    "ru": "Старые и новые файлы",
+    "uk": "Старі й нові файли"
+  },
+  "Old files": {
+    "ru": "Старые файлы",
+    "uk": "Старі файли"
+  },
+  "New files": {
+    "ru": "Новые файлы",
+    "uk": "Нові файли"
+  },
+  "Download the old files, from the recycle bin": {
+    "ru": "Скачать старые файлы, из корзины",
+    "uk": "Завантажити старі файли, з кошика"
+  },
+  "Download the new files of the same chapters, from the library": {
+    "ru": "Скачать новые файлы тех же глав, из библиотеки",
+    "uk": "Завантажити нові файли тих самих розділів, з бібліотеки"
+  },
+  "Download the old files of {series}": {
+    "ru": "Скачать старые файлы: {series}",
+    "uk": "Завантажити старі файли: {series}"
+  },
+  "Download the new files of {series}": {
+    "ru": "Скачать новые файлы: {series}",
+    "uk": "Завантажити нові файли: {series}"
   }
 }

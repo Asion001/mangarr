@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/Asion001/mangarr/internal/cbz"
@@ -141,14 +140,11 @@ func (s *Server) registerRecycle() {
 				if in.Series > 0 {
 					q = q.Where("series_id = ?", in.Series)
 				}
-				if in.Reason != "" && byReason {
-					q = q.Where("reason = ?", in.Reason)
+				reason := in.Reason
+				if !byReason {
+					reason = ""
 				}
-				if in.Q != "" {
-					term := "%" + strings.ToLower(strings.TrimSpace(in.Q)) + "%"
-					q = q.Where("(LOWER(series_title) LIKE ? OR LOWER(original_relative_path) LIKE ?)", term, term)
-				}
-				return q
+				return recycleMatch(q, reason, in.Q)
 			}
 			out := RecycleList{Items: []RecycledResource{}, Groups: []RecycleGroup{}, Page: in.Page, PageSize: in.PageSize}
 			mm, err := s.app.Settings.MediaManagement(ctx)
@@ -319,6 +315,7 @@ func (s *Server) registerRecycle() {
 			return out, toHTTPError(err)
 		})
 	s.registerRecycleReader(tags)
+	s.registerRecycleDownload(tags)
 }
 
 func uniqueRecycleIDs(ids []int64) []int64 {

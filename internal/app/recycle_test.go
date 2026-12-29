@@ -1,10 +1,13 @@
 package app_test
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,6 +116,47 @@ func TestRecycleAPIAndOriginalPipeline(t *testing.T) {
 			if versions.Current == nil || len(versions.Recycled) != 1 {
 				t.Fatalf("versions: %+v", versions)
 			}
+			// Downloads: the old file, the new one, and both for the whole title.
+			download := func(query string) (string, []byte) {
+				t.Helper()
+				req, _ := http.NewRequest("GET", srv.URL+"/api/v1/recycle-bin/download?"+query, nil)
+				req.Header.Set("X-Api-Key", general.APIKey)
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer resp.Body.Close()
+				data, err := io.ReadAll(resp.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resp.StatusCode != http.StatusOK {
+					return fmt.Sprint(resp.StatusCode), data
+				}
+				_, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return params["filename"], data
+			}
+			sum := func(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+			if name, data := download(fmt.Sprintf("ids=%d", old.ID)); name != filepath.Base(original.RelativePath) || sum(data) != original.SHA256 {
+				t.Fatalf("old version: %q, %d bytes", name, len(data))
+			}
+			if name, data := download(fmt.Sprintf("ids=%d&version=current", old.ID)); name != filepath.Base(split.RelativePath) || sum(data) != split.SHA256 {
+				t.Fatalf("new version: %q, %d bytes", name, len(data))
+			}
+			title := fmt.Sprintf("series=%d&title=Amber+Bridges&version=both", ser.ID)
+			name2, data := download(title)
+			if got, want := zipSums(t, data), map[string]string{
+				"Amber Bridges/Recycle bin/" + filepath.Base(original.RelativePath): original.SHA256,
+				"Amber Bridges/Library/" + filepath.Base(split.RelativePath):        split.SHA256,
+			}; name2 != "Amber Bridges.zip" || !reflect.DeepEqual(got, want) {
+				t.Fatalf("title: %q %v", name2, got)
+			}
+			if status, _ := download(title + "&reason=upgraded"); status != "404" {
+				t.Fatalf("a filter that matches nothing: %s", status)
+			}
 			// Starting at the original must produce two pages, not reprocess six split segments.
 			cfg = profile.Config
 			cfg.Pages = model.PageRules{JunkUnder: -1, MaxWidth: 200}
@@ -184,6 +228,27 @@ func TestRecycleAPIAndOriginalPipeline(t *testing.T) {
 			}
 		})
 	}
+}
+
+func zipSums(t *testing.T, data []byte) map[string]string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range zr.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[f.Name] = fmt.Sprintf("%x", sha256.Sum256(b))
+	}
+	return out
 }
 
 func assertRecycleResult(t *testing.T, results []api.RecycleResult) {

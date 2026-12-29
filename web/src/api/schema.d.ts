@@ -2611,6 +2611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recycle-bin/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download recycled files, or the library files that replaced them
+         * @description One chapter comes as its CBZ. Several, or a deleted title's folder, come as a zip with a folder per title.
+         */
+        get: operations["recycle-download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recycle-bin/reprocess": {
         parameters: {
             query?: never;
@@ -16389,6 +16409,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecycleResult"][];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "recycle-download": {
+        parameters: {
+            query?: {
+                /** @description Recycled files to download. Leave out to download a title's files */
+                ids?: number[];
+                /** @description Without ids: the title's series, 0 when its files aren't linked to one */
+                series?: number;
+                /** @description Without ids: the title as the list groups it (seriesTitle) */
+                title?: string;
+                reason?: "" | "upgraded" | "reprocessed" | "cleaned" | "deleted" | "series_deleted" | "restored_over" | "unknown";
+                q?: string;
+                /** @description The files in the recycle bin, the library files the same chapters have now, or both */
+                version?: "recycled" | "current" | "both";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

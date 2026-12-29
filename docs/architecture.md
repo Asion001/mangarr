@@ -117,7 +117,9 @@ chapter and a snapshot of the `chapter_files` row it replaced. System → Recycl
 bin lists them, restores a version over the library file (keeping the
 `chapter_files` id and remapping read progress when the page count differs),
 and queues reprocessing that starts from the recycled file, the library file or
-a new download, optionally with one-off processing settings. Housekeeping
+a new download, optionally with one-off processing settings. It also downloads
+the recycled files, the library files that replaced them, or both: one chapter
+as its CBZ, a selection or a whole title as a zip. Housekeeping
 purges by the recorded recycle time, not the file's mtime (a hardlinked file
 keeps the library file's old mtime). Files already in the folder are indexed at
 start-up and by Rescan folder.

@@ -189,6 +189,7 @@ reading-mihon-backup POST /api/v1/reading/mihon-backup -> apps
 reading-shelf GET /api/v1/reading/shelf -> signedin
 reading-status GET /api/v1/reading/status -> apps
 recycle-delete DELETE /api/v1/recycle-bin -> admin
+recycle-download GET /api/v1/recycle-bin/download -> admin
 recycle-get GET /api/v1/recycle-bin/{id} -> admin
 recycle-list GET /api/v1/recycle-bin -> admin
 recycle-read GET /api/v1/recycle-bin/{id}/read -> admin

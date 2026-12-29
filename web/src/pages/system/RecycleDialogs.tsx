@@ -7,9 +7,9 @@ import clsx from "clsx";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Confirm, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
+import { Badge, Button, Confirm, DownloadLink, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
 import { bytes, date, dateTime } from "../../lib/format";
-import { chapterText, daysLeft, processingText, reasonLabel, reasonTone, sourceText, useRecycleActions, type ChapterFile, type Recycled } from "./recycle";
+import { chapterText, daysLeft, downloadUrl, processingText, reasonLabel, reasonTone, sourceText, useRecycleActions, type ChapterFile, type Recycled } from "./recycle";
 
 type Config = S["ProfileConfig"];
 type StartFrom = "recycled" | "current" | "download";
@@ -25,7 +25,7 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
   );
 }
 
-function VersionCard({ title, note, file, pages, size, highlight, cover, readTo, when, whenLabel }: {
+function VersionCard({ title, note, file, pages, size, highlight, cover, readTo, download, when, whenLabel }: {
   title: string;
   note: string;
   file?: ChapterFile | null;
@@ -34,6 +34,7 @@ function VersionCard({ title, note, file, pages, size, highlight, cover, readTo,
   highlight?: boolean;
   cover?: string;
   readTo?: string;
+  download: { href: string; label: string };
   when?: string | null;
   whenLabel: string;
 }) {
@@ -58,14 +59,15 @@ function VersionCard({ title, note, file, pages, size, highlight, cover, readTo,
           <dd>{date(when)}</dd>
         </dl>
       </div>
-      {readTo && (
-        <div className="mt-auto px-3.5 pb-3.5">
-          <Link to={readTo} className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-panel-2 text-sm font-medium hover:bg-border">
+      <div className="mt-auto flex gap-2 px-3.5 pb-3.5">
+        {readTo && (
+          <Link to={readTo} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-border bg-panel-2 text-sm font-medium hover:bg-border">
             <BookOpen className="size-4" />
             {t("Open in reader")}
           </Link>
-        </div>
-      )}
+        )}
+        <DownloadLink href={download.href} label={download.label} title={download.label}>{t("Download")}</DownloadLink>
+      </div>
     </section>
   );
 }
@@ -131,6 +133,7 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
                   size={item.size}
                   cover={apiUrl(`/api/v1/recycle-bin/${item.id}/pages/1`)}
                   readTo={`/recycle-bin/${item.id}/read`}
+                  download={{ href: downloadUrl({ ids: [item.id] }), label: t("Download the old file") }}
                   when={item.file?.importedAt}
                   whenLabel={t("Downloaded")}
                 />
@@ -143,6 +146,7 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
                     size={cur.size}
                     cover={coverOf(item.seriesId)}
                     readTo={item.chapterId ? `/read/${item.chapterId}` : undefined}
+                    download={{ href: downloadUrl({ ids: [item.id] }, "current"), label: t("Download the new file") }}
                     when={cur.processedAt ?? cur.importedAt}
                     whenLabel={t("Written")}
                   />
@@ -161,6 +165,7 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
         <footer className="flex flex-wrap items-center gap-2.5 border-t border-border px-5 py-3.5">
           <Button variant="ghost" className="text-err" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>{t("Delete now")}</Button>
           <span className="min-w-40 flex-1 text-xs text-muted">{cur ? t("Restoring puts the library file in the recycle bin, so you can switch back.") : ""}</span>
+          {!isFile && <DownloadLink href={downloadUrl({ ids: [item.id] })}>{t("Download")}</DownloadLink>}
           {isFile && item.chapterId && (
             <Button icon={<Sparkles className="size-4" />} onClick={() => onReprocess(item)}>{t("Reprocess from this…")}</Button>
           )}

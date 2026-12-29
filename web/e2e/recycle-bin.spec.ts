@@ -46,17 +46,28 @@ for (const width of [1280, 390]) {
     await expect(page.getByLabel("Keep recycled files for")).toHaveValue("7");
     await page.screenshot({ path: testInfo.outputPath(`recycle-${width}.png`), fullPage: true });
 
+    // a title's old and new files, under the list's filters
+    await expect(page.getByRole("link", { name: "Download the old files of Tower of Ash" })).toHaveAttribute("href", /\/recycle-bin\/download\?version=recycled&series=3&title=Tower\+of\+Ash$/);
+    await expect(page.getByRole("link", { name: "Download the new files of Tower of Ash" })).toHaveAttribute("href", /\?version=current&series=3&title=Tower\+of\+Ash$/);
+
     await row.getByRole("button", { name: "Open" }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer).toContainText("Compare versions");
     await expect(drawer).toContainText("Page count changed from 14 to 41");
     await expect(drawer.getByRole("link", { name: "Open in reader" }).first()).toHaveAttribute("href", "/recycle-bin/11/read");
+    await expect(drawer.getByRole("link", { name: "Download the old file" })).toHaveAttribute("href", /\?version=recycled&ids=11$/);
+    await expect(drawer.getByRole("link", { name: "Download the new file" })).toHaveAttribute("href", /\?version=current&ids=11$/);
     await page.screenshot({ path: testInfo.outputPath(`recycle-drawer-${width}.png`), fullPage: true });
     await drawer.getByRole("button", { name: "Restore this version" }).click();
     await expect.poll(() => calls[0]?.body).toEqual({ ids: [11] });
     await expect(drawer).toBeHidden();
 
     await row.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await page.screenshot({ path: testInfo.outputPath(`recycle-download-${width}.png`), fullPage: true });
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Old and new files" }).click();
+    expect((await download).url()).toMatch(/\/recycle-bin\/download\?version=both&ids=11$/);
     await page.getByRole("button", { name: "Reprocess from these…" }).click();
     await expect(page.getByRole("dialog")).toContainText("Start from");
     await page.screenshot({ path: testInfo.outputPath(`recycle-reprocess-${width}.png`), fullPage: true });
