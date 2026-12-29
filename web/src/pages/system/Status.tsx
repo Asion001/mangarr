@@ -7,7 +7,7 @@ import { Link } from "react-router";
 import { AlertTriangle, CheckCircle2, Info, LifeBuoy, RefreshCw, XCircle } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useCommands, useHealth } from "../../api/queries";
-import { Badge, Button, Card, Confirm, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
 import { bytes, dateTime, duration, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { describe, eta, useLiveProgress } from "../../lib/liveProgress";
@@ -30,9 +30,7 @@ export function StatusPage() {
       <PageHeader
         title={t("Status")}
         actions={
-          <a href={apiUrl("api/v1/system/diagnostics")} download title={t("Status, health, modules, settings, queue and logs, with secrets removed")}>
-            <Button icon={<LifeBuoy className="size-4" />}>{t("Download diagnostics")}</Button>
-          </a>
+          <DownloadLink href={apiUrl("api/v1/system/diagnostics")} icon={<LifeBuoy className="size-4" />} title={t("Status, health, modules, settings, queue and logs, with secrets removed")}>{t("Download diagnostics")}</DownloadLink>
         }
       />
       <NeedsAttention />
@@ -64,7 +62,7 @@ export function StatusPage() {
                 {c.items && c.items.length > 0 && <CheckItems items={c.items} />}
               </div>
               {c.link && c.action && (
-                <Link to={c.link}><Button size="sm">{c.action}</Button></Link>
+                <ButtonLink to={c.link} size="sm">{c.action}</ButtonLink>
               )}
             </div>
           ))}
@@ -167,43 +165,41 @@ function CacheCard() {
         {data.imageMaxBytes > 0 && <Progress value={pct} tone={pct > 95 ? "warn" : "accent"} />}
         {data.needsCompact && <p className="text-xs text-warn">{t("Images cached by an older version are being resized; sizes drop once that finishes.")}</p>}
       </div>
-      <div className="overflow-x-auto">
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("Cache")}</Th>
-              <Th>{t("Entries")}</Th>
-              <Th>{t("Size")}</Th>
-              <Th>{t("Average")}</Th>
-              <Th></Th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <Td>{t("Search results & manga details (memory)")}</Td>
-              <Td>{data.entries}</Td>
-              <Td>
-                {bytes(data.bytes)} / {bytes(data.maxBytes)}
-              </Td>
-              <Td>—</Td>
+      <Table>
+        <thead>
+          <tr>
+            <Th>{t("Cache")}</Th>
+            <Th>{t("Entries")}</Th>
+            <Th>{t("Size")}</Th>
+            <Th>{t("Average")}</Th>
+            <Th></Th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <Td>{t("Search results & manga details (memory)")}</Td>
+            <Td>{data.entries}</Td>
+            <Td>
+              {bytes(data.bytes)} / {bytes(data.maxBytes)}
+            </Td>
+            <Td>—</Td>
+            <Td className="text-right">
+              <Button size="sm" onClick={() => clear({ catalogs: true })}>{t("Clear")}</Button>
+            </Td>
+          </tr>
+          {data.images.map((b) => (
+            <tr key={b.name}>
+              <Td>{imageLabels[b.name] ?? b.name}</Td>
+              <Td>{b.files}</Td>
+              <Td>{bytes(b.bytes)}</Td>
+              <Td>{b.files > 0 ? bytes(b.bytes / b.files) : "—"}</Td>
               <Td className="text-right">
-                <Button size="sm" onClick={() => clear({ catalogs: true })}>{t("Clear")}</Button>
+                <Button size="sm" onClick={() => clear({ images: [b.name] })}>{t("Clear")}</Button>
               </Td>
             </tr>
-            {data.images.map((b) => (
-              <tr key={b.name}>
-                <Td>{imageLabels[b.name] ?? b.name}</Td>
-                <Td>{b.files}</Td>
-                <Td>{bytes(b.bytes)}</Td>
-                <Td>{b.files > 0 ? bytes(b.bytes / b.files) : "—"}</Td>
-                <Td className="text-right">
-                  <Button size="sm" onClick={() => clear({ images: [b.name] })}>{t("Clear")}</Button>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </div>
+          ))}
+        </tbody>
+      </Table>
     </Card>
   );
 }

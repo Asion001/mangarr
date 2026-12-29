@@ -14110,5 +14110,21 @@
   "External lookup": {
     "ru": "Поиск по внешним ID",
     "uk": "Пошук за зовнішніми ID"
+  },
+  "Delete backup?": {
+    "ru": "Удалить резервную копию?",
+    "uk": "Видалити резервну копію?"
+  },
+  "{name} is removed from disk. This can't be undone.": {
+    "ru": "{name} будет удалена с диска. Это нельзя отменить.",
+    "uk": "{name} буде видалено з диска. Це не можна скасувати."
+  },
+  "Remove storage?": {
+    "ru": "Убрать хранилище?",
+    "uk": "Прибрати сховище?"
+  },
+  "mangarr forgets {name} and how to reach it. The folder or bucket itself is left alone.": {
+    "ru": "mangarr забудет {name} и способ подключения. Сама папка или бакет останутся нетронутыми.",
+    "uk": "mangarr забуде {name} і спосіб підключення. Сама тека чи бакет залишаться недоторканими."
   }
 }

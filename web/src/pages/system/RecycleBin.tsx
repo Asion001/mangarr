@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { useTasks } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Confirm, DownloadLink, EmptyState, EnvLock, ErrorBox, Input, Loading, Menu, Modal, PageHeader, Select, Td, Th } from "../../components/ui";
+import { Badge, Button, Confirm, DownloadLink, EmptyState, EnvLock, ErrorBox, Input, Loading, Menu, Modal, PageHeader, Select, Table, Td, Th } from "../../components/ui";
 import { bytes, date } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
@@ -214,68 +214,66 @@ export function RecycleBinPage() {
         </EmptyState>
       )}
       {items.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <Th className="w-8"><input type="checkbox" aria-label={t("Select all")} checked={allOnPage} onChange={(e) => toggle(items, e.target.checked)} /></Th>
-                <Th>{t("Chapter")}</Th>
-                <Th>{t("Why it is here")}</Th>
-                <Th>{t("Pages")}</Th>
-                <Th>{t("Processing")}</Th>
-                <Th>{t("Size")}</Th>
-                <Th>{t("Recycled")}</Th>
-                <Th>{t("Purged in")}</Th>
-                <Th className="w-10" />
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((g) => {
-                const meta = groupMeta(g.seriesId, g.rows[0].seriesTitle);
-                return (
-                  <Fragment key={g.key}>
-                    <tr>
-                      <td colSpan={9} className="border-b border-border/60 bg-panel px-3 py-2">
-                        <div className="flex items-center gap-2.5">
-                          <input type="checkbox" aria-label={t("Select {series}", { series: g.title })} checked={g.rows.every((r) => selected.has(r.id))} onChange={(e) => toggle(g.rows, e.target.checked)} />
-                          <Cover src={g.seriesId ? apiUrl(`/api/v1/series/${g.seriesId}/cover`) : undefined} alt="" className="aspect-[2/3] w-6 shrink-0 rounded-sm" />
-                          <span className="font-semibold">{g.title}</span>
-                          {meta && <span className="text-xs text-muted">{t("{count} files · {size}", { count: meta.count, size: bytes(meta.size) })}</span>}
-                          <DownloadLink size="sm" variant="ghost" title={t("Download the old files, from the recycle bin")} label={t("Download the old files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g))}>{t("Old files")}</DownloadLink>
-                          {g.rows.some((r) => r.current) && (
-                            <DownloadLink size="sm" variant="ghost" title={t("Download the new files of the same chapters, from the library")} label={t("Download the new files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g), "current")}>{t("New files")}</DownloadLink>
-                          )}
-                        </div>
-                      </td>
+        <Table>
+          <thead>
+            <tr>
+              <Th className="w-8"><input type="checkbox" aria-label={t("Select all")} checked={allOnPage} onChange={(e) => toggle(items, e.target.checked)} /></Th>
+              <Th>{t("Chapter")}</Th>
+              <Th>{t("Why it is here")}</Th>
+              <Th>{t("Pages")}</Th>
+              <Th>{t("Processing")}</Th>
+              <Th>{t("Size")}</Th>
+              <Th>{t("Recycled")}</Th>
+              <Th>{t("Purged in")}</Th>
+              <Th className="w-10" />
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => {
+              const meta = groupMeta(g.seriesId, g.rows[0].seriesTitle);
+              return (
+                <Fragment key={g.key}>
+                  <tr>
+                    <td colSpan={9} className="border-b border-border/60 bg-panel px-3 py-2">
+                      <div className="flex items-center gap-2.5">
+                        <input type="checkbox" aria-label={t("Select {series}", { series: g.title })} checked={g.rows.every((r) => selected.has(r.id))} onChange={(e) => toggle(g.rows, e.target.checked)} />
+                        <Cover src={g.seriesId ? apiUrl(`/api/v1/series/${g.seriesId}/cover`) : undefined} alt="" className="aspect-[2/3] w-6 shrink-0 rounded-sm" />
+                        <span className="font-semibold">{g.title}</span>
+                        {meta && <span className="text-xs text-muted">{t("{count} files · {size}", { count: meta.count, size: bytes(meta.size) })}</span>}
+                        <DownloadLink size="sm" variant="ghost" title={t("Download the old files, from the recycle bin")} label={t("Download the old files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g))}>{t("Old files")}</DownloadLink>
+                        {g.rows.some((r) => r.current) && (
+                          <DownloadLink size="sm" variant="ghost" title={t("Download the new files of the same chapters, from the library")} label={t("Download the new files of {series}", { series: g.title })} href={downloadUrl(titleFiles(g), "current")}>{t("New files")}</DownloadLink>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                  {g.rows.map((r) => (
+                    <tr key={r.id} className={clsx("cursor-pointer hover:bg-panel-2/40", selected.has(r.id) && "bg-accent/5")} onClick={() => setOpen(r)}>
+                      <Td>
+                        <input type="checkbox" aria-label={t("Select {chapter}", { chapter: chapterText(r) })} checked={selected.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => toggle([r], e.target.checked)} />
+                      </Td>
+                      <Td>
+                        <div className="font-medium">{chapterText(r)}</div>
+                        <div className="max-w-72 truncate text-xs text-muted" title={r.originalRelativePath}>{fileName(r)}</div>
+                      </Td>
+                      <Td><Badge tone={reasonTone(r.reason)}>{reasonLabel(r.reason)}</Badge></Td>
+                      <Td><Pages item={r} /></Td>
+                      <Td className="text-muted">{r.kind === "folder" ? "—" : processingText(r.file)}</Td>
+                      <Td className="whitespace-nowrap text-muted">{bytes(r.size)}</Td>
+                      <Td className="whitespace-nowrap text-muted"><span title={r.recycledAt}>{date(r.recycledAt)}</span></Td>
+                      <Td className="whitespace-nowrap"><PurgeIn item={r} paused={housekeepingPaused} /></Td>
+                      <Td>
+                        <button type="button" aria-label={t("Open")} className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" onClick={(e) => (e.stopPropagation(), setOpen(r))}>
+                          <ChevronRight className="size-4" />
+                        </button>
+                      </Td>
                     </tr>
-                    {g.rows.map((r) => (
-                      <tr key={r.id} className={clsx("cursor-pointer hover:bg-panel-2/40", selected.has(r.id) && "bg-accent/5")} onClick={() => setOpen(r)}>
-                        <Td>
-                          <input type="checkbox" aria-label={t("Select {chapter}", { chapter: chapterText(r) })} checked={selected.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => toggle([r], e.target.checked)} />
-                        </Td>
-                        <Td>
-                          <div className="font-medium">{chapterText(r)}</div>
-                          <div className="max-w-72 truncate text-xs text-muted" title={r.originalRelativePath}>{fileName(r)}</div>
-                        </Td>
-                        <Td><Badge tone={reasonTone(r.reason)}>{reasonLabel(r.reason)}</Badge></Td>
-                        <Td><Pages item={r} /></Td>
-                        <Td className="text-muted">{r.kind === "folder" ? "—" : processingText(r.file)}</Td>
-                        <Td className="whitespace-nowrap text-muted">{bytes(r.size)}</Td>
-                        <Td className="whitespace-nowrap text-muted"><span title={r.recycledAt}>{date(r.recycledAt)}</span></Td>
-                        <Td className="whitespace-nowrap"><PurgeIn item={r} paused={housekeepingPaused} /></Td>
-                        <Td>
-                          <button type="button" aria-label={t("Open")} className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" onClick={(e) => (e.stopPropagation(), setOpen(r))}>
-                            <ChevronRight className="size-4" />
-                          </button>
-                        </Td>
-                      </tr>
-                    ))}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  ))}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </Table>
       )}
       {data && data.total > 0 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

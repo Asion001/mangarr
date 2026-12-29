@@ -5,13 +5,19 @@ import { Trash2 } from "lucide-react";
 import { api, unwrap } from "../../api/client";
 import { EmptyState, ErrorBox, IconButton, Loading, PageHeader, Table, Td, Th } from "../../components/ui";
 import { dateTime } from "../../lib/format";
+import { useToast } from "../../lib/toast";
 
 export function BlocklistPage() {
   const qc = useQueryClient();
+  const toast = useToast();
   const { data, isLoading, error } = useQuery({ queryKey: ["blocklist"], queryFn: () => unwrap(api.GET("/api/v1/blocklist")) });
   const remove = async (id: number) => {
-    await unwrap(api.DELETE("/api/v1/blocklist/{id}", { params: { path: { id } } }));
-    qc.invalidateQueries({ queryKey: ["blocklist"] });
+    try {
+      await unwrap(api.DELETE("/api/v1/blocklist/{id}", { params: { path: { id } } }));
+      qc.invalidateQueries({ queryKey: ["blocklist"] });
+    } catch (e) {
+      toast.fromError(e);
+    }
   };
   return (
     <>

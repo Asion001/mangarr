@@ -535,10 +535,11 @@ export function SeriesIndex() {
                     </span>
                   )}
                   <Cover eager={idx < 18} src={apiUrl(s.coverUrl)} alt={s.displayTitle || s.title} className="aspect-[2/3] w-full ring-accent/60 transition group-hover:ring-2" />
-                  {manage && !s.monitored && <div className={`absolute top-1.5 ${selecting ? "left-9" : "left-1.5"}`}><Badge>{t("unmonitored")}</Badge></div>}
-                  {manage && s.stats.missingCount > 0 && (
-                    <div className="absolute right-1.5 top-1.5">
-                      <Badge tone="warn">{s.stats.missingCount}{" " + t("missing")}</Badge>
+                  {/* one wrapping row, so the two never cover each other on a narrow cover */}
+                  {manage && (!s.monitored || s.stats.missingCount > 0) && (
+                    <div className={`pointer-events-none absolute right-1.5 top-1.5 flex flex-wrap gap-1 ${selecting ? "left-9" : "left-1.5"}`}>
+                      {!s.monitored && <Badge>{t("unmonitored")}</Badge>}
+                      {s.stats.missingCount > 0 && <span className="ml-auto flex"><Badge tone="warn">{s.stats.missingCount}{" " + t("missing")}</Badge></span>}
                     </div>
                   )}
                   {s.score != null && (

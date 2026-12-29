@@ -4,12 +4,11 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, KeyRound, Link2, LogOut, Monitor, Smartphone, Unlink } from "lucide-react";
-import { Link } from "react-router";
 import { useOfflineReady } from "../../components/OnDevice";
 import { useSavedChapters } from "../../lib/offline/store";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { DynamicForm, defaultsOf } from "../../components/DynamicForm";
-import { Badge, Button, Card, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch, Tabs } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch, Tabs } from "../../components/ui";
 import { appAddress, appTabs, DevicesCard, Guide, type App } from "../settings/ReadingApps";
 import { useAccount } from "../../lib/account";
 import { useAuthStatus } from "../../api/queries";
@@ -106,7 +105,7 @@ function OnDeviceCard() {
   if (!ready && saved.length === 0) return null;
   const size = saved.reduce((n, c) => n + c.bytes, 0);
   return (
-    <Card title={t("On this device")} actions={<Link to="/on-device"><Button size="sm" icon={<Smartphone className="size-3.5" />}>{t("Open")}</Button></Link>}>
+    <Card title={t("On this device")} actions={<ButtonLink to="/on-device" size="sm" icon={<Smartphone className="size-3.5" />}>{t("Open")}</ButtonLink>}>
       <p className="text-sm text-muted">
         {saved.length ? `${t("{count} chapters", { count: saved.length })} · ${bytes(size)}` : t("Nothing saved yet. The reader saves the next chapters as you read; you can also save chapters from a title's chapter list.")}
       </p>

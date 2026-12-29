@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, EnvLock, Field, IconButton, Input, Loading, Modal, SecretInput, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, Confirm, EnvLock, Field, IconButton, Input, Loading, Modal, SecretInput, Table, Td, Th } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 
 export type StorageRow = S["StorageResource"];
@@ -66,13 +66,16 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
       toast.fromError(e);
     }
   };
-  const remove = async (s: StorageRow) => {
+  const [removing, setRemoving] = useState<StorageRow | null>(null);
+  const remove = async () => {
+    if (!removing) return;
     try {
-      await unwrap(api.DELETE("/api/v1/storages/{id}", { params: { path: { id: s.id } } }));
+      await unwrap(api.DELETE("/api/v1/storages/{id}", { params: { path: { id: removing.id } } }));
       refresh();
     } catch (e) {
       toast.fromError(e);
     }
+    setRemoving(null);
   };
   const rows = data ?? [];
   const locked = !!settings?.locked;
@@ -154,7 +157,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
                       <IconButton
                         title={s.primary ? tr("Make another storage the primary first") : s.rootFolders > 0 ? tr("Libraries are kept on it; move them first") : tr("Remove")}
                         disabled={s.primary || s.rootFolders > 0}
-                        onClick={() => void remove(s)}
+                        onClick={() => setRemoving(s)}
                       >
                         <Trash2 className="size-4" />
                       </IconButton>
@@ -166,6 +169,15 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
           </tbody>
         </Table>
       )}
+      <Confirm
+        open={!!removing}
+        title={t("Remove storage?")}
+        danger
+        confirmLabel={t("Remove")}
+        message={t("mangarr forgets {name} and how to reach it. The folder or bucket itself is left alone.", { name: removing?.name ?? "" })}
+        onConfirm={remove}
+        onClose={() => setRemoving(null)}
+      />
       <p className="text-xs text-muted">
         {t("Bucket keys are stored encrypted and never shown again. Workers don't need these: they upload through short-lived links from this server.")}
       </p>

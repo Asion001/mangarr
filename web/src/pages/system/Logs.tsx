@@ -1,9 +1,9 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Copy, Download, FileText, LifeBuoy, RefreshCw } from "lucide-react";
+import { Copy, FileText, LifeBuoy, RefreshCw } from "lucide-react";
 import { api, apiUrl, unwrap } from "../../api/client";
-import { Button, Loading, PageHeader, Select } from "../../components/ui";
+import { Button, DownloadLink, Loading, PageHeader, Select } from "../../components/ui";
 import { bytes, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useListParam } from "../../lib/urlState";
@@ -43,12 +43,8 @@ export function LogsPage() {
             </Select>
             <Button icon={<RefreshCw className="size-4" />} loading={isFetching} onClick={() => refetch()}>{t("Refresh")}</Button>
             <Button icon={<Copy className="size-4" />} onClick={copy}>{t("Copy")}</Button>
-            <a href={apiUrl("api/v1/system/diagnostics")} download title={t("Logs plus status, health, modules and settings, with secrets removed")}>
-              <Button icon={<LifeBuoy className="size-4" />}>{t("Diagnostics")}</Button>
-            </a>
-            <a href={apiUrl("api/v1/system/logs/download")} download>
-              <Button variant="primary" icon={<Download className="size-4" />}>{t("Download logs")}</Button>
-            </a>
+            <DownloadLink href={apiUrl("api/v1/system/diagnostics")} icon={<LifeBuoy className="size-4" />} title={t("Logs plus status, health, modules and settings, with secrets removed")}>{t("Diagnostics")}</DownloadLink>
+            <DownloadLink href={apiUrl("api/v1/system/logs/download")} variant="primary">{t("Download logs")}</DownloadLink>
           </>
         }
       />

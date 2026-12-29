@@ -1,9 +1,8 @@
 import { t } from "../../lib/i18n/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 import clsx from "clsx";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, EmptyState, ErrorBox, Loading, Segmented, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, EmptyState, ErrorBox, Loading, Segmented, Table, Td, Th } from "../../components/ui";
 import { useQueryParam } from "../../lib/urlState";
 import { languageName, relative } from "../../lib/format";
 
@@ -109,7 +108,7 @@ function Detail({ row: r, days, onClose }: { row: Row; days: number; onClose: ()
       actions={
         <div className="flex flex-wrap gap-2">
           {st === "cooling" && <Button size="sm" onClick={resume}>{t("End cooldown now")}</Button>}
-          <Link to={`/activity/downloads?status=failed&source=${encodeURIComponent(key(r))}`}><Button size="sm">{t("Show its failed downloads")}</Button></Link>
+          <ButtonLink to={`/activity/downloads?status=failed&source=${encodeURIComponent(key(r))}`} size="sm">{t("Show its failed downloads")}</ButtonLink>
           <Button size="sm" onClick={onClose}>{t("Close")}</Button>
         </div>
       }

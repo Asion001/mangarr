@@ -26,8 +26,8 @@ export function ButtonLink({ variant = "secondary", size = "md", icon, className
 }
 
 /** DownloadLink is a link to a file that looks like a Button; the browser downloads it itself. */
-export function DownloadLink({ href, variant = "secondary", size = "md", className, title, label, children }: { href: string; variant?: Variant; size?: "sm" | "md"; className?: string; title?: string; label?: string; children: ReactNode }) {
-  return <a href={href} download title={title} aria-label={label} className={buttonClass(variant, size, className)}><Download className={size === "sm" ? "size-3.5" : "size-4"} />{children}</a>;
+export function DownloadLink({ href, variant = "secondary", size = "md", icon, className, title, label, children }: { href: string; variant?: Variant; size?: "sm" | "md"; icon?: ReactNode; className?: string; title?: string; label?: string; children: ReactNode }) {
+  return <a href={href} download title={title} aria-label={label} className={buttonClass(variant, size, className)}>{icon ?? <Download className={size === "sm" ? "size-3.5" : "size-4"} />}{children}</a>;
 }
 
 export function Button({
@@ -66,13 +66,20 @@ export function Button({
   );
 }
 
+const iconButtonCls = "inline-flex size-8 items-center justify-center rounded-md text-muted transition-[color,background-color,transform] hover:bg-panel-2 hover:text-fg active:scale-90 active:bg-panel-2 disabled:opacity-40 disabled:active:scale-100";
+
+/** IconDownloadLink is a DownloadLink that looks like an IconButton. */
+export function IconDownloadLink({ href, title }: { href: string; title: string }) {
+  return <a href={href} download title={title} aria-label={title} className={iconButtonCls}><Download className="size-4" /></a>;
+}
+
 export function IconButton({ title, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string }) {
   return (
     <button
       {...rest}
       title={title}
       aria-label={title}
-      className={clsx("inline-flex size-8 items-center justify-center rounded-md text-muted transition-[color,background-color,transform] hover:bg-panel-2 hover:text-fg active:scale-90 active:bg-panel-2 disabled:opacity-40 disabled:active:scale-100", className)}
+      className={clsx(iconButtonCls, className)}
     >
       {children}
     </button>

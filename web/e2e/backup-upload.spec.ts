@@ -26,3 +26,25 @@ test('uploading a backup shows its progress',async({page})=>{
  await expect(page.getByText(/Uploading the backup…|Checking the backup…/)).toHaveCount(0);
  await expect(page.getByText('mangarr_uploaded.zip')).toBeVisible();
 });
+
+test('deleting a backup asks first',async({page})=>{
+ const deleted:string[]=[];
+ await page.route('**/api/v1/**',route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}}});
+  if(route.request().method()==='DELETE'){deleted.push(p);return route.fulfill({status:204});}
+  if(p.endsWith('/system/backups'))return route.fulfill({json:deleted.length?[]:[{name:'mangarr_1.zip',type:'manual',size:2048,created:new Date().toISOString()}]});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/system/backups');
+ await expect(page.getByRole('link',{name:'Download'})).toHaveAttribute('href',/system\/backups\/mangarr_1\.zip$/);
+ await page.getByRole('button',{name:'Delete'}).click();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText(/mangarr_1\.zip is removed from disk/)).toBeVisible();
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ expect(deleted).toEqual([]);
+ await page.getByRole('button',{name:'Delete'}).click();
+ await dialog.getByRole('button',{name:'Delete'}).click();
+ await expect(page.getByText('No backups yet')).toBeVisible();
+ expect(deleted).toHaveLength(1);
+});

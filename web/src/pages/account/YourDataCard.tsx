@@ -2,11 +2,11 @@ import { label, t as tr, t } from "../../lib/i18n/core";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileUp, Upload } from "lucide-react";
+import { FileUp, Upload } from "lucide-react";
 import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
-import { Badge, Button, Card, ErrorBox, Field, Input, Modal, SecretInput, Select } from "../../components/ui";
+import { Badge, Button, Card, DownloadLink, ErrorBox, Field, Input, Modal, SecretInput, Select } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useToast } from "../../lib/toast";
 import { readingStatusName, type ReadingStatus } from "../../lib/readingLists";
@@ -52,9 +52,7 @@ export function YourDataCard() {
               <li>{sum ? t("{count} followed titles", { count: n(sum.follows) }) : t("Followed titles")}</li>
               <li>{t("Reader and interface settings")}</li>
             </ul>
-            <a href={apiUrl("api/v1/me/data")} download className="self-start">
-              <Button variant="primary" icon={<Download className="size-4" />}>{t("Export my data")}</Button>
-            </a>
+            <DownloadLink href={apiUrl("api/v1/me/data")} variant="primary" className="self-start">{t("Export my data")}</DownloadLink>
           </div>
           <div className="flex flex-col gap-2 rounded-md border border-border p-3">
             <div className="font-medium">{t("Import")}</div>

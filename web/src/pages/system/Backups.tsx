@@ -3,9 +3,9 @@ import { backupType } from "../../lib/names";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, Download, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, apiUrl, basePath, unwrap } from "../../api/client";
-import { Badge, Button, Confirm, EmptyState, IconButton, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Confirm, EmptyState, IconButton, IconDownloadLink, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
 import { bytes, dateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -17,6 +17,7 @@ export function BackupsPage() {
   const [uploading, setUploading] = useState(false);
   const [sent, setSent] = useState<{ done: number; total: number } | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const { data, isLoading } = useQuery({ queryKey: ["backups"], queryFn: () => unwrap(api.GET("/api/v1/system/backups")) });
@@ -69,9 +70,15 @@ export function BackupsPage() {
       setVerifying(null);
     }
   };
-  const remove = async (name: string) => {
-    await unwrap(api.DELETE("/api/v1/system/backups/{name}", { params: { path: { name } } }));
-    qc.invalidateQueries({ queryKey: ["backups"] });
+  const remove = async () => {
+    if (!deleting) return;
+    try {
+      await unwrap(api.DELETE("/api/v1/system/backups/{name}", { params: { path: { name: deleting } } }));
+      qc.invalidateQueries({ queryKey: ["backups"] });
+    } catch (e) {
+      toast.fromError(e);
+    }
+    setDeleting(null);
   };
   return (
     <>
@@ -142,15 +149,11 @@ export function BackupsPage() {
                     <IconButton title={t("Verify")} disabled={verifying === b.name} onClick={() => verify(b.name)}>
                       <ShieldCheck className={verifying === b.name ? "size-4 animate-pulse" : "size-4"} />
                     </IconButton>
-                    <a href={apiUrl(`api/v1/system/backups/${encodeURIComponent(b.name)}`)} download>
-                      <IconButton title={t("Download")}>
-                        <Download className="size-4" />
-                      </IconButton>
-                    </a>
+                    <IconDownloadLink title={t("Download")} href={apiUrl(`api/v1/system/backups/${encodeURIComponent(b.name)}`)} />
                     <IconButton title={t("Restore")} onClick={() => setRestoring(b.name)}>
                       <ArchiveRestore className="size-4" />
                     </IconButton>
-                    <IconButton title={t("Delete")} onClick={() => remove(b.name)}>
+                    <IconButton title={t("Delete")} onClick={() => setDeleting(b.name)}>
                       <Trash2 className="size-4" />
                     </IconButton>
                   </div>
@@ -168,6 +171,15 @@ export function BackupsPage() {
         message={`All of mangarr's data is replaced with ${restoring}'s, then mangarr restarts. Files in your library aren't touched. Make a backup first if you might want today's data back.`}
         onConfirm={restore}
         onClose={() => setRestoring(null)}
+      />
+      <Confirm
+        open={!!deleting}
+        title={t("Delete backup?")}
+        danger
+        confirmLabel={t("Delete")}
+        message={t("{name} is removed from disk. This can't be undone.", { name: deleting ?? "" })}
+        onConfirm={remove}
+        onClose={() => setDeleting(null)}
       />
     </>
   );

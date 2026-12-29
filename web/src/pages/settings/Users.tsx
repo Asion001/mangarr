@@ -82,60 +82,58 @@ function UsersTab() {
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
       {data && (
-        <div className="overflow-x-auto">
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t("User")}</Th>
-                <Th>{t("Group")}</Th>
-                <Th>{t("Progress")}</Th>
-                <Th>{t("Last sign-in")}</Th>
-                <Th>{t("Signed in")}</Th>
-                <Th />
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t("User")}</Th>
+              <Th>{t("Group")}</Th>
+              <Th>{t("Progress")}</Th>
+              <Th>{t("Last sign-in")}</Th>
+              <Th>{t("Signed in")}</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((u) => (
+              <tr key={u.id} className={clsx(u.disabled && "opacity-60")}>
+                <Td>
+                  <div className="font-medium">{u.displayName || u.username}</div>
+                  {u.displayName && <div className="text-xs text-muted">{u.username}</div>}
+                  {u.disabled && <Badge tone="warn">{t("disabled")}</Badge>}
+                </Td>
+                <Td>
+                  <Badge tone="info">{u.group}</Badge>
+                </Td>
+                <Td className="text-muted">
+                  {u.finished}{" " + t("chapters read")}
+                  {u.countForCleanup && <div className="text-xs">{t("counts for cleanup")}</div>}
+                </Td>
+                <Td className="text-muted">{u.lastLoginAt ? relative(u.lastLoginAt) : tr("never")}</Td>
+                <Td className="text-muted">
+                  {u.sessions}{" " + t("browser")}{u.sessions === 1 ? "" : tr("s")}, {u.devices}{" " + t("app")}{u.devices === 1 ? "" : tr("s")}
+                </Td>
+                <Td>
+                  <div className="flex justify-end">
+                    <IconButton title={t("Edit")} onClick={() => setEditing(u)}>
+                      <Pencil className="size-4" />
+                    </IconButton>
+                    <IconButton title={t("Set password")} onClick={() => setPassword(u)}>
+                      <KeyRound className="size-4" />
+                    </IconButton>
+                    <IconButton title={t("Sign out everywhere")} onClick={() => signout(u)}>
+                      <LogOut className="size-4" />
+                    </IconButton>
+                    {u.id !== account?.id && (
+                      <IconButton title={t("Delete")} onClick={() => setDeleting(u)}>
+                        <Trash2 className="size-4" />
+                      </IconButton>
+                    )}
+                  </div>
+                </Td>
               </tr>
-            </thead>
-            <tbody>
-              {data.map((u) => (
-                <tr key={u.id} className={clsx(u.disabled && "opacity-60")}>
-                  <Td>
-                    <div className="font-medium">{u.displayName || u.username}</div>
-                    {u.displayName && <div className="text-xs text-muted">{u.username}</div>}
-                    {u.disabled && <Badge tone="warn">{t("disabled")}</Badge>}
-                  </Td>
-                  <Td>
-                    <Badge tone="info">{u.group}</Badge>
-                  </Td>
-                  <Td className="text-muted">
-                    {u.finished}{" " + t("chapters read")}
-                    {u.countForCleanup && <div className="text-xs">{t("counts for cleanup")}</div>}
-                  </Td>
-                  <Td className="text-muted">{u.lastLoginAt ? relative(u.lastLoginAt) : tr("never")}</Td>
-                  <Td className="text-muted">
-                    {u.sessions}{" " + t("browser")}{u.sessions === 1 ? "" : tr("s")}, {u.devices}{" " + t("app")}{u.devices === 1 ? "" : tr("s")}
-                  </Td>
-                  <Td>
-                    <div className="flex justify-end">
-                      <IconButton title={t("Edit")} onClick={() => setEditing(u)}>
-                        <Pencil className="size-4" />
-                      </IconButton>
-                      <IconButton title={t("Set password")} onClick={() => setPassword(u)}>
-                        <KeyRound className="size-4" />
-                      </IconButton>
-                      <IconButton title={t("Sign out everywhere")} onClick={() => signout(u)}>
-                        <LogOut className="size-4" />
-                      </IconButton>
-                      {u.id !== account?.id && (
-                        <IconButton title={t("Delete")} onClick={() => setDeleting(u)}>
-                          <Trash2 className="size-4" />
-                        </IconButton>
-                      )}
-                    </div>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
       {creating && <UserModal onClose={() => setCreating(false)} />}
       {editing && <UserModal user={editing} onClose={() => setEditing(null)} />}
@@ -576,7 +574,7 @@ function InvitesTab() {
   };
   return (
     <>
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">{t("Send a friend a link: they choose their own username and password.")}</p>
         <Button variant="primary" icon={<Link2 className="size-4" />} onClick={() => setCreating(true)}>{t("Create invite link")}</Button>
       </div>
@@ -584,40 +582,38 @@ function InvitesTab() {
       {error && <ErrorBox error={error} />}
       {data?.length === 0 && <EmptyState title={t("No invite links yet")} />}
       {!!data?.length && (
-        <div className="overflow-x-auto">
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t("For")}</Th>
-                <Th>{t("Group")}</Th>
-                <Th>{t("Used")}</Th>
-                <Th>{t("Expires")}</Th>
-                <Th>{t("Created")}</Th>
-                <Th />
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t("For")}</Th>
+              <Th>{t("Group")}</Th>
+              <Th>{t("Used")}</Th>
+              <Th>{t("Expires")}</Th>
+              <Th>{t("Created")}</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((inv) => (
+              <tr key={inv.id} className={clsx(!inv.active && "opacity-60")}>
+                <Td>{inv.note || <span className="text-muted">—</span>}</Td>
+                <Td>
+                  <Badge tone="info">{inv.group}</Badge>
+                </Td>
+                <Td>
+                  {inv.uses} / {inv.maxUses} {!inv.active && <Badge>{t("done")}</Badge>}
+                </Td>
+                <Td className="text-muted">{inv.expiresAt ? dateTime(inv.expiresAt) : tr("never")}</Td>
+                <Td className="text-muted">{relative(inv.createdAt)}</Td>
+                <Td>
+                  <IconButton title={t("Delete")} onClick={() => remove(inv)}>
+                    <Trash2 className="size-4" />
+                  </IconButton>
+                </Td>
               </tr>
-            </thead>
-            <tbody>
-              {data.map((inv) => (
-                <tr key={inv.id} className={clsx(!inv.active && "opacity-60")}>
-                  <Td>{inv.note || <span className="text-muted">—</span>}</Td>
-                  <Td>
-                    <Badge tone="info">{inv.group}</Badge>
-                  </Td>
-                  <Td>
-                    {inv.uses} / {inv.maxUses} {!inv.active && <Badge>{t("done")}</Badge>}
-                  </Td>
-                  <Td className="text-muted">{inv.expiresAt ? dateTime(inv.expiresAt) : tr("never")}</Td>
-                  <Td className="text-muted">{relative(inv.createdAt)}</Td>
-                  <Td>
-                    <IconButton title={t("Delete")} onClick={() => remove(inv)}>
-                      <Trash2 className="size-4" />
-                    </IconButton>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
       {creating && <InviteModal onClose={() => setCreating(false)} />}
     </>

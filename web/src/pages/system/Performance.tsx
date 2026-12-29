@@ -82,9 +82,7 @@ function Body({ r, range }: { r: Report; range: Range }) {
 
       <div className="flex flex-wrap gap-4">
         <Card title={t("Response time")} className="min-w-0 flex-[999_1_36rem]" actions={<Legend />}>
-          <div className="p-4">
-            <Chart points={r.points} step={r.stepSeconds} range={range} />
-          </div>
+          <Chart points={r.points} step={r.stepSeconds} range={range} />
         </Card>
         <Card title={t("Where request time goes")} className="min-w-0 flex-[1_1_20rem]">
           <Phases r={r} />
@@ -93,7 +91,7 @@ function Body({ r, range }: { r: Report; range: Range }) {
 
       <Card title={t("Slowest endpoints")} actions={<span className="text-xs text-muted">{t("By total time spent")}</span>}>
         {r.endpoints.length === 0 ? (
-          <p className="p-4 text-sm text-muted">{t("No requests in this range yet.")}</p>
+          <p className="text-sm text-muted">{t("No requests in this range yet.")}</p>
         ) : (
           <Table className="rounded-none border-0">
             <thead>
@@ -245,9 +243,9 @@ function Phases({ r }: { r: Report }) {
   const known = r.phases.filter((p) => p.share > 0.001);
   const rest = Math.max(0, 1 - known.reduce((a, p) => a + p.share, 0));
   const rows = [...known.map((p) => ({ name: phaseNames[p.name] ? t(phaseNames[p.name]) : p.name, share: Math.min(1, p.share) })), { name: t("Everything else"), share: rest }];
-  if (r.summary.requests === 0) return <p className="p-4 text-sm text-muted">{t("No requests in this range yet.")}</p>;
+  if (r.summary.requests === 0) return <p className="text-sm text-muted">{t("No requests in this range yet.")}</p>;
   return (
-    <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3">
       <p className="text-xs text-muted">{t("Share of the time handlers took, from their Server-Timing phases")}</p>
       {rows.map((p) => (
         <div key={p.name} className="flex flex-col gap-1">
@@ -266,7 +264,7 @@ function Phases({ r }: { r: Report }) {
 
 function Rows({ note, rows }: { note?: string; rows: [string, ReactNode][] }) {
   return (
-    <div className="flex flex-col gap-2 p-4 text-sm">
+    <div className="flex flex-col gap-2 text-sm">
       {note && <p className="text-xs text-muted">{note}</p>}
       <dl className="flex flex-col">
         {rows.map(([k, v]) => (

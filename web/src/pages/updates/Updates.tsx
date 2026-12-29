@@ -251,9 +251,9 @@ function Days({ groups, onSeen }: { groups: [string, Update[]][]; onSeen: (item:
       {groups.map(([day, items]) => (
         <section key={day}>
           <h2 className="mb-2 text-sm font-semibold text-muted">{day}</h2>
-          <Card className="divide-y divide-border !p-0">
+          <div className="divide-y divide-border rounded-lg border border-border bg-panel">
             {items.map((item) => <UpdateRow key={`${item.kind}-${item.chapterId || item.seriesId}`} item={item} onSeen={() => onSeen(item)} />)}
-          </Card>
+          </div>
         </section>
       ))}
     </>

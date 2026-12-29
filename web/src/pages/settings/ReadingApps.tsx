@@ -217,45 +217,43 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
       {keys.error && <ErrorBox error={keys.error} />}
       {keys.data?.length === 0 && <p className="text-sm text-muted">{t("No devices yet.")}</p>}
       {!!keys.data?.length && (
-        <div className="overflow-x-auto">
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t("Device")}</Th>
-                {all && <Th>{t("Account")}</Th>}
-                <Th>{t("Key")}</Th>
-                <Th>{t("Languages")}</Th>
-                <Th>{t("Last used")}</Th>
-                <Th>{t("Added")}</Th>
-                <Th />
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t("Device")}</Th>
+              {all && <Th>{t("Account")}</Th>}
+              <Th>{t("Key")}</Th>
+              <Th>{t("Languages")}</Th>
+              <Th>{t("Last used")}</Th>
+              <Th>{t("Added")}</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {keys.data.map((k) => (
+              <tr key={k.id}>
+                <Td className="font-medium">{k.comment || tr("Unnamed")}</Td>
+                {all && <Td className="text-muted">{k.user || "—"}</Td>}
+                <Td>
+                  <Code>{`${k.prefix}…`}</Code>
+                </Td>
+                <Td className="text-muted">
+                  {k.languages?.length ? k.languages.map(languageName).join(" → ") : t("Each language separately")}
+                </Td>
+                <Td className="text-muted">{k.lastUsedAt ? `${relative(k.lastUsedAt)}${k.lastClient ? ` · ${k.lastClient}` : ""}` : tr("never")}</Td>
+                <Td className="text-muted">{relative(k.createdAt)}</Td>
+                <Td className="whitespace-nowrap">
+                  <IconButton title={t("Reading languages")} onClick={() => setLanguagesOf(k)}>
+                    <Languages className="size-4" />
+                  </IconButton>
+                  <IconButton title={t("Revoke key")} onClick={() => setDeleting(k)}>
+                    <Trash2 className="size-4" />
+                  </IconButton>
+                </Td>
               </tr>
-            </thead>
-            <tbody>
-              {keys.data.map((k) => (
-                <tr key={k.id}>
-                  <Td className="font-medium">{k.comment || tr("Unnamed")}</Td>
-                  {all && <Td className="text-muted">{k.user || "—"}</Td>}
-                  <Td>
-                    <Code>{`${k.prefix}…`}</Code>
-                  </Td>
-                  <Td className="text-muted">
-                    {k.languages?.length ? k.languages.map(languageName).join(" → ") : t("Each language separately")}
-                  </Td>
-                  <Td className="text-muted">{k.lastUsedAt ? `${relative(k.lastUsedAt)}${k.lastClient ? ` · ${k.lastClient}` : ""}` : tr("never")}</Td>
-                  <Td className="text-muted">{relative(k.createdAt)}</Td>
-                  <Td className="whitespace-nowrap">
-                    <IconButton title={t("Reading languages")} onClick={() => setLanguagesOf(k)}>
-                      <Languages className="size-4" />
-                    </IconButton>
-                    <IconButton title={t("Revoke key")} onClick={() => setDeleting(k)}>
-                      <Trash2 className="size-4" />
-                    </IconButton>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
       {adding && <AddDeviceModal onClose={() => setAdding(false)} />}
       {languagesOf && <DeviceLanguagesModal device={languagesOf} onClose={() => setLanguagesOf(null)} />}

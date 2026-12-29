@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Download, Music, Plus, Upload, X } from "lucide-react";
+import { ArrowLeft, Music, Plus, Upload, X } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
-import { Badge, Button, ButtonLink, Card, ErrorBox, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
+import { Badge, Button, DownloadLink, ButtonLink, Card, ErrorBox, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { tint, type Mood } from "../../lib/soundtrack/core";
@@ -285,9 +285,7 @@ export function SoundtrackPage() {
         subtitle={series?.displayTitle || series?.title}
         actions={
           <>
-            <a href={apiUrl(`api/v1/series/${id}/soundtrack/export?version=${view === "mine" ? "personal" : "shared"}`)} download className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-panel-2 px-3 text-sm hover:bg-border">
-              <Download className="size-4" aria-hidden="true" /> {t("Export")}
-            </a>
+            <DownloadLink href={apiUrl(`api/v1/series/${id}/soundtrack/export?version=${view === "mine" ? "personal" : "shared"}`)}>{t("Export")}</DownloadLink>
             {canEdit && (
               <Button icon={<Upload className="size-4" />} onClick={() => file.current?.click()}>
                 {t("Import")}
