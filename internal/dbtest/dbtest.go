@@ -40,6 +40,22 @@ func SQLite(t testing.TB) *db.DB {
 // or skips the test when it is unset.
 func Postgres(t testing.TB) *db.DB {
 	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, PostgresDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
+}
+
+// PostgresDSN is the DSN of a new database like Postgres's, dropped when the
+// test ends.
+func PostgresDSN(t testing.TB) string {
+	t.Helper()
 	base := os.Getenv("MANGARR_TEST_POSTGRES")
 	if base == "" {
 		t.Skip("MANGARR_TEST_POSTGRES not set")
@@ -53,21 +69,13 @@ func Postgres(t testing.TB) *db.DB {
 	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name+" TEMPLATE "+postgresTemplate(t, base)); err != nil {
 		t.Fatal(err)
 	}
-	u, _ := url.Parse(base)
-	u.Path = "/" + name
-	d, err := db.Open(ctx, u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
-		_ = d.Close()
 		_, _ = admin.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 		_ = admin.Close()
 	})
-	return d
+	u, _ := url.Parse(base)
+	u.Path = "/" + name
+	return u.String()
 }
 
 // ForEachDialect runs fn as a subtest against SQLite and (if configured) Postgres.

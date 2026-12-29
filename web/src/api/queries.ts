@@ -36,9 +36,10 @@ const fetchSeriesList = () => unwrap(api.GET("/api/v1/series"));
 /**
  * useSeriesList is the library. The last copy this browser saw shows at once
  * while the current one loads, so the library opens without waiting on the
- * server; the answer replaces it as soon as it comes.
+ * server; the answer replaces it as soon as it comes. It is a big answer:
+ * pass enabled where it is only needed some of the time.
  */
-export const useSeriesList = () => {
+export const useSeriesList = (enabled = true) => {
   const { data: auth } = useAuthStatus();
   const name = auth ? `series:${accountKey(auth.account)}` : "";
   return useQuery({
@@ -48,6 +49,7 @@ export const useSeriesList = () => {
       if (name) saveCopy(name, "", list);
       return list;
     },
+    enabled,
     initialData: () => (name ? readCopy<Awaited<ReturnType<typeof fetchSeriesList>>>(name, "") : undefined),
     initialDataUpdatedAt: 0, // always stale: the real list is fetched right away
   });

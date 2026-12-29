@@ -2,13 +2,16 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strconv"
 	"time"
 
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/library"
@@ -109,21 +112,75 @@ type statsRow struct {
 	LastChapter    float64 `bun:"last_chapter"`
 }
 
+type sizeRow struct {
+	SeriesID int64 `bun:"series_id"`
+	Size     int64 `bun:"size"`
+	Saved    int64 `bun:"saved"`
+}
+
+type readsRow struct {
+	SeriesID   int64        `bun:"series_id"`
+	Read       int          `bun:"read_count"`
+	InProgress int          `bun:"in_progress"`
+	LastRead   bun.NullTime `bun:"last_read"`
+}
+
+// seriesStats counts the chapters, files and reading of one series, or of
+// every one (seriesID 0), which is remembered until something changes: it
+// reads every chapter there is. The result is shared, so don't change it.
 func (s *Server) seriesStats(ctx context.Context, seriesID int64) (map[int64]SeriesStats, error) {
-	var rows []statsRow
-	q := s.app.DB.NewSelect().TableExpr("chapters AS c").
-		ColumnExpr("c.series_id").
-		ColumnExpr("COUNT(*) AS chapter_count").
-		ColumnExpr("SUM(CASE WHEN c.monitored THEN 1 ELSE 0 END) AS monitored_count").
-		ColumnExpr("SUM(CASE WHEN c.file_id IS NOT NULL THEN 1 ELSE 0 END) AS file_count").
-		ColumnExpr("SUM(CASE WHEN c.monitored AND c.file_id IS NULL AND c.state <> 'cleaned' THEN 1 ELSE 0 END) AS missing_count").
-		ColumnExpr("SUM(CASE WHEN c.state = 'cleaned' THEN 1 ELSE 0 END) AS cleaned_count").
-		ColumnExpr("MAX(c.number_sort) AS last_chapter").
-		GroupExpr("c.series_id")
+	users := s.statsUsers(ctx)
 	if seriesID > 0 {
-		q = q.Where("c.series_id = ?", seriesID)
+		return s.loadSeriesStats(ctx, seriesID, users)
 	}
-	if err := q.Scan(ctx, &rows); err != nil {
+	return db.Memo(ctx, s.app.DB, fmt.Sprint("api series stats ", users), func(ctx context.Context) (map[int64]SeriesStats, error) {
+		return s.loadSeriesStats(ctx, 0, users)
+	})
+}
+
+func (s *Server) loadSeriesStats(ctx context.Context, seriesID int64, users []int64) (map[int64]SeriesStats, error) {
+	var rows []statsRow
+	var sizes []sizeRow
+	var reads []readsRow
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		q := s.app.DB.NewSelect().TableExpr("chapters AS c").
+			ColumnExpr("c.series_id").
+			ColumnExpr("COUNT(*) AS chapter_count").
+			ColumnExpr("SUM(CASE WHEN c.monitored THEN 1 ELSE 0 END) AS monitored_count").
+			ColumnExpr("SUM(CASE WHEN c.file_id IS NOT NULL THEN 1 ELSE 0 END) AS file_count").
+			ColumnExpr("SUM(CASE WHEN c.monitored AND c.file_id IS NULL AND c.state <> 'cleaned' THEN 1 ELSE 0 END) AS missing_count").
+			ColumnExpr("SUM(CASE WHEN c.state = 'cleaned' THEN 1 ELSE 0 END) AS cleaned_count").
+			ColumnExpr("MAX(c.number_sort) AS last_chapter").
+			GroupExpr("c.series_id")
+		if seriesID > 0 {
+			q = q.Where("c.series_id = ?", seriesID)
+		}
+		return q.Scan(ctx, &rows)
+	})
+	g.Go(func() error {
+		q := s.app.DB.NewSelect().TableExpr("chapter_files").
+			ColumnExpr("series_id, SUM(size) AS size, SUM(CASE WHEN size_original > size THEN size_original - size ELSE 0 END) AS saved").GroupExpr("series_id")
+		if seriesID > 0 {
+			q = q.Where("series_id = ?", seriesID)
+		}
+		return q.Scan(ctx, &sizes)
+	})
+	if len(users) > 0 {
+		g.Go(func() error {
+			q := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").
+				ColumnExpr("rs.series_id").
+				ColumnExpr("COUNT(DISTINCT CASE WHEN rs.completed THEN rs.chapter_id END) AS read_count").
+				ColumnExpr("COUNT(DISTINCT CASE WHEN NOT rs.completed AND rs.page > 0 THEN rs.chapter_id END) AS in_progress").
+				ColumnExpr("MAX(rs.read_at) AS last_read").
+				Where("rs.user_id IN (?)", bun.List(users)).GroupExpr("rs.series_id")
+			if seriesID > 0 {
+				q = q.Where("rs.series_id = ?", seriesID)
+			}
+			return q.Scan(ctx, &reads)
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	out := map[int64]SeriesStats{}
@@ -131,45 +188,10 @@ func (s *Server) seriesStats(ctx context.Context, seriesID int64) (map[int64]Ser
 		out[r.SeriesID] = SeriesStats{ChapterCount: r.ChapterCount, MonitoredCount: r.MonitoredCount, FileCount: r.FileCount,
 			MissingCount: r.MissingCount, CleanedCount: r.CleanedCount, LastChapter: r.LastChapter}
 	}
-	var sizes []struct {
-		SeriesID int64 `bun:"series_id"`
-		Size     int64 `bun:"size"`
-		Saved    int64 `bun:"saved"`
-	}
-	sq := s.app.DB.NewSelect().TableExpr("chapter_files").
-		ColumnExpr("series_id, SUM(size) AS size, SUM(CASE WHEN size_original > size THEN size_original - size ELSE 0 END) AS saved").GroupExpr("series_id")
-	if seriesID > 0 {
-		sq = sq.Where("series_id = ?", seriesID)
-	}
-	if err := sq.Scan(ctx, &sizes); err != nil {
-		return nil, err
-	}
 	for _, sz := range sizes {
 		st := out[sz.SeriesID]
 		st.SizeOnDisk, st.SpaceSaved = sz.Size, sz.Saved
 		out[sz.SeriesID] = st
-	}
-	users := s.statsUsers(ctx)
-	if len(users) == 0 {
-		return out, nil
-	}
-	var reads []struct {
-		SeriesID   int64        `bun:"series_id"`
-		Read       int          `bun:"read_count"`
-		InProgress int          `bun:"in_progress"`
-		LastRead   bun.NullTime `bun:"last_read"`
-	}
-	rq := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").
-		ColumnExpr("rs.series_id").
-		ColumnExpr("COUNT(DISTINCT CASE WHEN rs.completed THEN rs.chapter_id END) AS read_count").
-		ColumnExpr("COUNT(DISTINCT CASE WHEN NOT rs.completed AND rs.page > 0 THEN rs.chapter_id END) AS in_progress").
-		ColumnExpr("MAX(rs.read_at) AS last_read").
-		Where("rs.user_id IN (?)", bun.List(users)).GroupExpr("rs.series_id")
-	if seriesID > 0 {
-		rq = rq.Where("rs.series_id = ?", seriesID)
-	}
-	if err := rq.Scan(ctx, &reads); err != nil {
-		return nil, err
 	}
 	for _, r := range reads {
 		st := out[r.SeriesID]

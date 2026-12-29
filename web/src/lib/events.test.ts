@@ -36,4 +36,29 @@ describe("task schedule live updates", () => {
       [{ queryKey: ["tasks"] }], [{ queryKey: ["settings", "readsync"] }],
     ]);
   });
+
+  it("spaces out refreshes of the library while chapters keep arriving", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", Stream);
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("window", { setTimeout, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const count = (key: string) => hooks.invalidateQueries.mock.calls.filter(([q]) => q.queryKey[0] === key).length;
+    useLiveUpdates(true);
+    Stream.current.changed("queue");
+    vi.advanceTimersByTime(400);
+    expect([count("series"), count("queue")]).toEqual([1, 1]); // the first change shows right away
+    for (let i = 0; i < 9; i++) {
+      Stream.current.changed("queue");
+      vi.advanceTimersByTime(500);
+    }
+    expect(count("series")).toBe(1);
+    expect(count("queue")).toBeGreaterThan(5); // small lists keep up
+    vi.advanceTimersByTime(5000);
+    expect(count("series")).toBe(2); // the last change isn't lost
+    vi.advanceTimersByTime(20_000);
+    expect(count("series")).toBe(2);
+    Stream.current.changed("series");
+    vi.advanceTimersByTime(400);
+    expect(count("series")).toBe(3); // after a quiet spell, right away again
+  });
 });

@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/naming"
 )
@@ -214,36 +218,47 @@ type titleCount struct {
 // titleCounts counts, per work, the chapters of the given editions by
 // number: how many there are, how many have a file in some language, and how
 // many the counted readers finished or started.
+//
+// Like seriesStats it is remembered until something changes, and shared.
 func (s *Server) titleCounts(ctx context.Context, editions []int64) (map[int64]titleCount, error) {
-	out := map[int64]titleCount{}
 	if len(editions) == 0 {
-		return out, nil
+		return map[int64]titleCount{}, nil
 	}
-	var rows []titleCount
-	if err := s.app.DB.NewSelect().TableExpr("chapters AS c").Join("JOIN series AS s ON s.id = c.series_id").
-		ColumnExpr("s.work_id").
-		ColumnExpr("COUNT(DISTINCT c.number_key) AS chapters").
-		ColumnExpr("COUNT(DISTINCT CASE WHEN c.file_id IS NOT NULL THEN c.number_key END) AS files").
-		Where("c.series_id IN (?)", bun.List(editions)).GroupExpr("s.work_id").Scan(ctx, &rows); err != nil {
+	editions = slices.Sorted(slices.Values(editions)) // they come in no fixed order
+	readers := s.statsUsers(ctx)
+	return db.Memo(ctx, s.app.DB, fmt.Sprint("api title counts ", readers, editions), func(ctx context.Context) (map[int64]titleCount, error) {
+		return s.loadTitleCounts(ctx, editions, readers)
+	})
+}
+
+func (s *Server) loadTitleCounts(ctx context.Context, editions, readers []int64) (map[int64]titleCount, error) {
+	var rows, reads []titleCount
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		return s.app.DB.NewSelect().TableExpr("chapters AS c").Join("JOIN series AS s ON s.id = c.series_id").
+			ColumnExpr("s.work_id").
+			ColumnExpr("COUNT(DISTINCT c.number_key) AS chapters").
+			ColumnExpr("COUNT(DISTINCT CASE WHEN c.file_id IS NOT NULL THEN c.number_key END) AS files").
+			Where("c.series_id IN (?)", bun.List(editions)).GroupExpr("s.work_id").Scan(ctx, &rows)
+	})
+	if len(readers) > 0 {
+		g.Go(func() error {
+			return s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").
+				Join("JOIN chapters AS c ON c.id = rs.chapter_id").Join("JOIN series AS s ON s.id = rs.series_id").
+				ColumnExpr("s.work_id").
+				ColumnExpr("COUNT(DISTINCT CASE WHEN rs.completed THEN c.number_key END) AS read_count").
+				ColumnExpr("COUNT(DISTINCT CASE WHEN NOT rs.completed AND rs.page > 0 THEN c.number_key END) AS in_progress").
+				Where("rs.series_id IN (?) AND rs.user_id IN (?)", bun.List(editions), bun.List(readers)).GroupExpr("s.work_id").Scan(ctx, &reads)
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
+	out := map[int64]titleCount{}
 	for _, r := range rows {
 		out[r.WorkID] = r
 	}
-	readers := s.statsUsers(ctx)
-	if len(readers) == 0 {
-		return out, nil
-	}
-	rows = nil
-	if err := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").
-		Join("JOIN chapters AS c ON c.id = rs.chapter_id").Join("JOIN series AS s ON s.id = rs.series_id").
-		ColumnExpr("s.work_id").
-		ColumnExpr("COUNT(DISTINCT CASE WHEN rs.completed THEN c.number_key END) AS read_count").
-		ColumnExpr("COUNT(DISTINCT CASE WHEN NOT rs.completed AND rs.page > 0 THEN c.number_key END) AS in_progress").
-		Where("rs.series_id IN (?) AND rs.user_id IN (?)", bun.List(editions), bun.List(readers)).GroupExpr("s.work_id").Scan(ctx, &rows); err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
+	for _, r := range reads {
 		t := out[r.WorkID]
 		t.Read, t.InProgress = r.Read, r.InProgress
 		out[r.WorkID] = t

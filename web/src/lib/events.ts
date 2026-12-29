@@ -36,6 +36,16 @@ const map: Record<string, string[][]> = {
   messenger: [["me-messenger"]],
 };
 
+/** SETTLE is how long a change waits for others, to refresh once for all of them. */
+const SETTLE = 400;
+/**
+ * BUSY_GAP is the least time between two refreshes of the big lists below.
+ * Chapters arriving one after another would otherwise reload the whole
+ * library each time, before the last reload has even finished.
+ */
+const BUSY_GAP = 5000;
+const big = new Set(["series", "wanted", "calendar", "discover", "updates"]);
+
 type Listener = (type: string, payload: unknown) => void;
 const listeners = new Set<Listener>();
 
@@ -74,10 +84,32 @@ export function useLiveUpdates(enabled: boolean) {
     if (!enabled) return;
     const pending = new Map<string, string[]>();
     let timer: number | undefined;
+    const refreshed = new Map<string, number>(); // when each big list last was
     const flush = () => {
       timer = undefined;
-      for (const key of pending.values()) qc.invalidateQueries({ queryKey: key });
-      pending.clear();
+      const now = Date.now();
+      let next = Infinity;
+      for (const [name, key] of pending) {
+        const wait = big.has(name) ? (refreshed.get(name) ?? -Infinity) + BUSY_GAP - now : 0;
+        if (wait > 0) {
+          next = Math.min(next, wait);
+          continue;
+        }
+        pending.delete(name);
+        if (big.has(name)) refreshed.set(name, now);
+        void qc.invalidateQueries({ queryKey: key });
+      }
+      if (next < Infinity) schedule(next);
+    };
+    let due = 0;
+    const schedule = (wait: number) => {
+      const at = Date.now() + wait;
+      if (timer !== undefined) {
+        if (due <= at) return;
+        clearTimeout(timer);
+      }
+      due = at;
+      timer = window.setTimeout(flush, wait);
     };
     let opened = false;
     let interrupted = false;
@@ -104,7 +136,7 @@ export function useLiveUpdates(enabled: boolean) {
         try {
           const e = JSON.parse((ev as MessageEvent).data);
           for (const key of map[e.payload?.name] ?? []) pending.set(key.join("/"), key);
-          if (!timer) timer = window.setTimeout(flush, 400);
+          if (pending.size) schedule(SETTLE);
         } catch {
           /* ignore */
         }

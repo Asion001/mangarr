@@ -2,11 +2,13 @@ package reading
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
 	"github.com/uptrace/bun"
 
+	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -19,7 +21,22 @@ type NextUp struct {
 // OnDeck lists, for each series the reader has started and not finished,
 // the first unread chapter after the last one read, most recently read
 // series first.
+//
+// It is remembered until something changes, since it reads every chapter of
+// the series started; callers get their own list of shared items.
 func (s *Service) OnDeck(ctx context.Context, userID int64) ([]NextUp, error) {
+	key := fmt.Sprintf("on deck %d %q", userID, languagesOf(ctx))
+	if sc := scopeOf(ctx); sc != nil {
+		key += fmt.Sprintf(" %+v", *sc)
+	}
+	list, err := db.Memo(ctx, s.DB, key, func(ctx context.Context) ([]NextUp, error) { return s.onDeck(ctx, userID) })
+	if err != nil {
+		return nil, err
+	}
+	return append(make([]NextUp, 0, len(list)), list...), nil
+}
+
+func (s *Service) onDeck(ctx context.Context, userID int64) ([]NextUp, error) {
 	series, err := s.AllSeries(ctx, userID, 0)
 	if err != nil {
 		return nil, err

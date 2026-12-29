@@ -38,6 +38,15 @@ type DB struct {
 	Kind Dialect
 	// Path is the SQLite file path (empty for Postgres).
 	Path string
+
+	memos *memos // see Memo
+}
+
+// newDB is a DB whose changes Memo hears about.
+func newDB(d *bun.DB, kind Dialect, path string) *DB {
+	m := &memos{}
+	d.AddQueryHook(changeHook{m})
+	return &DB{DB: d, Kind: kind, Path: path, memos: m}
 }
 
 // Open parses a DSN of the form "sqlite:///path/file.db" or
@@ -79,7 +88,7 @@ func openSQLite(ctx context.Context, path string) (*DB, error) {
 	if err := sqldb.PingContext(ctx); err != nil {
 		return nil, fmt.Errorf("open sqlite %s: %w", path, err)
 	}
-	return &DB{DB: bun.NewDB(sqldb, sqlitedialect.New()), Kind: SQLite, Path: path}, nil
+	return newDB(bun.NewDB(sqldb, sqlitedialect.New()), SQLite, path), nil
 }
 
 func openPostgres(ctx context.Context, dsn string) (*DB, error) {
@@ -94,7 +103,7 @@ func openPostgres(ctx context.Context, dsn string) (*DB, error) {
 	if err := sqldb.PingContext(ctx); err != nil {
 		return nil, fmt.Errorf("open postgres %s: %w", redact(dsn), err)
 	}
-	return &DB{DB: bun.NewDB(sqldb, pgdialect.New()), Kind: Postgres}, nil
+	return newDB(bun.NewDB(sqldb, pgdialect.New()), Postgres, ""), nil
 }
 
 // BaselineVersion is the schema version of migrations/*/00040_baseline.sql,

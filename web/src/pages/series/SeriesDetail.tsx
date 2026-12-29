@@ -35,7 +35,6 @@ import { useSpotifyReturn } from "../../lib/soundtrack/spotify";
 export function SeriesDetail() {
   const id = Number(useParams().id);
   const { data: s, isLoading, error } = useSeries(id);
-  const { data: library } = useSeriesList();
   const { data: chapters } = useChapters(id);
   useDocumentTitle(s?.displayTitle || s?.title);
   const back = useBack("/");
@@ -59,6 +58,7 @@ export function SeriesDetail() {
   const [showDesc, setShowDesc] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [grouping, setGrouping] = useState(false);
+  const { data: library } = useSeriesList(manage && grouping); // for its suggestions
   const [groupTarget, setGroupTarget] = useState<Series | null>(null);
   const [groupBusy, setGroupBusy] = useState(false);
   const [addingLang, setAddingLang] = useState(false);
