@@ -24,7 +24,7 @@ export function LogsPage() {
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(`Copied ${data?.length ?? 0} entries`);
+      toast.success(t("Copied {count} entries", { count: data?.length ?? 0 }));
     } catch (e) {
       toast.fromError(e, tr("Copy failed"));
     }
@@ -59,7 +59,7 @@ export function LogsPage() {
               href={apiUrl("api/v1/system/logs/download", { file: f.name })}
               download
               className="inline-flex items-center gap-1 rounded-md border border-border bg-panel px-2 py-1 hover:bg-panel-2"
-              title={`updated ${relative(f.modified)}`}
+              title={t("updated {when}", { when: relative(f.modified) })}
             >
               <FileText className="size-3.5" /> {f.name} <span className="text-muted">{bytes(f.size)}</span>
             </a>

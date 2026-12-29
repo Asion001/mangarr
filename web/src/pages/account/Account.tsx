@@ -74,7 +74,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title={t("My account")} subtitle={
-          account?.kind === "user" ? `Signed in as ${account.username}` : account?.kind === "anonymous" ? tr("Logins are turned off (MANGARR_AUTH_DISABLED)") : tr("Signed in with the API key")
+          account?.kind === "user" ? t("Signed in as {name}", { name: account.username }) : account?.kind === "anonymous" ? tr("Logins are turned off (MANGARR_AUTH_DISABLED)") : tr("Signed in with the API key")
         } />
       <div className="flex flex-col gap-6">
         <InterfaceCard />
@@ -196,7 +196,7 @@ function PasswordCard() {
     e.preventDefault();
     setError(null);
     if (password !== confirm) {
-      setError(new Error("The new passwords don't match"));
+      setError(new Error(t("The new passwords don't match")));
       return;
     }
     setSaving(true);
@@ -337,10 +337,10 @@ function LibraryAccountsCard() {
                 <div className="text-xs text-muted">
                   {srv.linked ? (
                     <>{t("Linked as") + " "}{srv.linked.externalUser || tr("you")}
-                      {srv.linked.lastSyncAt && ` · synced ${relative(srv.linked.lastSyncAt)}`}
+                      {srv.linked.lastSyncAt && ` · ${t("synced {when}", { when: relative(srv.linked.lastSyncAt) })}`}
                       {srv.linked.live && " · "}
                       {srv.linked.live && (srv.linked.live.connected ? (
-                        <Badge tone="ok" title={srv.linked.live.lastEventAt ? `last change ${relative(srv.linked.live.lastEventAt)}` : tr("connected")}>{t("live")}</Badge>
+                        <Badge tone="ok" title={srv.linked.live.lastEventAt ? t("last change {when}", { when: relative(srv.linked.live.lastEventAt) }) : tr("connected")}>{t("live")}</Badge>
                       ) : (
                         <Badge tone="warn" title={srv.linked.live.error || tr("connecting")}>{t("reconnecting")}</Badge>
                       ))}

@@ -1,4 +1,4 @@
-import { t } from "../../lib/i18n/core";
+import { label, t } from "../../lib/i18n/core";
 import { LanguageList } from "../../components/LanguageChooser";
 import { Link } from "react-router";
 import { type S } from "../../api/client";
@@ -116,7 +116,7 @@ export function SearchSettingsPage() {
                 </Select>
               </Field>
               {throttleFields.map((f) => (
-                <Field key={f.key} label={f.label} help={f.help} env={doc.lock(`throttle.${f.key}`)}>
+                <Field key={f.key} label={label(f.label)} help={f.help && label(f.help)} env={doc.lock(`throttle.${f.key}`)}>
                   <Input
                     type="number"
                     min={0}

@@ -61,8 +61,8 @@ export function Facts({ series: s, manage }: { series: Series; manage: boolean }
       {readers.length > 0 && row(t("Readers"), (
         <span className="flex flex-col gap-0.5">
           {readers.map((r) => (
-            <span key={r.userId} title={r.lastReadAt ? `last read ${relative(r.lastReadAt)}` : undefined}>
-              {`${r.name}: `}{r.read}/{s.stats.chapterCount}{" " + t("read")}{r.inProgress > 0 && `, ${r.inProgress} started`}
+            <span key={r.userId} title={r.lastReadAt ? t("last read {when}", { when: relative(r.lastReadAt) }) : undefined}>
+              {`${r.name}: `}{r.read}/{s.stats.chapterCount}{" " + t("read")}{r.inProgress > 0 && `, ${t("{count} started", { count: r.inProgress })}`}
             </span>
           ))}
         </span>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { basePath } from "../../api/client";
+import { t } from "../../lib/i18n/core";
 import { useToast } from "../../lib/toast";
 
 type Doc = "media" | "downloads" | "cleanup" | "duplicates" | "metadata" | "readsync" | "general" | "sources" | "schedule" | "reading" | "sso" | "appearance" | "messenger" | "sound";
@@ -32,9 +33,9 @@ export function useSettingsDoc<T extends object>(name: Doc) {
         throw new Error(body.detail || body.title || `HTTP ${r.status}`);
       }
       qc.invalidateQueries({ queryKey: ["settings", name] });
-      toast.success("Settings saved");
+      toast.success(t("Settings saved"));
     } catch (e) {
-      toast.fromError(e, "Could not save settings");
+      toast.fromError(e, t("Could not save settings"));
     } finally {
       setSaving(false);
     }

@@ -168,7 +168,7 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
   const sel = [...selected];
   return (
     <Card
-      title={`Chapters (${data?.length ?? 0})`}
+      title={t("Chapters ({count})", { count: data?.length ?? 0 })}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {manage && sel.length > 0 ? (

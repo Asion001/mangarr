@@ -73,7 +73,7 @@ export function RenameModal({
             loading={applying}
             disabled={!files && !dirs}
             onClick={apply}
-          >{t("Rename") + " "}{files}{" " + t("files")}{dirs ? ` and ${dirs} folders` : ""}
+          >{t("Rename") + " "}{files}{" " + t("files")}{dirs ? ` ${t("and {count} folders", { count: dirs })}` : ""}
           </Button>
         </>
       }
@@ -398,7 +398,7 @@ export function MassEditBar({
         <Modal
           open
           onClose={() => setMoving(false)}
-          title={`Move ${ids.length} series`}
+          title={t("Move {count} series", { count: ids.length })}
           footer={
             <>
               <Button onClick={() => setMoving(false)}>{t("Cancel")}</Button>

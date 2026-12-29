@@ -1,4 +1,4 @@
-import { t } from "../../lib/i18n/core";
+import { label as translateLabel, t } from "../../lib/i18n/core";
 import { workerJob } from "../../lib/names";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -280,7 +280,7 @@ export function WorkersPage() {
         <Modal
           open
           onClose={() => setRemoving(null)}
-          title={`Remove ${removing.name}?`}
+          title={t("Remove {name}?", { name: removing.name })}
           footer={
             <>
               <Button onClick={() => setRemoving(null)}>{t("Cancel")}</Button>
@@ -462,7 +462,7 @@ function BusyList({ busy }: { busy: Busy[] }) {
         <div className="text-xs text-fg">{t("{count} tasks", { count: busy.length })}: {kinds.map(([k, n]) => `${n} ${workerJob(k)}`).join(", ")}</div>
       )}
       {shown.map((b) => (
-        <div key={b.taskId} className="flex items-center gap-2 text-xs" title={`${b.series || "?"}${b.chapter ? ` ch. ${b.chapter}` : ""} · ${bytes(b.bytesIn)}`}>
+        <div key={b.taskId} className="flex items-center gap-2 text-xs" title={`${b.series || "?"}${b.chapter ? ` ${t("ch. {number}", { number: b.chapter })}` : ""} · ${bytes(b.bytesIn)}`}>
           <span className="w-16 shrink-0 text-muted">{workerJob(b.kind)}</span>
           <span className="min-w-0 flex-1 truncate text-fg">{b.series || "?"}{b.chapter && ` ${b.chapter}`}</span>
           {b.pagesDone > 0 && b.pagesTotal > 0 ? (
@@ -490,13 +490,13 @@ function RoleChip({ label, help, on, onClick }: { label: string; help: string; o
   return (
     <button
       type="button"
-      title={help}
+      title={translateLabel(help)}
       disabled={!onClick}
       aria-pressed={on}
       onClick={onClick}
       className={`rounded border px-2 py-0.5 text-xs disabled:cursor-default ${on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted enabled:hover:text-fg"}`}
     >
-      {label}
+      {translateLabel(label)}
     </button>
   );
 }
@@ -584,8 +584,8 @@ function AddWorker({ onClose, onCreated }: { onClose: () => void; onCreated: (na
                 onChange={(e) => setPicked(e.target.checked ? [...picked, r.key] : picked.filter((x) => x !== r.key))}
               />
               <span>
-                {r.label}
-                <span className="block text-xs text-muted">{r.help}</span>
+                {translateLabel(r.label)}
+                <span className="block text-xs text-muted">{translateLabel(r.help)}</span>
               </span>
             </label>
           ))}
@@ -598,7 +598,7 @@ function AddWorker({ onClose, onCreated }: { onClose: () => void; onCreated: (na
 function IssuedKey({ name, value, onClose }: { name: string; value: string; onClose: () => void }) {
   const toast = useToast();
   return (
-    <Modal open onClose={onClose} title={`Key for ${name}`} footer={<Button variant="primary" onClick={onClose}>{t("Done")}</Button>}>
+    <Modal open onClose={onClose} title={t("Key for {name}", { name })} footer={<Button variant="primary" onClick={onClose}>{t("Done")}</Button>}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">{t("Copy it now: only its hash is kept here, so this is the one time it can be read.")}</p>
         <div className="flex items-center gap-2">

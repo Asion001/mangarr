@@ -22,9 +22,9 @@ export function WantedPage() {
     <>
       <PageHeader
         title={t("Wanted")}
-        subtitle={data ? `${data.total} monitored chapters are missing` : undefined}
+        subtitle={data ? t("Monitored chapters missing: {count}", { count: data.total }) : undefined}
         actions={
-          <Button icon={<Search className="size-4" />} onClick={() => push.mutate({ name: "SearchMissing", label: "Searching all missing chapters" })}>{t("Search all")}</Button>
+          <Button icon={<Search className="size-4" />} onClick={() => push.mutate({ name: "SearchMissing", label: t("Searching all missing chapters") })}>{t("Search all")}</Button>
         }
       />
       {isLoading && <Loading />}
@@ -62,7 +62,7 @@ export function WantedPage() {
                   <Td className="text-right">
                     <IconButton
                       title={t("Search")}
-                      onClick={() => push.mutate({ name: "SearchMissing", body: { seriesId: c.seriesId, chapterIds: [c.id], explicit: true }, label: `Searching ch. ${c.number}` })}
+                      onClick={() => push.mutate({ name: "SearchMissing", body: { seriesId: c.seriesId, chapterIds: [c.id], explicit: true }, label: t("Searching ch. {number}", { number: c.number }) })}
                     >
                       <Search className="size-4" />
                     </IconButton>

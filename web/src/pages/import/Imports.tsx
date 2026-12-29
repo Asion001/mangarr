@@ -26,7 +26,7 @@ export function statusTone(s: string) {
 }
 
 export function statusLabel(s: string) {
-  return { mapping: "matching", review: "ready to import", running: "importing", done: "done", failed: "failed" }[s] ?? s;
+  return { mapping: t("being matched"), review: t("ready to import"), running: t("importing"), done: t("done"), failed: t("failed") }[s] ?? s;
 }
 
 /** ImportsPage uploads backups of other apps and lists earlier imports. */
@@ -136,7 +136,7 @@ export function ImportsPage() {
       <Confirm
         open={!!del}
         title={t("Delete import?")}
-        message="The import and its matches are removed. Series it already added stay in the library."
+        message={t("The import and its matches are removed. Series it already added stay in the library.")}
         confirmLabel={t("Delete")}
         danger
         onClose={() => setDel(null)}

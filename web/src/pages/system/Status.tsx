@@ -1,5 +1,5 @@
 import { sizeChange, sizeChangeLabel, throughput, signedBytes } from "../../lib/processingMetrics";
-import { t as tr, t } from "../../lib/i18n/core";
+import { label, t as tr, t } from "../../lib/i18n/core";
 import { commandStatus, taskName, triggerText } from "../../lib/names";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -158,7 +158,7 @@ function CacheCard() {
       <div className="mb-3 flex flex-col gap-1 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>{t("Images on disk:") + " "}<b>{bytes(data.imageBytes)}</b>
-            {data.imageMaxBytes > 0 ? ` of ${bytes(data.imageMaxBytes)} limit` : tr(" (no limit)")}
+            {data.imageMaxBytes > 0 ? ` ${t("of {size} limit", { size: bytes(data.imageMaxBytes) })}` : tr(" (no limit)")}
           </span>
           <span className="text-xs text-muted">{t("oldest images are removed above the limit (Settings → General)")}</span>
         </div>
@@ -189,7 +189,7 @@ function CacheCard() {
           </tr>
           {data.images.map((b) => (
             <tr key={b.name}>
-              <Td>{imageLabels[b.name] ?? b.name}</Td>
+              <Td>{label(imageLabels[b.name] ?? b.name)}</Td>
               <Td>{b.files}</Td>
               <Td>{bytes(b.bytes)}</Td>
               <Td>{b.files > 0 ? bytes(b.bytes / b.files) : "—"}</Td>
@@ -271,7 +271,7 @@ function ProcessingCard() {
         <Stat
           label={t("Waiting")}
           value={data.pending > 0 ? `${data.pending} ch · ${data.pendingPages.toLocaleString()} p` : "0"}
-          hint={data.failed > 0 ? `${data.failed} gave up` : undefined}
+          hint={data.failed > 0 ? t("{count} gave up", { count: data.failed }) : undefined}
         />
         <Stat label={t("Speed (last day)")} value={data.pagesPerMinute > 0 ? throughput(data.pagesPerMinute,60) : "—"} />
         <Stat label={t("Backlog done in")} value={data.etaSeconds > 0 ? `~${eta(data.etaSeconds)}` : "—"} />

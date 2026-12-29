@@ -32,7 +32,7 @@ export function useChapterActions(seriesId: number) {
   const search = useCallback(async (ids: number[]) => {
     try {
       await unwrap(api.POST("/api/v1/series/{id}/search", { params: { path: { id: seriesId } }, body: { chapterIds: ids } }));
-      toast.info(`Searching ${ids.length} chapter${ids.length === 1 ? "" : "s"}`);
+      toast.info(t("Searching chapters: {count}", { count: ids.length }));
     } catch (e) {
       toast.fromError(e);
     }
@@ -40,7 +40,7 @@ export function useChapterActions(seriesId: number) {
   const restore = useCallback(async (c: Chapter) => {
     try {
       await unwrap(api.POST("/api/v1/chapters/{id}/restore", { params: { path: { id: c.id } } }));
-      toast.info(`Restoring chapter ${c.number}`);
+      toast.info(t("Restoring chapter {number}", { number: c.number }));
       refresh();
     } catch (e) {
       toast.fromError(e);
@@ -80,7 +80,7 @@ export function useChapterActions(seriesId: number) {
     if (jobIDs.length === 0) return;
     try {
       const result = await unwrap(api.POST("/api/v1/queue/bulk", { body: { action, ids: jobIDs } }));
-      toast.success(`${result.affected} ${result.affected === 1 ? "queue entry" : "queue entries"} updated`);
+      toast.success(t("Queue entries updated: {count}", { count: result.affected }));
       refreshQueue();
     } catch (e) {
       toast.fromError(e);
@@ -90,7 +90,7 @@ export function useChapterActions(seriesId: number) {
     try {
       // force: "again" includes chapters already processed with the current settings
       await unwrap(api.POST("/api/v1/commands", { body: { name: "ProcessExisting", body: { seriesId, chapterIds: ids, force: true } } }));
-      toast.info(`Queued processing for ${ids.length} chapter${ids.length === 1 ? "" : "s"}`);
+      toast.info(t("Chapters queued for processing: {count}", { count: ids.length }));
       refreshQueue();
     } catch (e) {
       toast.fromError(e);

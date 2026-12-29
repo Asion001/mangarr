@@ -14126,5 +14126,537 @@
   "mangarr forgets {name} and how to reach it. The folder or bucket itself is left alone.": {
     "ru": "mangarr забудет {name} и способ подключения. Сама папка или бакет останутся нетронутыми.",
     "uk": "mangarr забуде {name} і спосіб підключення. Сама тека чи бакет залишаться недоторканими."
+  },
+  "Set by environment variable {env}; change it in your container config.": {
+    "ru": "Задано переменной окружения {env}; измените её в настройках контейнера.",
+    "uk": "Задано змінною середовища {env}; змініть її в налаштуваннях контейнера."
+  },
+  "Cleanup done": {
+    "ru": "Очистка завершена",
+    "uk": "Очищення завершено"
+  },
+  "The new passwords don't match": {
+    "ru": "Новые пароли не совпадают",
+    "uk": "Нові паролі не збігаються"
+  },
+  "The passwords don't match": {
+    "ru": "Пароли не совпадают",
+    "uk": "Паролі не збігаються"
+  },
+  "synced {when}": {
+    "ru": "синхронизировано {when}",
+    "uk": "синхронізовано {when}"
+  },
+  "last change {when}": {
+    "ru": "последнее изменение {when}",
+    "uk": "остання зміна {when}"
+  },
+  "Monitored chapters missing: {count}": {
+    "ru": "Отсутствует отслеживаемых глав: {count}",
+    "uk": "Бракує відстежуваних розділів: {count}"
+  },
+  "Searching all missing chapters": {
+    "ru": "Поиск всех отсутствующих глав",
+    "uk": "Пошук усіх відсутніх розділів"
+  },
+  "Searching ch. {number}": {
+    "ru": "Поиск главы {number}",
+    "uk": "Пошук розділу {number}"
+  },
+  "Ready": {
+    "ru": "Готово к импорту",
+    "uk": "Готово до імпорту"
+  },
+  "Needs review": {
+    "ru": "Нужна проверка",
+    "uk": "Потрібна перевірка"
+  },
+  "Needs extension": {
+    "ru": "Нужно расширение",
+    "uk": "Потрібне розширення"
+  },
+  "converted link": {
+    "ru": "преобразованная ссылка",
+    "uk": "перетворене посилання"
+  },
+  "link checked": {
+    "ru": "ссылка проверена",
+    "uk": "посилання перевірено"
+  },
+  "title {pct}%": {
+    "ru": "название {pct}%",
+    "uk": "назва {pct}%"
+  },
+  "tracker id": {
+    "ru": "ID трекера",
+    "uk": "ID трекера"
+  },
+  "tracker id (converted)": {
+    "ru": "ID трекера (преобразован)",
+    "uk": "ID трекера (перетворено)"
+  },
+  "Matching again": {
+    "ru": "Повторное сопоставление",
+    "uk": "Повторне зіставлення"
+  },
+  "Installing extensions": {
+    "ru": "Установка расширений",
+    "uk": "Встановлення розширень"
+  },
+  "Import started": {
+    "ru": "Импорт начат",
+    "uk": "Імпорт розпочато"
+  },
+  "Source for {title}": {
+    "ru": "Источник: {title}",
+    "uk": "Джерело: {title}"
+  },
+  "Import {count} manga?": {
+    "ru": "Импортировать мангу ({count})?",
+    "uk": "Імпортувати манґу ({count})?"
+  },
+  "{count} that failed before are retried.": {
+    "ru": "Повторная попытка для неудавшихся: {count}.",
+    "uk": "Повторна спроба для невдалих: {count}."
+  },
+  "Import {title}": {
+    "ru": "Импортировать: {title}",
+    "uk": "Імпортувати: {title}"
+  },
+  "The import and its matches are removed. Series it already added stay in the library.": {
+    "ru": "Импорт и его сопоставления будут удалены. Уже добавленные серии останутся в библиотеке.",
+    "uk": "Імпорт і його зіставлення буде видалено. Уже додані серії залишаться в бібліотеці."
+  },
+  "ready to import": {
+    "ru": "готов к импорту",
+    "uk": "готовий до імпорту"
+  },
+  "Fit screen": {
+    "ru": "По экрану",
+    "uk": "За екраном"
+  },
+  "Fit width": {
+    "ru": "По ширине",
+    "uk": "За шириною"
+  },
+  "Fit height": {
+    "ru": "По высоте",
+    "uk": "За висотою"
+  },
+  "One": {
+    "ru": "Одна",
+    "uk": "Одна"
+  },
+  "Two": {
+    "ru": "Две",
+    "uk": "Дві"
+  },
+  "Two on wide screens": {
+    "ru": "Две на широких экранах",
+    "uk": "Дві на широких екранах"
+  },
+  "L-shaped": {
+    "ru": "Г-образные",
+    "uk": "Г-подібні"
+  },
+  "Kindle-ish": {
+    "ru": "Как на Kindle",
+    "uk": "Як на Kindle"
+  },
+  "Edges": {
+    "ru": "По краям",
+    "uk": "По краях"
+  },
+  "Left and right": {
+    "ru": "Слева и справа",
+    "uk": "Ліворуч і праворуч"
+  },
+  "Black": {
+    "ru": "Чёрный",
+    "uk": "Чорний"
+  },
+  "Gray": {
+    "ru": "Серый",
+    "uk": "Сірий"
+  },
+  "White": {
+    "ru": "Белый",
+    "uk": "Білий"
+  },
+  "To handle": {
+    "ru": "На рассмотрении",
+    "uk": "На розгляді"
+  },
+  "Request a series": {
+    "ru": "Запросить серию",
+    "uk": "Запросити серію"
+  },
+  "Request {title}": {
+    "ru": "Запросить: {title}",
+    "uk": "Запросити: {title}"
+  },
+  "Decline {title}": {
+    "ru": "Отклонить: {title}",
+    "uk": "Відхилити: {title}"
+  },
+  "by {name}": {
+    "ru": "({name})",
+    "uk": "({name})"
+  },
+  "Link {title} to a series": {
+    "ru": "Привязать к серии: {title}",
+    "uk": "Прив'язати до серії: {title}"
+  },
+  "Chapter {number}: download decision": {
+    "ru": "Глава {number}: решение о загрузке",
+    "uk": "Розділ {number}: рішення про завантаження"
+  },
+  "read {when}": {
+    "ru": "прочитано {when}",
+    "uk": "прочитано {when}"
+  },
+  "page {page}": {
+    "ru": "страница {page}",
+    "uk": "сторінка {page}"
+  },
+  "Chapters ({count})": {
+    "ru": "Главы ({count})",
+    "uk": "Розділи ({count})"
+  },
+  "last read {when}": {
+    "ru": "последнее чтение {when}",
+    "uk": "останнє читання {when}"
+  },
+  "Read {title} ch. {number}": {
+    "ru": "Читать: {title}, глава {number}",
+    "uk": "Читати: {title}, розділ {number}"
+  },
+  "Location updated": {
+    "ru": "Расположение обновлено",
+    "uk": "Розташування оновлено"
+  },
+  "and {count} folders": {
+    "ru": "и папок: {count}",
+    "uk": "і тек: {count}"
+  },
+  "Move {count} series": {
+    "ru": "Перенести серии ({count})",
+    "uk": "Перенести серії ({count})"
+  },
+  "Refreshing sources": {
+    "ru": "Обновление источников",
+    "uk": "Оновлення джерел"
+  },
+  "Searching missing chapters": {
+    "ru": "Поиск отсутствующих глав",
+    "uk": "Пошук відсутніх розділів"
+  },
+  "Refreshing metadata": {
+    "ru": "Обновление метаданных",
+    "uk": "Оновлення метаданих"
+  },
+  "Scanning files": {
+    "ru": "Сканирование файлов",
+    "uk": "Сканування файлів"
+  },
+  "Downloaded chapters will be processed in the background": {
+    "ru": "Скачанные главы будут обработаны в фоне",
+    "uk": "Завантажені розділи буде оброблено у фоні"
+  },
+  "Series not found": {
+    "ru": "Серия не найдена",
+    "uk": "Серію не знайдено"
+  },
+  "{count} started": {
+    "ru": "начато: {count}",
+    "uk": "розпочато: {count}"
+  },
+  "{read} of {count} read": {
+    "ru": "прочитано {read} из {count}",
+    "uk": "прочитано {read} з {count}"
+  },
+  "{count} read": {
+    "ru": "прочитано: {count}",
+    "uk": "прочитано: {count}"
+  },
+  "Checking sources for new chapters": {
+    "ru": "Проверка источников на новые главы",
+    "uk": "Перевірка джерел на нові розділи"
+  },
+  "{count} picked": {
+    "ru": "выбрано: {count}",
+    "uk": "вибрано: {count}"
+  },
+  "{count} more not searched yet": {
+    "ru": "ещё не проверено: {count}",
+    "uk": "ще не перевірено: {count}"
+  },
+  "Stop using {source} for this series? Downloaded files are kept.": {
+    "ru": "Больше не использовать {source} для этой серии? Скачанные файлы останутся.",
+    "uk": "Більше не використовувати {source} для цієї серії? Завантажені файли залишаться."
+  },
+  "Restoring chapter {number}": {
+    "ru": "Восстановление главы {number}",
+    "uk": "Відновлення розділу {number}"
+  },
+  "Queue entries updated: {count}": {
+    "ru": "Обновлено записей очереди: {count}",
+    "uk": "Оновлено записів черги: {count}"
+  },
+  "{name} deleted": {
+    "ru": "Удалено: {name}",
+    "uk": "Видалено: {name}"
+  },
+  "Engines that find and download chapters (e.g. Suwayomi running Keiyoushi extensions).": {
+    "ru": "Движки, которые находят и скачивают главы (например, Suwayomi с расширениями Keiyoushi).",
+    "uk": "Рушії, які знаходять і завантажують розділи (наприклад, Suwayomi з розширеннями Keiyoushi)."
+  },
+  "Providers are searched one at a time, top first. A lower one is asked only when the ones above know nothing.": {
+    "ru": "Поставщики опрашиваются по одному, сверху вниз. Нижний спрашивают, только если верхние ничего не знают.",
+    "uk": "Постачальників опитують по одному, згори донизу. Нижчого питають, лише якщо вищі нічого не знають."
+  },
+  "Komga / Kavita: rescanned after imports; per-reader progress powers cleanup.": {
+    "ru": "Komga / Kavita: пересканируются после импорта; прогресс читателей используется для очистки.",
+    "uk": "Komga / Kavita: пересканування після імпорту; прогрес читачів використовується для очищення."
+  },
+  "Where to send new-chapter digests, failures and health alerts.": {
+    "ru": "Куда отправлять сводки о новых главах, ошибки и предупреждения о состоянии.",
+    "uk": "Куди надсилати зведення про нові розділи, помилки й попередження про стан."
+  },
+  "Jellyfin / Silo: series pages link anime adaptations to where you can watch them.": {
+    "ru": "Jellyfin / Silo: страницы серий ведут к аниме-адаптациям там, где их можно посмотреть.",
+    "uk": "Jellyfin / Silo: сторінки серій ведуть до аніме-адаптацій там, де їх можна подивитися."
+  },
+  "mangarr-upscaler workers used by profiles with upscaling enabled.": {
+    "ru": "Обработчики mangarr-upscaler для профилей с включённым увеличением.",
+    "uk": "Обробники mangarr-upscaler для профілів з увімкненим збільшенням."
+  },
+  "Defined by {name} variables": {
+    "ru": "Задано переменными {name}",
+    "uk": "Задано змінними {name}"
+  },
+  "Add {what}": {
+    "ru": "Добавить: {what}",
+    "uk": "Додати: {what}"
+  },
+  "{name} saved": {
+    "ru": "Сохранено: {name}",
+    "uk": "Збережено: {name}"
+  },
+  "Reading app": {
+    "ru": "Приложение для чтения",
+    "uk": "Застосунок для читання"
+  },
+  "Backup import": {
+    "ru": "Импорт резервной копии",
+    "uk": "Імпорт резервної копії"
+  },
+  "up to ch. {number}": {
+    "ru": "до главы {number}",
+    "uk": "до розділу {number}"
+  },
+  "ch. {number}": {
+    "ru": "гл. {number}",
+    "uk": "розд. {number}"
+  },
+  "a chapter": {
+    "ru": "глава",
+    "uk": "розділ"
+  },
+  "{what} marked unread": {
+    "ru": "отмечено непрочитанным: {what}",
+    "uk": "позначено непрочитаним: {what}"
+  },
+  "reported {chapter} read, lower than mangarr: kept mangarr's": {
+    "ru": "сообщает о прочтении: {chapter}, меньше, чем в mangarr: оставлен прогресс mangarr",
+    "uk": "повідомляє про прочитання: {chapter}, менше, ніж у mangarr: залишено прогрес mangarr"
+  },
+  "reported {chapter} at page {page}, lower than mangarr: kept mangarr's": {
+    "ru": "сообщает: {chapter}, страница {page}, меньше, чем в mangarr: оставлен прогресс mangarr",
+    "uk": "повідомляє: {chapter}, сторінка {page}, менше, ніж у mangarr: залишено прогрес mangarr"
+  },
+  "read {what}": {
+    "ru": "прочитано: {what}",
+    "uk": "прочитано: {what}"
+  },
+  "connected {when}, no progress yet": {
+    "ru": "подключение {when}, прогресса пока нет",
+    "uk": "під'єднання {when}, прогресу ще немає"
+  },
+  "Shown in the guides below. Empty: {address}": {
+    "ru": "Показывается в инструкциях ниже. Если пусто: {address}",
+    "uk": "Показується в інструкціях нижче. Якщо порожньо: {address}"
+  },
+  "{device} won't be able to connect with this key any more.": {
+    "ru": "{device}: подключиться с этим ключом больше не получится.",
+    "uk": "{device}: під'єднатися з цим ключем більше не вийде."
+  },
+  "This device": {
+    "ru": "Это устройство",
+    "uk": "Цей пристрій"
+  },
+  "Per catalog, on top of the extension's own limit": {
+    "ru": "На каталог, сверх собственного лимита расширения",
+    "uk": "На каталог, понад власний ліміт розширення"
+  },
+  "Burst": {
+    "ru": "Запросов подряд",
+    "uk": "Запитів поспіль"
+  },
+  "Parallel requests": {
+    "ru": "Параллельные запросы",
+    "uk": "Паралельні запити"
+  },
+  "Minimum gap (ms)": {
+    "ru": "Минимальный интервал (мс)",
+    "uk": "Мінімальний інтервал (мс)"
+  },
+  "Random extra delay (ms)": {
+    "ru": "Случайная доп. задержка (мс)",
+    "uk": "Випадкова дод. затримка (мс)"
+  },
+  "Pause between chapters, min (s)": {
+    "ru": "Пауза между главами, мин. (с)",
+    "uk": "Пауза між розділами, мін. (с)"
+  },
+  "Pause between chapters, max (s)": {
+    "ru": "Пауза между главами, макс. (с)",
+    "uk": "Пауза між розділами, макс. (с)"
+  },
+  "Pause between series checks, min (s)": {
+    "ru": "Пауза между проверками серий, мин. (с)",
+    "uk": "Пауза між перевірками серій, мін. (с)"
+  },
+  "Pause between series checks, max (s)": {
+    "ru": "Пауза между проверками серий, макс. (с)",
+    "uk": "Пауза між перевірками серій, макс. (с)"
+  },
+  "Invite links": {
+    "ru": "Ссылки-приглашения",
+    "uk": "Посилання-запрошення"
+  },
+  "{name} was signed out": {
+    "ru": "Выполнен выход: {name}",
+    "uk": "Виконано вихід: {name}"
+  },
+  "Delete {name}? Their reading progress ({count} chapters read) is deleted with them.": {
+    "ru": "Удалить {name}? Прогресс чтения (прочитано глав: {count}) тоже будет удалён.",
+    "uk": "Видалити {name}? Прогрес читання (прочитано розділів: {count}) теж буде видалено."
+  },
+  "Password set for {name}": {
+    "ru": "Пароль задан: {name}",
+    "uk": "Пароль задано: {name}"
+  },
+  "Set {name}'s password": {
+    "ru": "Задать пароль: {name}",
+    "uk": "Задати пароль: {name}"
+  },
+  "Delete {name}? Its members move to Users.": {
+    "ru": "Удалить {name}? Участники перейдут в группу Users.",
+    "uk": "Видалити {name}? Учасники перейдуть до групи Users."
+  },
+  "only tagged {tags}": {
+    "ru": "только с тегами: {tags}",
+    "uk": "лише з тегами: {tags}"
+  },
+  "never tagged {tags}": {
+    "ru": "кроме тегов: {tags}",
+    "uk": "крім тегів: {tags}"
+  },
+  "Could not save settings": {
+    "ru": "Не удалось сохранить настройки",
+    "uk": "Не вдалося зберегти налаштування"
+  },
+  "{name} settings": {
+    "ru": "Настройки: {name}",
+    "uk": "Налаштування: {name}"
+  },
+  "All of mangarr's data is replaced with the data of {name}, then mangarr restarts. Files in your library aren't touched. Make a backup first if you might want today's data back.": {
+    "ru": "Все данные mangarr будут заменены данными из {name}, затем mangarr перезапустится. Файлы библиотеки не затрагиваются. Сначала сделайте резервную копию, если сегодняшние данные могут понадобиться.",
+    "uk": "Усі дані mangarr буде замінено даними з {name}, потім mangarr перезапуститься. Файли бібліотеки не зачіпаються. Спершу зробіть резервну копію, якщо сьогоднішні дані можуть знадобитися."
+  },
+  "Copied {count} entries": {
+    "ru": "Скопировано записей: {count}",
+    "uk": "Скопійовано записів: {count}"
+  },
+  "updated {when}": {
+    "ru": "обновлено {when}",
+    "uk": "оновлено {when}"
+  },
+  "{count} gave up": {
+    "ru": "не удалось: {count}",
+    "uk": "не вдалося: {count}"
+  },
+  "Search thumbnails (disk)": {
+    "ru": "Миниатюры поиска (диск)",
+    "uk": "Мініатюри пошуку (диск)"
+  },
+  "Extension icons (disk)": {
+    "ru": "Значки расширений (диск)",
+    "uk": "Значки розширень (диск)"
+  },
+  "Series covers (disk)": {
+    "ru": "Обложки серий (диск)",
+    "uk": "Обкладинки серій (диск)"
+  },
+  "Streamed pages (disk)": {
+    "ru": "Страницы из источников (диск)",
+    "uk": "Сторінки з джерел (диск)"
+  },
+  "Pausing downloads and tasks": {
+    "ru": "Приостановка загрузок и задач",
+    "uk": "Призупинення завантажень і задач"
+  },
+  "Taking a snapshot of the current database": {
+    "ru": "Создание снимка текущей базы данных",
+    "uk": "Створення знімка поточної бази даних"
+  },
+  "Copying data": {
+    "ru": "Копирование данных",
+    "uk": "Копіювання даних"
+  },
+  "Switching to the new database": {
+    "ru": "Переключение на новую базу данных",
+    "uk": "Перемикання на нову базу даних"
+  },
+  "Remove {name}?": {
+    "ru": "Удалить {name}?",
+    "uk": "Видалити {name}?"
+  },
+  "Key for {name}": {
+    "ru": "Ключ: {name}",
+    "uk": "Ключ: {name}"
+  },
+  "Upscale": {
+    "ru": "Увеличение",
+    "uk": "Збільшення"
+  },
+  "Encode": {
+    "ru": "Кодирование",
+    "uk": "Кодування"
+  },
+  "Fetches chapters from their source and uploads the pages here": {
+    "ru": "Скачивает главы из источника и загружает страницы сюда",
+    "uk": "Завантажує розділи з джерела й передає сторінки сюди"
+  },
+  "Runs the upscaler on pages": {
+    "ru": "Увеличивает страницы",
+    "uk": "Збільшує сторінки"
+  },
+  "Processes downloaded pages (resize, split, upscale, re-encode) when the server runs with MANGARR_PROCESSING=workers": {
+    "ru": "Обрабатывает скачанные страницы (размер, разделение, увеличение, перекодирование), когда сервер запущен с MANGARR_PROCESSING=workers",
+    "uk": "Обробляє завантажені сторінки (розмір, поділ, збільшення, перекодування), коли сервер запущено з MANGARR_PROCESSING=workers"
+  },
+  "Searching chapters: {count}": {
+    "ru": "Поиск глав: {count}",
+    "uk": "Пошук розділів: {count}"
+  },
+  "Chapters queued for processing: {count}": {
+    "ru": "Глав в очереди на обработку: {count}",
+    "uk": "Розділів у черзі на обробку: {count}"
+  },
+  "being matched": {
+    "ru": "сопоставление",
+    "uk": "зіставлення"
   }
 }

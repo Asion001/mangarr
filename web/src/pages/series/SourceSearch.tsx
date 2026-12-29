@@ -93,7 +93,7 @@ export function ScopeBar({
       </button>
       <button type="button" className={chip(scope === "custom")} onClick={() => setPicking(true)}>
         <SlidersHorizontal className="mr-1 inline size-3" />
-        {scope === "custom" ? `${keys.length} picked` : tr("Pick…")}
+        {scope === "custom" ? t("{count} picked", { count: keys.length }) : tr("Pick…")}
       </button>
       <span className="ml-auto">
         <LanguageMenu
@@ -444,7 +444,7 @@ export function SourceSearch({
             <ChevronDown className="size-4" />{" " + t("Not it? Search other sources (")}{targets.length})
           </button>
           <p className="text-xs text-muted">{t("Searched") + " "}{quick.data?.searched.map((s) => s.sourceName).join(", ")}
-            {quick.data?.remaining.length ? `; ${quick.data.remaining.length} more not searched yet` : ""}{t(". You can pick more sources as fallbacks.")}</p>
+            {quick.data?.remaining.length ? `; ${t("{count} more not searched yet", { count: quick.data.remaining.length })}` : ""}{t(". You can pick more sources as fallbacks.")}</p>
         </>
       )}
       {!more && quick.isSuccess && !match && quickEnabled && (

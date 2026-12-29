@@ -1,5 +1,5 @@
 import { useUIMode } from "../../lib/uiPreferences";
-import { t as tr, t } from "../../lib/i18n/core";
+import { label, t as tr, t } from "../../lib/i18n/core";
 import { formatName } from "../../lib/names";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -135,7 +135,7 @@ export function AskModal({ result, onClose, onDone }: { result: LookupResult; on
       const res = await unwrap(api.POST("/api/v1/requests", { body: { moduleId: result.moduleId, id: result.id, language: language || undefined, note: note.trim() || undefined } }));
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["lookup"] });
-      toast.success(res.joined ? "Added you to the request" : "Requested", res.joined ? "Someone asked for it already; you'll be told too." : "You'll be told when it's added.");
+      toast.success(res.joined ? t("Added you to the request") : t("Requested"), res.joined ? t("Someone asked for it already; you'll be told too.") : t("You'll be told when it's added."));
       onClose();
       onDone();
     } catch (e) {
@@ -148,7 +148,7 @@ export function AskModal({ result, onClose, onDone }: { result: LookupResult; on
     <Modal
       open
       onClose={onClose}
-      title={`Request ${result.title}`}
+      title={t("Request {title}", { title: result.title })}
       size="sm"
       footer={
         <>
@@ -466,7 +466,7 @@ function ManageTab() {
       {bulk === "language" && <LanguageModal count={pending} busy={bulkBusy} onClose={() => setBulk(null)} onSave={(language) => runBulk("language", { language })} />}
       {declining && (
         <DeclineModal
-          title={`Decline ${declining.title}`}
+          title={t("Decline {title}", { title: declining.title })}
           onClose={() => setDeclining(null)}
           onDecline={async (reason) => {
             try {
@@ -518,7 +518,7 @@ function RequestRow({ r, actions, showRequesters, selected, onSelect }: {
           )}
           {r.import && <Badge>{r.import.imported > 0 ? t("{done} of {count} added", { done: r.import.imported, count: r.import.titles }) : t("{count} titles", { count: r.import.titles })}</Badge>}
           {r.language && <Badge tone="info">{languageName(r.language)}</Badge>}
-          <Badge tone={statusTone[r.status]}>{statusLabel[r.status]}</Badge>
+          <Badge tone={statusTone[r.status]}>{label(statusLabel[r.status])}</Badge>
           {r.count > 1 && <Badge title={t("People who asked for it")}>{r.count}{" " + t("people")}</Badge>}
         </div>
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
@@ -529,7 +529,7 @@ function RequestRow({ r, actions, showRequesters, selected, onSelect }: {
           {r.handledAt && r.status !== "pending" && (
             <span>
               {r.status === "declined" ? tr("declined") : tr("added")} {relative(r.handledAt)}
-              {r.handledBy && ` by ${r.handledBy}`}
+              {r.handledBy && ` ${t("by {name}", { name: r.handledBy })}`}
             </span>
           )}
         </div>
@@ -644,7 +644,7 @@ function LinkModal({ r, onClose }: { r: Request; onClose: () => void }) {
     }
   };
   return (
-    <Modal open onClose={onClose} title={`Link ${r.title} to a series`}>
+    <Modal open onClose={onClose} title={t("Link {title} to a series", { title: r.title })}>
       <p className="mb-3 text-sm text-muted">{t("Already in the library under another name? Pick it; the request is marked as added.")}</p>
       <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Filter series")} autoFocus />
       <div className="mt-3 flex flex-col gap-1">

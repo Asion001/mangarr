@@ -55,7 +55,7 @@ export function EditSeriesModal({ series, onClose, onMetadata }: { series: Serie
         }),
       );
       qc.invalidateQueries({ queryKey: ["series"] });
-      toast.success(tr("Series saved"), moving ? (moveFiles ? "Moving the files in the background" : "Location updated") : undefined);
+      toast.success(tr("Series saved"), moving ? (moveFiles ? t("Moving the files in the background") : t("Location updated")) : undefined);
       onClose();
     } catch (e) {
       toast.fromError(e);
@@ -68,7 +68,7 @@ export function EditSeriesModal({ series, onClose, onMetadata }: { series: Serie
     <Modal
       open
       onClose={onClose}
-      title={`Edit ${series.title}`}
+      title={t("Edit {name}", { name: series.title })}
       size="lg"
       footer={
         <>

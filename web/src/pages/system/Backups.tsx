@@ -168,7 +168,7 @@ export function BackupsPage() {
         title={t("Restore backup")}
         danger
         confirmLabel={t("Replace data and restart")}
-        message={`All of mangarr's data is replaced with ${restoring}'s, then mangarr restarts. Files in your library aren't touched. Make a backup first if you might want today's data back.`}
+        message={t("All of mangarr's data is replaced with the data of {name}, then mangarr restarts. Files in your library aren't touched. Make a backup first if you might want today's data back.", { name: restoring ?? "" })}
         onConfirm={restore}
         onClose={() => setRestoring(null)}
       />

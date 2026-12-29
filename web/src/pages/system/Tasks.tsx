@@ -13,8 +13,14 @@ import { runDuration, runTime, scheduleText } from "./taskSchedule";
 
 type Task = S["TaskInfo"];
 
-// commands that only make sense with a body (a series, a chapter list)
-const needsBody = new Set(["RefreshSeries", "UpscaleExisting"]);
+// commands that need to be told what to work on (a series, an import, a
+// folder), which the page they belong to does; started from here they only
+// fail. UpscaleExisting is the old name of ProcessExisting.
+const needsBody = new Set([
+  "RefreshSeries", "UpscaleExisting", "MoveSeries", "RenameFiles", "RestoreProgress", "MoveRootFolder",
+  "RequestImportedTitles", "PlaceImportedProgress", "MapImport", "InstallImportExtensions", "RunImport",
+  "InstallSoundPack", "ImportSoundFolder", "SeriesSources", "SwitchSourceModule",
+]);
 
 // a line under a schedule that says what else decides when the work happens
 const scheduleNotes: Record<string, () => string> = {

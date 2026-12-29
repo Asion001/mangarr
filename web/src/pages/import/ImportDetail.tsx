@@ -1,4 +1,4 @@
-import { t as tr, t } from "../../lib/i18n/core";
+import { label, t as tr, t } from "../../lib/i18n/core";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,24 +34,24 @@ const states = [
 const stateTone = (s: string) =>
   s === "ready" || s === "imported" ? "ok" : s === "review" ? "warn" : s === "extension" ? "info" : s === "failed" ? "err" : s === "library" ? "accent" : "default";
 
-const stateLabel = (s: string) => states.find((x) => x.value === s)?.label ?? s;
+const stateLabel = (s: string) => label(states.find((x) => x.value === s)?.label ?? s);
 
 function howLabel(how: string, score?: number) {
   switch (how) {
     case "exact":
-      return "same source";
+      return t("same source");
     case "rule":
-      return "converted link";
+      return t("converted link");
     case "path":
-      return "link checked";
+      return t("link checked");
     case "title":
-      return `title ${Math.round((score ?? 0) * 100)}%`;
+      return t("title {pct}%", { pct: Math.round((score ?? 0) * 100) });
     case "tracker":
-      return "tracker id";
+      return t("tracker id");
     case "lookup":
-      return "tracker id (converted)";
+      return t("tracker id (converted)");
     case "manual":
-      return "picked";
+      return t("picked");
   }
   return how;
 }
@@ -120,12 +120,12 @@ export function ImportDetailPage() {
       toast.fromError(e, tr("Update failed"));
     }
   };
-  const command = async (path: "remap" | "install-extensions" | "run", label: string) => {
+  const command = async (path: "remap" | "install-extensions" | "run", message: string) => {
     try {
       if (path === "remap") await unwrap(api.POST("/api/v1/imports/{id}/remap", { params: { path: { id } }, body: {} }));
       if (path === "install-extensions") await unwrap(api.POST("/api/v1/imports/{id}/install-extensions", { params: { path: { id } } }));
       if (path === "run") await unwrap(api.POST("/api/v1/imports/{id}/run", { params: { path: { id } } }));
-      toast.info(label);
+      toast.info(message);
       window.setTimeout(refresh, 300);
     } catch (e) {
       toast.fromError(e, tr("Couldn't start"));
@@ -165,9 +165,9 @@ export function ImportDetailPage() {
         }
         actions={
           <>
-            <Button icon={<RefreshCw className="size-4" />} disabled={busy} onClick={() => command("remap", "Matching again")}>{t("Match again")}</Button>
+            <Button icon={<RefreshCw className="size-4" />} disabled={busy} onClick={() => command("remap", t("Matching again"))}>{t("Match again")}</Button>
             {(counts.extension ?? 0) > 0 && (
-              <Button icon={<Download className="size-4" />} disabled={busy} onClick={() => command("install-extensions", "Installing extensions")}>{t("Install extensions (")}{counts.extension})
+              <Button icon={<Download className="size-4" />} disabled={busy} onClick={() => command("install-extensions", t("Installing extensions"))}>{t("Install extensions (")}{counts.extension})
               </Button>
             )}
             <Button variant="primary" icon={<Play className="size-4" />} disabled={busy || selectedReady === 0} onClick={() => setConfirmRun(true)}>{t("Import") + " "}{selectedReady}{" " + t("selected")}</Button>
@@ -184,7 +184,7 @@ export function ImportDetailPage() {
         <div className="flex flex-wrap gap-1">
           {states.map((s) => (
             <Button key={s.value} size="sm" variant={state === s.value ? "primary" : "secondary"} onClick={() => (setState(s.value), setPage("1"))}>
-              {s.label} <span className="opacity-70">{s.value ? (counts[s.value] ?? 0) : (counts.all ?? 0)}</span>
+              {label(s.label)} <span className="opacity-70">{s.value ? (counts[s.value] ?? 0) : (counts.all ?? 0)}</span>
             </Button>
           ))}
         </div>
@@ -281,7 +281,7 @@ export function ImportDetailPage() {
 
       {pickSource && (
         <SourceSearchModal
-          title={`Source for ${pickSource.title}`}
+          title={t("Source for {title}", { title: pickSource.title })}
           initialQuery={pickSource.title}
           onClose={() => setPickSource(null)}
           onPick={(m, g) => {
@@ -294,7 +294,7 @@ export function ImportDetailPage() {
         />
       )}
       {pickMeta && (
-        <Modal open title={`Metadata for ${pickMeta.title}`} size="lg" onClose={() => setPickMeta(null)}>
+        <Modal open title={t("Metadata for {title}", { title: pickMeta.title })} size="lg" onClose={() => setPickMeta(null)}>
           <MetadataSearch
             initialQuery={pickMeta.title}
             onPick={(c) => {
@@ -316,11 +316,11 @@ export function ImportDetailPage() {
       )}
       <Confirm
         open={confirmRun}
-        title={`Import ${selectedReady} manga?`}
+        title={t("Import {count} manga?", { count: selectedReady })}
         message={
           <div className="flex flex-col gap-2 text-sm">
             <p>
-              {counts["selected:ready"] ?? 0}{" " + t("series are added,") + " "}{counts["selected:library"] ?? 0}{" " + t("merge into series you already have.")}{(counts["selected:failed"] ?? 0) > 0 && ` ${counts["selected:failed"]} that failed before are retried.`}
+              {counts["selected:ready"] ?? 0}{" " + t("series are added,") + " "}{counts["selected:library"] ?? 0}{" " + t("merge into series you already have.")}{(counts["selected:failed"] ?? 0) > 0 && " " + t("{count} that failed before are retried.", { count: counts["selected:failed"] })}
             </p>
             <p className="text-muted">{t("Each series' chapters are fetched from its source while importing (with the usual request throttling), so large libraries take a while.")}</p>
           </div>
@@ -329,7 +329,7 @@ export function ImportDetailPage() {
         onClose={() => setConfirmRun(false)}
         onConfirm={() => {
           setConfirmRun(false);
-          command("run", "Import started");
+          command("run", t("Import started"));
         }}
       />
     </>
@@ -357,7 +357,7 @@ function EntryRow({
   return (
     <tr className={`hover:bg-panel-2/60 ${e.selected ? "" : "opacity-70"}`}>
       <Td className="w-8">
-        <input type="checkbox" aria-label={`Import ${e.title}`} checked={e.selected} disabled={disabled} onChange={(ev) => onSelect(ev.target.checked)} />
+        <input type="checkbox" aria-label={t("Import {title}", { title: e.title })} checked={e.selected} disabled={disabled} onChange={(ev) => onSelect(ev.target.checked)} />
       </Td>
       <Td>
         <div className="flex items-start gap-3">

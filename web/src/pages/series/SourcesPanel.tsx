@@ -197,7 +197,7 @@ export function SourcesPanel({ series }: { series: Series }) {
         title={t("Unlink source")}
         danger
         confirmLabel={t("Unlink")}
-        message={`Stop using ${removing?.sourceName} for this series? Downloaded files are kept.`}
+        message={t("Stop using {source} for this series? Downloaded files are kept.", { source: removing?.sourceName ?? "" })}
         onConfirm={remove}
         onClose={() => setRemoving(null)}
       />

@@ -1,3 +1,5 @@
+import { t } from "./i18n/core";
+
 type ToastSink = {
   success: (title: string, message?: string) => void;
   error: (title: string, message?: string) => void;
@@ -24,10 +26,10 @@ export function createEventToastController(toast: ToastSink, options: Options = 
   const handle = (type: string, value: unknown) => {
     if (suppressed()) return;
     const payload = (value ?? {}) as Payload;
-    if (type === "series.added") toast.success(payload.title ?? "Series added", payload.message);
-    if (type === "download.failed") toast.error(payload.title ?? "Download failed", payload.message);
-    if (type === "health.issue") toast.warning(payload.title ?? "Health issue", payload.message);
-    if (type === "cleanup.done") toast.info(payload.title ?? "Cleanup done", payload.message);
+    if (type === "series.added") toast.success(payload.title ?? t("Series added"), payload.message);
+    if (type === "download.failed") toast.error(payload.title ?? t("Download failed"), payload.message);
+    if (type === "health.issue") toast.warning(payload.title ?? t("Health issue"), payload.message);
+    if (type === "cleanup.done") toast.info(payload.title ?? t("Cleanup done"), payload.message);
   };
 
   // nothing is held back any more; kept so callers can drop it on unmount

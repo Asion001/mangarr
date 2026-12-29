@@ -30,7 +30,7 @@ export function SourceSettings({ moduleId, sourceId, title, signIn, onClose }: {
     }
   };
   return (
-    <Modal open onClose={onClose} title={`${title} settings`}>
+    <Modal open onClose={onClose} title={t("{name} settings", { name: title })}>
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
       {account && <div className="mb-4"><SourceAccount account={account} waiting={waiting} startOpen={signIn} /></div>}

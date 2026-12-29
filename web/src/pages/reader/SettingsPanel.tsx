@@ -1,4 +1,4 @@
-import { t as tr, t } from "../../lib/i18n/core";
+import { label as translateLabel, t as tr, t } from "../../lib/i18n/core";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import clsx from "clsx";
@@ -18,7 +18,7 @@ function Choice<T extends string>({ value, options, onChange }: { value: T; opti
             value === o.value ? "border-accent bg-accent/20 text-accent-2" : "border-border text-fg/80 hover:border-muted/60",
           )}
         >
-          {o.label}
+          {translateLabel(o.label)}
         </button>
       ))}
     </div>

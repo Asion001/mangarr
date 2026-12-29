@@ -106,8 +106,8 @@ export function ModulesPage({ kind }: { kind: string }) {
   return (
     <>
       <PageHeader
-        title={t.title}
-        subtitle={t.subtitle}
+        title={translateLabel(t.title)}
+        subtitle={translateLabel(t.subtitle)}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setPicking(true)}>{translateUI("Add")}</Button>
         }
@@ -148,7 +148,7 @@ export function ModulesPage({ kind }: { kind: string }) {
             <div className="flex flex-wrap gap-1">
               {m.enabled ? <Badge tone="ok">{translateUI("enabled")}</Badge> : <Badge>{translateUI("disabled")}</Badge>}
               {m.managedBy?.startsWith("env:") && (
-                <Badge tone="warn" title={`Defined by MANGARR_MODULE_${m.managedBy.replace(/^env:/, "")}_* variables`}>
+                <Badge tone="warn" title={tr("Defined by {name} variables", { name: `MANGARR_MODULE_${m.managedBy.replace(/^env:/, "")}_*` })}>
                   env
                 </Badge>
               )}
@@ -168,7 +168,7 @@ export function ModulesPage({ kind }: { kind: string }) {
         ))}
       </div>
 
-      <Modal open={picking} onClose={() => setPicking(false)} title={`Add ${t.title.toLowerCase()}`}>
+      <Modal open={picking} onClose={() => setPicking(false)} title={tr("Add {what}", { what: translateLabel(t.title).toLowerCase() })}>
         <div className="flex flex-col gap-2">
           {impls?.map((i) => (
             <button key={i.name} onClick={() => startNew(i)} className="rounded-lg border border-border p-3 text-left hover:border-accent hover:bg-panel-2">
@@ -181,7 +181,7 @@ export function ModulesPage({ kind }: { kind: string }) {
       </Modal>
 
       {draft && <ModuleEditor kind={kind} draft={draft} impl={implOf(draft.implementation)} onClose={() => setDraft(null)} />}
-      <Confirm open={!!deleting} title={translateUI("Delete module")} danger confirmLabel={translateUI("Delete")} message={`Delete ${deleting?.name}?`} onConfirm={remove} onClose={() => setDeleting(null)} />
+      <Confirm open={!!deleting} title={translateUI("Delete module")} danger confirmLabel={translateUI("Delete")} message={tr("Delete {name}?", { name: deleting?.name ?? "" })} onConfirm={remove} onClose={() => setDeleting(null)} />
     </>
   );
 }
@@ -299,7 +299,7 @@ export function ModuleEditor({
       else await unwrap(api.POST("/api/v1/modules", { body: body() }));
       qc.invalidateQueries({ queryKey: ["modules"] });
       qc.invalidateQueries({ queryKey: ["sources"] });
-      toast.success(`${d.name} saved`);
+      toast.success(tr("{name} saved", { name: d.name }));
       onClose();
     } catch (e) {
       setError(e);
@@ -312,7 +312,7 @@ export function ModuleEditor({
     <Modal
       open
       onClose={onClose}
-      title={`${d.id ? "Edit" : "Add"} ${impl?.displayName ?? d.implementation}`}
+      title={d.id ? tr("Edit {name}", { name: impl?.displayName ?? d.implementation }) : tr("Add {what}", { what: impl?.displayName ?? d.implementation })}
       size="lg"
       footer={
         <>

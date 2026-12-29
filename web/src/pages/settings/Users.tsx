@@ -58,7 +58,7 @@ function UsersTab() {
   const signout = async (u: User) => {
     try {
       await unwrap(api.POST("/api/v1/users/{id}/signout", { params: { path: { id: u.id } } }));
-      toast.success(`${u.username} was signed out`);
+      toast.success(t("{name} was signed out", { name: u.username }));
       refresh();
     } catch (e) {
       toast.fromError(e);
@@ -143,7 +143,7 @@ function UsersTab() {
         title={t("Delete user")}
         danger
         confirmLabel={t("Delete")}
-        message={`Delete ${deleting?.username}? Their reading progress (${deleting?.finished ?? 0} chapters read) is deleted with them.`}
+        message={t("Delete {name}? Their reading progress ({count} chapters read) is deleted with them.", { name: deleting?.username ?? "", count: deleting?.finished ?? 0 })}
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       />
@@ -184,7 +184,7 @@ function UserModal({ user, onClose }: { user?: User; onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      title={user ? `Edit ${user.username}` : tr("Add a user")}
+      title={user ? t("Edit {name}", { name: user.username }) : tr("Add a user")}
       footer={
         <>
           <Button onClick={onClose}>{t("Cancel")}</Button>
@@ -251,7 +251,7 @@ function PasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
   const save = async () => {
     try {
       await unwrap(api.POST("/api/v1/users/{id}/password", { params: { path: { id: user.id } }, body: { password } }));
-      toast.success(`Password set for ${user.username}`, tr("They were signed out everywhere"));
+      toast.success(t("Password set for {name}", { name: user.username }), tr("They were signed out everywhere"));
       onClose();
     } catch (e) {
       setError(e);
@@ -261,7 +261,7 @@ function PasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      title={`Set ${user.username}'s password`}
+      title={t("Set {name}'s password", { name: user.username })}
       footer={
         <>
           <Button onClick={onClose}>{t("Cancel")}</Button>
@@ -343,8 +343,8 @@ function GroupsTab() {
                   {!limited
                     ? tr("Sees every series")
                     : [
-                        g.includeTags.length > 0 && `only tagged ${g.includeTags.map(tagName).join(" or ")}`,
-                        g.excludeTags.length > 0 && `never tagged ${g.excludeTags.map(tagName).join(", ")}`,
+                        g.includeTags.length > 0 && t("only tagged {tags}", { tags: g.includeTags.map(tagName).join(` ${t("or")} `) }),
+                        g.excludeTags.length > 0 && t("never tagged {tags}", { tags: g.excludeTags.map(tagName).join(", ") }),
                       ]
                         .filter(Boolean)
                         .join("; ")}
@@ -361,7 +361,7 @@ function GroupsTab() {
         title={t("Delete group")}
         danger
         confirmLabel={t("Delete")}
-        message={`Delete ${deleting?.name}? Its members move to Users.`}
+        message={t("Delete {name}? Its members move to Users.", { name: deleting?.name ?? "" })}
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       />
@@ -462,7 +462,7 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
     <Modal
       open
       onClose={onClose}
-      title={group ? `Edit ${group.name}` : tr("Add a group")}
+      title={group ? t("Edit {name}", { name: group.name }) : tr("Add a group")}
       footer={
         <>
           <Button onClick={onClose}>{t("Cancel")}</Button>

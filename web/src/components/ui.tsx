@@ -187,7 +187,7 @@ export function Switch({
 export function EnvLock({ env }: { env?: string }) {
   if (!env) return null;
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-normal text-warn" title={`Set by environment variable ${env}; change it in your container config.`}>
+    <span className="inline-flex items-center gap-1 text-xs font-normal text-warn" title={t("Set by environment variable {env}; change it in your container config.", { env })}>
       <Lock size={12} aria-label={t("Locked")} />
       env
     </span>

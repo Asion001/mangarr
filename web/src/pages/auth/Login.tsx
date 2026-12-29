@@ -25,7 +25,7 @@ export function LoginPage({ setup }: { setup: boolean }) {
     e.preventDefault();
     setError(null);
     if (setup && password !== confirm) {
-      setError(new Error("Passwords do not match"));
+      setError(new Error(t("The passwords don't match")));
       return;
     }
     setLoading(true);

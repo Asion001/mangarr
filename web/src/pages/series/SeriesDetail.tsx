@@ -78,7 +78,7 @@ export function SeriesDetail() {
   const asksLang = !adds && !s?.preview && can("requests.create") && account?.kind === "user";
 
   if (isLoading) return <Loading />;
-  if (error || !s) return <ErrorBox error={error ?? "Series not found"} />;
+  if (error || !s) return <ErrorBox error={error ?? t("Series not found")} />;
   const readTarget = readTargetOf(chapters, s.reading?.nextUnread);
   const waiting = asksLang ? waitingChapters(chapters) : 0;
 
@@ -109,13 +109,13 @@ export function SeriesDetail() {
       ? { label: t("Stop monitoring"), icon: <EyeOff className="size-4" />, onSelect: () => void setMonitored(false) }
       : { label: t("Monitor"), icon: <Eye className="size-4" />, onSelect: () => void setMonitored(true) },
     { section: t("Find") },
-    { label: t("Refresh sources"), icon: <RefreshCw className="size-4" />, onSelect: () => push.mutate({ name: "RefreshSeries", body: { seriesId: id }, label: "Refreshing sources" }) },
-    { label: t("Search missing chapters"), icon: <Search className="size-4" />, onSelect: () => push.mutate({ name: "SearchMissing", body: { seriesId: id }, label: "Searching missing chapters" }) },
-    { label: t("Refresh metadata"), icon: <BookText className="size-4" />, onSelect: () => push.mutate({ name: "RefreshMetadata", body: { seriesId: id }, label: "Refreshing metadata" }) },
+    { label: t("Refresh sources"), icon: <RefreshCw className="size-4" />, onSelect: () => push.mutate({ name: "RefreshSeries", body: { seriesId: id }, label: t("Refreshing sources") }) },
+    { label: t("Search missing chapters"), icon: <Search className="size-4" />, onSelect: () => push.mutate({ name: "SearchMissing", body: { seriesId: id }, label: t("Searching missing chapters") }) },
+    { label: t("Refresh metadata"), icon: <BookText className="size-4" />, onSelect: () => push.mutate({ name: "RefreshMetadata", body: { seriesId: id }, label: t("Refreshing metadata") }) },
     { section: t("Files") },
-    { label: t("Rescan disk"), icon: <FileSearch className="size-4" />, onSelect: () => push.mutate({ name: "DiskScan", body: { seriesId: id }, label: "Scanning files" }) },
+    { label: t("Rescan disk"), icon: <FileSearch className="size-4" />, onSelect: () => push.mutate({ name: "DiskScan", body: { seriesId: id }, label: t("Scanning files") }) },
     { label: t("Rename files…"), icon: <FilePen className="size-4" />, onSelect: () => setRenaming(true) },
-    { label: t("Process downloaded chapters"), icon: <Sparkles className="size-4" />, onSelect: () => push.mutate({ name: "ProcessExisting", body: { seriesId: id }, label: "Downloaded chapters will be processed in the background" }) },
+    { label: t("Process downloaded chapters"), icon: <Sparkles className="size-4" />, onSelect: () => push.mutate({ name: "ProcessExisting", body: { seriesId: id }, label: t("Downloaded chapters will be processed in the background") }) },
     { label: t("Copy folder path"), icon: <HardDrive className="size-4" />, onSelect: () => void navigator.clipboard.writeText(s.fullPath ?? "").then(() => toast.success(t("Folder path copied"), s.fullPath), () => toast.info(s.fullPath ?? "")), hidden: !s.fullPath },
     { section: t("Editions") },
     { label: t("Group with another language…"), icon: <Link2 className="size-4" />, onSelect: () => setGrouping(true) },

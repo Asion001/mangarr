@@ -53,7 +53,7 @@ const chosen = (list: Choice[], value: string) => choiceLabel(list.find((c) => c
 function ReadBar({ s }: { s: Series }) {
   const pct = s.stats.chapterCount > 0 ? Math.min(100, (s.stats.readCount / s.stats.chapterCount) * 100) : 0;
   return (
-    <div className="-mt-1 h-1 overflow-hidden rounded-full bg-panel-2" title={`${s.stats.readCount} of ${s.stats.chapterCount} read`}>
+    <div className="-mt-1 h-1 overflow-hidden rounded-full bg-panel-2" title={t("{read} of {count} read", { read: s.stats.readCount, count: s.stats.chapterCount })}>
       <div className="h-full rounded-full bg-info" style={{ width: `${pct}%` }} />
     </div>
   );
@@ -350,7 +350,7 @@ export function SeriesIndex() {
     });
   }
   const startSelecting = () => { setMenuOpen(false); setSelecting(!selecting); setSelected(new Map()); };
-  const checkNow = () => { setMenuOpen(false); push.mutate({ name: "RefreshSources", label: "Checking sources for new chapters" }); };
+  const checkNow = () => { setMenuOpen(false); push.mutate({ name: "RefreshSources", label: t("Checking sources for new chapters") }); };
 
   const setViewPersist = (v: "posters" | "table") => {
     setView(v);
@@ -557,7 +557,7 @@ export function SeriesIndex() {
                   </div>
                 )}
                 <div className="-mt-1 text-xs text-muted">
-                  {s.stats.fileCount}/{s.stats.chapterCount}{" " + t("chapters")}{s.stats.readCount > 0 && ` · ${s.stats.readCount} read`}
+                  {s.stats.fileCount}/{s.stats.chapterCount}{" " + t("chapters")}{s.stats.readCount > 0 && ` · ${t("{count} read", { count: s.stats.readCount })}`}
                 </div>
               </Link>
             );

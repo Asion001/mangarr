@@ -151,7 +151,7 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
       );
       const name = (action === "remove" || action === "enable" || action === "disable" ? all.find((c) => key(c) === from) : toCatalog)?.displayName ?? "";
       toast.info(t("{catalog} queued for {count} series", { catalog: name, count: willApply.length }), t("You'll get the result here when it's done."));
-      if (r.command) void followCommand(r.command.id, `${name} · ${willApply.length} series`, toast, () => qc.invalidateQueries({ queryKey: ["series"] }));
+      if (r.command) void followCommand(r.command.id, `${name} · ${t("{count} series", { count: willApply.length })}`, toast, () => qc.invalidateQueries({ queryKey: ["series"] }));
       onClose();
     } catch (e) {
       setError(e);

@@ -98,7 +98,7 @@ export function ReadingAppsPage() {
                 />
               </div>
               <div className="flex flex-col gap-4">
-                <Field env={lock("publicUrl")} label={t("Address apps should use")} help={`Shown in the guides below. Empty: ${appAddress("", st?.address)}`}>
+                <Field env={lock("publicUrl")} label={t("Address apps should use")} help={t("Shown in the guides below. Empty: {address}", { address: appAddress("", st?.address) })}>
                   <Input value={r.publicUrl} placeholder="https://manga.example.com:25600" onChange={(e) => patch({ publicUrl: e.target.value })} />
                 </Field>
                 <Field env={lock("readAhead.chapters")} label={t("Chapters to download ahead")} help={t("After the furthest chapter a reader has started, in any app or library server.")}>
@@ -262,7 +262,7 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
         title={t("Revoke key")}
         danger
         confirmLabel={t("Revoke")}
-        message={`${deleting?.comment || "This device"} won't be able to connect with this key any more.`}
+        message={t("{device} won't be able to connect with this key any more.", { device: deleting?.comment || t("This device") })}
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       />

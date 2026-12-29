@@ -1,4 +1,4 @@
-import { t as tr, t } from "../../lib/i18n/core";
+import { label, t as tr, t } from "../../lib/i18n/core";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, Database, PlugZap, RotateCcw } from "lucide-react";
@@ -228,7 +228,7 @@ function MoveProgress({ move, onDismiss }: { move: Move; onDismiss: () => void }
     <Card title={move.target?.startsWith("backup ") ? tr("Restoring a backup") : tr("Moving the database")}>
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex items-center gap-2">
-          <Badge tone={move.stage === "failed" ? "err" : move.stage === "done" ? "ok" : "info"}>{stageLabel[move.stage ?? ""] ?? move.stage}</Badge>
+          <Badge tone={move.stage === "failed" ? "err" : move.stage === "done" ? "ok" : "info"}>{label(stageLabel[move.stage ?? ""] ?? move.stage ?? "")}</Badge>
           <span className="break-all font-mono text-xs text-muted">{move.target}</span>
         </div>
         {move.stage === "copying" && move.total > 0 && (

@@ -36,7 +36,7 @@ export function useSeriesActions(id: number) {
   const remove = useCallback(async (title: string, deleteFiles: boolean) => {
     try {
       await unwrap(api.DELETE("/api/v1/series/{id}", { params: { path: { id }, query: { deleteFiles } } }));
-      toast.success(`${title} deleted`);
+      toast.success(t("{name} deleted", { name: title }));
       qc.invalidateQueries({ queryKey: ["series"] });
       return true;
     } catch (e) {

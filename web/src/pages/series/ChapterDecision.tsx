@@ -10,7 +10,7 @@ export function DecisionModal({ seriesId, chapter, onClose }: { seriesId: number
   });
   const relName = (id?: number) => chapter.releases.find((r) => r.id === id);
   return (
-    <Modal open onClose={onClose} title={`Chapter ${chapter.number}: download decision`}>
+    <Modal open onClose={onClose} title={t("Chapter {number}: download decision", { number: chapter.number })}>
       {error && <ErrorBox error={error} />}
       {!data && !error && <Loading />}
       {data && (

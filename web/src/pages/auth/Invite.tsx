@@ -27,7 +27,7 @@ export function InvitePage({ token }: { token: string }) {
     e.preventDefault();
     setError(null);
     if (password !== confirm) {
-      setError(new Error("The passwords don't match"));
+      setError(new Error(t("The passwords don't match")));
       return;
     }
     setLoading(true);

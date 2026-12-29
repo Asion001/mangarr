@@ -1,4 +1,4 @@
-import { t as tr, t } from "../../lib/i18n/core";
+import { label, t as tr, t } from "../../lib/i18n/core";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, KeyRound, Server, Smartphone } from "lucide-react";
@@ -14,20 +14,22 @@ const originLabel: Record<string, string> = { app: "Reading app", server: "Libra
 
 /** What an event says happened. */
 function describe(e: Event): string {
-  const ch = e.chapter ? (e.chapters > 1 ? `up to ch. ${e.chapter}` : `ch. ${e.chapter}`) : "a chapter";
+  const ch = e.chapter ? (e.chapters > 1 ? t("up to ch. {number}", { number: e.chapter }) : t("ch. {number}", { number: e.chapter })) : t("a chapter");
   switch (e.outcome) {
     case "unread":
-      return e.chapters > 1 ? `${e.chapters} chapters marked unread` : `${ch} marked unread`;
+      return t("{what} marked unread", { what: e.chapters > 1 ? t("{count} chapters", { count: e.chapters }) : ch });
     case "kept":
-      return `reported ${ch} ${e.completed ? "read" : `at page ${e.page}`}, lower than mangarr: kept mangarr's`;
+      return e.completed
+        ? t("reported {chapter} read, lower than mangarr: kept mangarr's", { chapter: ch })
+        : t("reported {chapter} at page {page}, lower than mangarr: kept mangarr's", { chapter: ch, page: e.page });
     default:
-      if (e.completed) return e.chapters > 1 ? `${e.chapters} chapters read, ${ch}` : `read ${ch}`;
-      return `${ch}, page ${e.page}`;
+      if (e.completed) return e.chapters > 1 ? `${t("{count} read", { count: t("{count} chapters", { count: e.chapters }) })}, ${ch}` : t("read {what}", { what: ch });
+      return `${ch}, ${t("page {page}", { page: e.page })}`;
   }
 }
 
 function who(d: { client: string; device: string; origin: string }) {
-  const name = d.client || originLabel[d.origin] || d.origin;
+  const name = d.client || label(originLabel[d.origin] ?? d.origin);
   if (!d.device || d.device === name) return name;
   // a device named after its app ("KMReader iPad") says it all
   const app = name.split(" ")[0].toLowerCase();
@@ -105,7 +107,7 @@ export function ProgressSyncPanel({ userId }: { userId?: number }) {
               <Smartphone className="size-4 shrink-0 text-muted" />
               <span className="font-medium">{k.comment || k.prefix}</span>
               <span className="text-xs text-muted">
-                {k.lastUsedAt ? `connected ${relative(k.lastUsedAt)}${k.lastClient ? ` (${k.lastClient})` : ""}, no progress yet` : tr("key not used yet")}
+                {k.lastUsedAt ? t("connected {when}, no progress yet", { when: `${relative(k.lastUsedAt)}${k.lastClient ? ` (${k.lastClient})` : ""}` }) : tr("key not used yet")}
               </span>
             </div>
           ))}

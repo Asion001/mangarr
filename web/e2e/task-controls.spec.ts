@@ -16,6 +16,7 @@ const tasks = () => [
     lastRun: { status: "failed", durationMs: 280000, message: "", error: "3 of 212 series could not be refreshed", endedAt: "2026-09-24T05:04:00Z" },
   },
   { name: "LibraryRescan", description: "Ask library servers to rescan every series folder", scheduled: false, paused: false, custom: false, intervalMinutes: 0, minIntervalMinutes: 0, nextExecution: null, nextRuns: [], timezone: "Europe/Warsaw" },
+  { name: "RunImport", description: "Add a backup's manga to the library", scheduled: false, paused: false, custom: false, intervalMinutes: 0, minIntervalMinutes: 0, nextExecution: null, nextRuns: [], timezone: "Europe/Warsaw" },
 ];
 
 for (const width of [1280, 390]) {
@@ -51,6 +52,8 @@ for (const width of [1280, 390]) {
     await expect(metadata).toContainText("Every 24 hours");
     await expect(metadata).toContainText("Failed: 3 of 212 series");
     await expect(page.getByText("Library rescan")).toBeVisible();
+    // it needs an import to run, so it is started from that import instead
+    await expect(page.getByText("Run import")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`tasks-${width}.png`), fullPage: true });
 
     await metadata.getByRole("switch").click();

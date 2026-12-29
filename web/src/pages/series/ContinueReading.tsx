@@ -48,8 +48,8 @@ export function ContinueReading() {
         </h2>
         <div className={`${edgeRow} gap-3 pb-2`}>
           {data.items.map((it) => (
-            <div key={it.seriesId} className="flex w-28 shrink-0 flex-col gap-1.5 sm:w-32" title={it.lastReadAt ? `last read ${relative(it.lastReadAt)}` : undefined}>
-              <Link to={`/read/${it.next.chapterId}`} className="group relative" aria-label={`Read ${it.title} ch. ${it.next.number}`}>
+            <div key={it.seriesId} className="flex w-28 shrink-0 flex-col gap-1.5 sm:w-32" title={it.lastReadAt ? t("last read {when}", { when: relative(it.lastReadAt) }) : undefined}>
+              <Link to={`/read/${it.next.chapterId}`} className="group relative" aria-label={t("Read {title} ch. {number}", { title: it.title, number: it.next.number })}>
                 <Cover src={apiUrl(it.coverUrl)} alt={it.title} className="aspect-[2/3] w-full ring-accent/60 transition group-hover:ring-2" />
                 <div className="absolute inset-0 flex items-center justify-center opacity-0 transition group-hover:opacity-100">
                   <span className="rounded-full bg-black/70 p-2.5 text-white">
@@ -66,7 +66,7 @@ export function ContinueReading() {
               <Link to={`/series/${it.seriesId}`} className="line-clamp-2 text-xs font-medium leading-tight hover:text-accent-2">
                 {it.title}
               </Link>
-              <div className="-mt-0.5 text-xs text-muted">{t("ch.") + " "}{it.next.number} {it.page > 0 ? `· page ${it.page}` : tr("next")}
+              <div className="-mt-0.5 text-xs text-muted">{t("ch.") + " "}{it.next.number} {it.page > 0 ? `· ${t("page {page}", { page: it.page })}` : tr("next")}
               </div>
             </div>
           ))}
