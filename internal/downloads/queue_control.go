@@ -140,8 +140,16 @@ func (m *Manager) Bulk(ctx context.Context, ids []int64, action string) (int, er
 		err = exec(m.db.NewUpdate().Model((*model.DownloadJob)(nil)).Set("status = ?", model.JobPaused).Set("updated_at = ?", now).
 			Where("status IN (?)", bun.List([]string{model.JobQueued, model.JobDownloading, model.JobProcessing})))
 		if err == nil {
-			for _, id := range ids {
-				m.Cancel(id) // stops running ones; their status stays paused
+			// stops running ones; their status stays paused. One that reached
+			// importing since it was picked finishes: stopped there, nothing
+			// would move it on and it would sit at importing until a restart
+			var paused []int64
+			if err := m.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("id").
+				Where("id IN (?) AND status = ?", bun.List(ids), model.JobPaused).Scan(ctx, &paused); err != nil {
+				return affected, err
+			}
+			for _, id := range paused {
+				m.Cancel(id)
 			}
 			// chapters of paused downloads show as queued again
 			_, err = m.db.NewUpdate().Model((*model.Chapter)(nil)).Set("state = ?", model.ChapterQueued).Set("updated_at = ?", now).

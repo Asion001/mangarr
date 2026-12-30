@@ -48,7 +48,15 @@ func newTestApp(t *testing.T, dsn string, opts ...func(*config.Config)) *testEnv
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cancel(); time.Sleep(50 * time.Millisecond); _ = a.Close() })
+	t.Cleanup(func() {
+		cancel()
+		time.Sleep(50 * time.Millisecond)
+		// a job still stopping writes into the directory the test removes next
+		for end := time.Now().Add(10 * time.Second); a.Downloads.Running() > 0 && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = a.Close()
+	})
 	dl := settings.DefaultDownloads()
 	dl.MaxAttempts = 1 // fall back to the next source immediately
 	if err := a.Settings.Set(ctx, settings.KeyDownloads, dl); err != nil {

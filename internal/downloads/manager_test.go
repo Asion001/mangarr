@@ -164,6 +164,33 @@ func TestManagerPausedJobRejectsStaleTransitions(t *testing.T) {
 	})
 }
 
+// TestPauseLeavesImportingJobsRunning: a job that reached importing between
+// being picked and the pause isn't paused, so it mustn't be stopped either:
+// nothing would finish it.
+func TestPauseLeavesImportingJobsRunning(t *testing.T) {
+	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
+		q, chapters := rankFixture(t, d, 2)
+		jobs := enqueueRankJobs(t, q, chapters)
+		m := NewManager(d, q.bus, nil, settings.NewStore(d), nil, q, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), t.TempDir())
+		stopped := map[int64]bool{}
+		for i, status := range []string{model.JobImporting, model.JobProcessing} {
+			id := jobs[i].ID
+			if _, err := d.NewUpdate().Model((*model.DownloadJob)(nil)).Set("status = ?", status).Where("id = ?", id).Exec(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			m.mu.Lock()
+			m.hold(id, model.JobKindDownload, "", func() { stopped[id] = true })
+			m.mu.Unlock()
+		}
+		if n, err := m.Bulk(t.Context(), []int64{jobs[0].ID, jobs[1].ID}, "pause"); err != nil || n != 1 {
+			t.Fatalf("pause: %d %v", n, err)
+		}
+		if stopped[jobs[0].ID] || !stopped[jobs[1].ID] {
+			t.Fatalf("stopped importing %v, processing %v", stopped[jobs[0].ID], stopped[jobs[1].ID])
+		}
+	})
+}
+
 // TestLocalTaskLimit: this server's own task limit counts only what it runs
 // itself, follows the setting without a restart, and 0 sets no cap.
 func TestLocalTaskLimit(t *testing.T) {
