@@ -40,8 +40,8 @@ test("webtoon previews reserve each page's final height", async ({ page }) => {
   await page.goto("/read/1");
   const first = page.locator('[data-page="1"]');
   const second = page.locator('[data-page="2"]');
-  await expect.poll(() => first.locator('img[aria-hidden]').evaluate((node: HTMLImageElement) => node.complete && node.naturalHeight > 0)).toBe(true);
-  await expect.poll(() => second.locator('img[aria-hidden]').evaluate((node: HTMLImageElement) => node.complete && node.naturalHeight > 0)).toBe(true);
+  await expect.poll(() => first.locator('img.blur-sm').evaluate((node: HTMLImageElement) => node.complete && node.naturalHeight > 0)).toBe(true);
+  await expect.poll(() => second.locator('img.blur-sm').evaluate((node: HTMLImageElement) => node.complete && node.naturalHeight > 0)).toBe(true);
   const previewFirst = await first.evaluate((node) => node.getBoundingClientRect().height);
   const previewSecond = await second.evaluate((node) => node.getBoundingClientRect().height);
   expect(previewFirst).toBeCloseTo(1800, 0);
@@ -54,8 +54,10 @@ test("webtoon previews reserve each page's final height", async ({ page }) => {
 
   // the preview stays under the loaded page, clipped to it: Safari may not
   // have the page decoded yet when it scrolls in
-  await expect(first.locator("img[aria-hidden]")).toHaveCount(1);
-  expect(await first.locator("img[aria-hidden]").evaluate((node) => getComputedStyle(node.parentElement!).overflow)).toBe("hidden");
+  await expect(first.locator("img.blur-sm")).toHaveCount(1);
+  // with an unblurred copy below, as Safari fades the blur out at the edges
+  await expect(first.locator("img[aria-hidden]:not(.blur-sm)")).toHaveCount(1);
+  expect(await first.locator("img.blur-sm").evaluate((node) => getComputedStyle(node.parentElement!).overflow)).toBe("hidden");
 });
 
 test("crop waits for measured bounds and replaces an earlier natural size", async ({ page }) => {

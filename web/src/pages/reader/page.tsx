@@ -261,6 +261,9 @@ export function PageImage({
       </div>
     );
   }
+  // A strip's pages are rounded to whole pixels: "contain" would leave the
+  // rounding as a sliver of black above and below the page.
+  const objectFit = dims && Math.abs((width * dims.height) / dims.width - height) < 1 ? ("fill" as const) : ("contain" as const);
   const transformed = box && dims && (crop || half) ? {
     position: "absolute" as const,
     maxWidth: "none",
@@ -273,28 +276,34 @@ export function PageImage({
   // (eager) it stays for good: a loaded page isn't a drawn one. Safari
   // decodes a big page only as it nears the screen, and drops it again once
   // it has left, so without this a fast scroll meets a black gap.
+  // Safari fades the blur out at the page's edges, which showed as a dark band
+  // between two pages: the same copy, unblurred, lies below it.
+  const soft = transformed ?? { inset: 0, width: "100%", height: "100%", objectFit };
   const blur = placeholder && (eager || !loaded || retried) && (
-    <img
-      src={placeholder}
-      alt=""
-      aria-hidden
-      draggable={false}
-      className="pointer-events-none absolute select-none blur-sm"
-      style={transformed ?? { inset: 0, width: "100%", height: "100%", objectFit: "contain" }}
-      onLoad={(e) => onPlaceholderNatural?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
-    />
+    <>
+      <img src={placeholder} alt="" aria-hidden draggable={false} className="pointer-events-none absolute select-none" style={soft} />
+      <img
+        src={placeholder}
+        alt=""
+        aria-hidden
+        draggable={false}
+        className="pointer-events-none absolute select-none blur-sm"
+        style={soft}
+        onLoad={(e) => onPlaceholderNatural?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      />
+    </>
   );
   // Under its canvases the image is left unpainted, or Safari would decode it
   // as well. Opacity, unlike visibility, leaves it there to long press.
   const under = canvases ? { opacity: 0 } : undefined;
   const over = canvases && <Drawn canvases={canvases} style={transformed ?? { position: "absolute", inset: 0 }} />;
   if (!box || !dims || (!crop && !half)) {
-    if (!blur) return <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", ...fade }} className="select-none" />;
+    if (!blur) return <img {...common} style={{ width, height, maxWidth: "none", objectFit, ...fade }} className="select-none" />;
     return (
       // clipped: the blur would spill over the edges of the pages around it
       <div style={{ width, height, overflow: "hidden", position: "relative", transition: "height 0.3s ease" }}>
         {blur}
-        <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", position: "relative", ...fade, ...under }} className="select-none" />
+        <img {...common} style={{ width, height, maxWidth: "none", objectFit, position: "relative", ...fade, ...under }} className="select-none" />
         {over}
       </div>
     );

@@ -12,10 +12,10 @@ test("on Safari the webtoon pages coming up are held drawn, and freed once far a
       const body = await page.evaluate(() => {
         const c = document.createElement("canvas");
         c.width = 600;
-        c.height = 2400;
+        c.height = 2401;
         const g = c.getContext("2d")!;
         g.fillStyle = "#5a5";
-        g.fillRect(0, 0, 600, 2400);
+        g.fillRect(0, 0, 600, 2401);
         return c.toDataURL("image/png").split(",")[1];
       });
       return route.fulfill({ contentType: "image/png", body: Buffer.from(body, "base64") }).catch(() => undefined);
@@ -40,9 +40,12 @@ test("on Safari the webtoon pages coming up are held drawn, and freed once far a
   const covered = await page.locator('[data-page="1"]').evaluate((el) => {
     const c = [...el.querySelectorAll("canvas")].map((x) => x.getBoundingClientRect());
     const r = el.getBoundingClientRect();
-    return Math.abs(c[0].top - r.top) < 1 && Math.abs(c[0].bottom - c[1].top) < 1 && Math.abs(c[1].bottom - r.bottom) < 1 && Math.abs(c[0].width - r.width) < 1;
+    return Math.abs(c[0].top - r.top) < 1 && c[0].bottom > c[1].top && c[0].bottom - c[1].top < 5 && Math.abs(c[1].bottom - r.bottom) < 1 && Math.abs(c[0].width - r.width) < 1;
   });
   expect(covered).toBe(true);
+  // Safari shows a line between pages that end between two pixels
+  const heights = await page.locator("[data-page]").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  expect(heights.filter((h) => h % 1 !== 0)).toEqual([]);
   await expect(canvases(12)).toHaveCount(0);
 
   await page.locator('[data-page="8"]').evaluate((el) => el.scrollIntoView({ block: "start" }));

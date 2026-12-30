@@ -66,31 +66,31 @@ export class DrawnPages {
 export const drawsLate = (ua = navigator.userAgent) =>
   /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua) && typeof Worker !== "undefined" && typeof createImageBitmap !== "undefined" && typeof ImageBitmapRenderingContext !== "undefined";
 
+/** A page cut into slices, each starting `slice` below the one before; none if drawing failed. */
+type Answer = { id: number; parts?: ImageBitmap[]; height: number; slice: number };
+
 let worker: Worker | null = null;
 let lastId = 0;
-const answers = new Map<number, (parts?: ImageBitmap[]) => void>();
+const answers = new Map<number, (answer: Answer) => void>();
 
 const inWorker: Draw = (url, width, done) => {
   if (!worker) {
     worker = new Worker(new URL("./draw.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; parts?: ImageBitmap[] }>) => {
+    worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       const answer = answers.get(data.id);
       answers.delete(data.id);
-      if (answer) answer(data.parts);
+      if (answer) answer(data);
       else data.parts?.forEach((p) => p.close());
     };
   }
   const id = ++lastId;
-  answers.set(id, (parts) => {
+  answers.set(id, ({ parts, height, slice }) => {
     if (!parts) return done(null);
-    const height = parts.reduce((sum, p) => sum + p.height, 0);
-    let y = 0;
-    done(parts.map((p) => {
+    done(parts.map((p, i) => {
       const c = document.createElement("canvas");
       c.width = p.width;
       c.height = p.height;
-      c.style.cssText = `position:absolute;left:0;width:100%;top:${(y / height) * 100}%;height:${(p.height / height) * 100}%`;
-      y += p.height;
+      c.style.cssText = `position:absolute;left:0;width:100%;top:${((i * slice) / height) * 100}%;height:${(p.height / height) * 100}%`;
       c.getContext("bitmaprenderer")?.transferFromImageBitmap(p);
       return c;
     }));

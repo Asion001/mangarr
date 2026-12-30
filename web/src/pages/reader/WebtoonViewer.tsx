@@ -454,7 +454,9 @@ function Segment({
         const d = dims[p.number];
         const w = d ? (s.crop ? d.w : d.width) : 0;
         const aspect = d ? w / d.height : previewAspects[p.number] ?? guess;
-        const h = width / aspect;
+        // whole pixels: Safari places each page's canvases on their own, and
+        // rounding a page's end and the next one's start apart leaves a line
+        const h = Math.round(width / aspect);
         return (
           <div
             key={p.number}

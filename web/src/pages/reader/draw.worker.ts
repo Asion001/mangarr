@@ -4,6 +4,8 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<Job>) => void) |
 
 /** Tall strips are cut into slices, as a canvas can only be so high. */
 const SLICE = 2048;
+/** Each slice runs on under the next one, so no line shows between them. */
+const OVERLAP = 2;
 const dropped = new Set<number>();
 let queue = Promise.resolve();
 
@@ -17,9 +19,10 @@ async function draw(id: number, url: string, width: number) {
     full.close();
   }
   const parts: ImageBitmap[] = [];
-  for (let y = 0; y < whole.height; y += SLICE) parts.push(await createImageBitmap(whole, 0, y, whole.width, Math.min(SLICE, whole.height - y)));
+  for (let y = 0; y < whole.height; y += SLICE) parts.push(await createImageBitmap(whole, 0, y, whole.width, Math.min(SLICE + OVERLAP, whole.height - y)));
+  const height = whole.height;
   whole.close();
-  scope.postMessage({ id, parts }, parts);
+  scope.postMessage({ id, parts, height, slice: SLICE }, parts);
 }
 
 scope.onmessage = ({ data }) => {
