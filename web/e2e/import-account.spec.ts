@@ -119,3 +119,21 @@ test("reviews what each manga was matched to", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Pick source" }).click();
   await expect(page.getByRole("dialog", { name: "Source for Glass Garden" })).toBeVisible();
 });
+
+test("the review on a phone says what stays out and why", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const none = { ...entry, id: 3, position: 2, title: "Glass Garden", state: "failed", selected: false, source: undefined, message: "nothing was found" };
+  await mockImports(page, [entry, none]);
+  await page.goto("/import/7");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Manga to import" })).toBeVisible();
+  await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("Left out");
+  await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("nothing was found");
+  await expect(main.getByRole("button", { name: /Berserk/ })).not.toContainText("Left out");
+  // a skipped list has nothing to pick
+  await expect(main.getByRole("button", { name: /Library: Library above/ }).nth(1)).toBeDisabled();
+  // the list keeps its distance from the options above it
+  const options = await page.locator("section", { has: page.getByRole("heading", { name: "Import options" }) }).boundingBox();
+  const search = await main.getByRole("combobox", { name: "Search" }).boundingBox();
+  expect(search!.y - (options!.y + options!.height)).toBeGreaterThanOrEqual(16);
+});

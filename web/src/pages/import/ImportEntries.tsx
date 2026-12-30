@@ -102,7 +102,9 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
       id: "state", label: t("Status"), text: (e) => stateLabel(e.state), sort: (e) => states.findIndex((s) => s.value === e.state), badge: true,
       cell: (e) => <><Badge tone={stateTone(e.state)}>{stateLabel(e.state)}</Badge>{e.message && !view.phone && <span className="mt-1 block max-w-xs text-xs text-muted">{e.message}</span>}</>,
     },
-    { id: "message", label: t("Message"), text: (e) => e.message, sort: (e) => e.message },
+    { id: "message", label: t("Message"), text: (e) => e.message, sort: (e) => e.message, tone: (e) => (e.state === "failed" ? "text-err" : undefined) },
+    // a phone row has no switch, so it says which manga stay out
+    { id: "import", label: t("Import"), text: (e) => (e.selected || e.state === "imported" ? "" : t("Left out")), sort: (e) => (e.selected ? 0 : 1), alone: true },
     { id: "chapters", label: t("Chapters"), text: (e) => (e.chapterCount ? e.chapterCount.toLocaleString() : ""), sort: (e) => e.chapterCount, desc: true, right: true },
     { id: "lastRead", label: t("Last read"), text: (e) => (e.lastReadAt ? relative(e.lastReadAt) : ""), cell: (e) => (e.lastReadAt ? <span title={dateTime(e.lastReadAt)}>{relative(e.lastReadAt)}</span> : null), sort: (e) => e.lastReadAt, desc: true, className: "whitespace-nowrap" },
   ];
@@ -131,7 +133,7 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
     { key: "read", label: t("Chapters read"), kind: "number", hint: ">10", get: (e) => Math.max(e.readCount, e.data.readUpTo?.chapter ?? 0) },
     { key: "chapters", label: t("Chapters"), kind: "number", hint: ">24", get: (e) => e.chapterCount },
   ];
-  const view = useListView({ id: mangarr ? "import-titles" : "import-entries", columns, shown, phoneShown: mangarr ? ["files", "size", "state"] : ["source", "read", "state"], groupings });
+  const view = useListView({ id: mangarr ? "import-titles" : "import-entries", columns, shown, phoneShown: mangarr ? ["import", "files", "size", "message", "state"] : ["import", "source", "read", "message", "state"], groupings });
   const source = useLocalList(view, { rows, rowKey: (e) => String(e.id), filters, loading: entries.isLoading, error: entries.error });
 
   const ids = (keys: string[]) => keys.map(Number);

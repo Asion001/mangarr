@@ -70,7 +70,7 @@ export function ImportDetailPage() {
 
   return (
     <>
-      <Link to="/import" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+      <Link to="/import" className="mb-2 hidden items-center gap-1 text-xs text-muted hover:text-fg md:inline-flex">
         <ArrowLeft className="size-3.5" />{" " + t("Imports")}</Link>
       <PageHeader
         title={d.fileName}
@@ -159,7 +159,7 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
         <div className="mb-2 text-sm font-medium">{t("Library")}</div>
         <LibraryCards value={o.rootFolderId} disabled={disabled} onChange={(id) => set("rootFolderId", id)} />
       </div>
-      <fieldset disabled={disabled} className="grid gap-4 md:grid-cols-3">
+      <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Field label={t("Profile")}>
           <Select value={o.profileId || profiles?.find((p) => p.isDefault)?.id || 0} onChange={(e) => set("profileId", Number(e.target.value))}>
             {profiles?.map((p) => (
@@ -220,8 +220,8 @@ function OptionsCard({ imp, disabled, onSaved }: { imp: S["ImportResource"]; dis
             {cats.map((c) => (
               <div key={c} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-40 truncate font-medium">{c}</span>
-                <LibraryButton disabled={disabled} value={catRule(c).rootFolderId ?? 0} inherit={above} onChange={(id) => setCat(c, { rootFolderId: id })} />
-                <Select className="w-auto max-w-full" disabled={disabled} value={catRule(c).profileId ?? 0} onChange={(e) => setCat(c, { profileId: Number(e.target.value) })}>
+                <LibraryButton disabled={disabled || catRule(c).skip} value={catRule(c).rootFolderId ?? 0} inherit={above} onChange={(id) => setCat(c, { rootFolderId: id })} />
+                <Select className="w-auto max-w-full" disabled={disabled || catRule(c).skip} value={catRule(c).profileId ?? 0} onChange={(e) => setCat(c, { profileId: Number(e.target.value) })}>
                   <option value={0}>{t("Profile above")}</option>
                   {profiles?.map((p) => (
                     <option key={p.id} value={p.id}>

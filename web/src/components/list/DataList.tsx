@@ -807,7 +807,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
   }
 
   return (
-    <div className={clsx(selected.size > 0 && "pb-40")}>
+    <div className={clsx(p.className, selected.size > 0 && "pb-40")}>
       {left && current && (
         <div className="mb-3">
           <button type="button" onClick={() => titles.choose("")} className="-ml-2 inline-flex h-11 items-center gap-1.5 px-2 text-sm font-medium text-muted"><ArrowLeft className="size-5" />{t("All titles")}</button>
@@ -835,6 +835,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
       ) : titleActions.some((a) => a.main) && (
         <div className="mb-3 flex gap-2">{titleActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} className="h-11! flex-1 text-sm!" />)}</div>
       )}
+      {p.bar && section && <div className="mb-2 flex flex-wrap items-baseline gap-x-2.5"><h2 className="font-semibold">{section.title}</h2>{section.note && <span className="text-sm text-muted">{section.note}</span>}</div>}
       {p.above}
       {view.text && !p.above && !current && <p role="status" className="mb-2 text-sm text-muted">{p.foundText}</p>}
       {source.error ? <ErrorBox error={source.error} /> : source.loading ? <Loading /> : source.rows.length === 0 ? <p className="py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p> : (
