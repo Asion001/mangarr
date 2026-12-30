@@ -23,14 +23,16 @@ test('storage page sums the library, its drives and the largest series',async({p
   return route.fulfill({status:503,json:{detail:'Not part of this fixture'}});
  });
  await page.goto('/system/storage');
- await expect(page.getByRole('heading',{name:'Storage',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Folders',exact:true})).toBeVisible();
  await expect(page.getByText('412 GB',{exact:true})).toBeVisible();
  await expect(page.getByText('312 series · 18,240 chapters')).toBeVisible();
  await expect(page.getByText('412 files, emptied after 30 days')).toBeVisible();
  await expect(page.getByText('same drive as manga')).toBeVisible();
  await expect(page.getByText('low space')).toHaveCount(1);
  await expect(page.getByText('Not measured on object storage')).toBeVisible();
- await expect(page.getByRole('link',{name:'Second'})).toHaveAttribute('href','/series/8');
+ await page.locator('[data-row]').filter({hasText:'Second'}).click();
+ await expect(page.getByRole('dialog').getByRole('link',{name:'Open title'})).toHaveAttribute('href','/series/8');
+ await page.keyboard.press('Escape');
  await expect(page.getByText('The top 2 take 37 GB, 9% of the library.')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

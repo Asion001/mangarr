@@ -38,12 +38,14 @@ test('deleting a backup asks first',async({page})=>{
  });
  await page.goto('/system/backups');
  await expect(page.getByRole('link',{name:'Download'})).toHaveAttribute('href',/system\/backups\/mangarr_1\.zip$/);
- await page.getByRole('button',{name:'Delete'}).click();
+ await page.getByRole('button',{name:'More actions'}).click();
+ await page.getByRole('menuitem',{name:'Delete'}).click();
  const dialog=page.getByRole('dialog');
  await expect(dialog.getByText(/mangarr_1\.zip is removed from disk/)).toBeVisible();
  await dialog.getByRole('button',{name:'Cancel'}).click();
  expect(deleted).toEqual([]);
- await page.getByRole('button',{name:'Delete'}).click();
+ await page.getByRole('button',{name:'More actions'}).click();
+ await page.getByRole('menuitem',{name:'Delete'}).click();
  await dialog.getByRole('button',{name:'Delete'}).click();
  await expect(page.getByText('No backups yet')).toBeVisible();
  expect(deleted).toHaveLength(1);
@@ -64,7 +66,7 @@ test('restoring a backup asks first, and a refused one changes nothing',async({p
   return route.fulfill({json:[]});
  });
  await page.goto('/system/backups');
- const ask=page.getByRole('button',{name:'Restore',exact:true});
+ const ask={click:async()=>{await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('menuitem',{name:'Restore'}).click();}};
  const dialog=page.getByRole('dialog');
  await ask.click();
  await expect(dialog.getByText(/replaced with the data of mangarr_1\.zip/)).toBeVisible();

@@ -4,10 +4,12 @@ import { commandStatus, taskName, triggerText } from "../../lib/names";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { AlertTriangle, CheckCircle2, Info, LifeBuoy, RefreshCw, XCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, Eraser, Info, LifeBuoy, RefreshCw, XCircle } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useCommands, useHealth } from "../../api/queries";
-import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHeader, Progress } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes, dateTime, duration, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { describe, eta, useLiveProgress } from "../../lib/liveProgress";
@@ -95,34 +97,7 @@ export function StatusPage() {
       )}
       <ProcessingCard />
       <CacheCard />
-      <Card title={t("Recent commands")}>
-        <Table className="border-0">
-          <thead>
-            <tr>
-              <Th>{t("Command")}</Th>
-              <Th>{t("Status")}</Th>
-              <Th>{t("Message")}</Th>
-              <Th>{t("Trigger")}</Th>
-              <Th>{t("Queued")}</Th>
-              <Th>{t("Duration")}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {commands?.map((c) => (
-              <tr key={c.id}>
-                <Td className="font-medium">{taskName(c.name)}</Td>
-                <Td>
-                  <Badge tone={c.status === "completed" ? "ok" : c.status === "failed" ? "err" : c.status === "started" ? "info" : "default"}>{commandStatus(c.status)}</Badge>
-                </Td>
-                <Td className="max-w-md truncate text-xs text-muted" >{c.error || c.message}</Td>
-                <Td className="text-xs text-muted">{triggerText(c.trigger)}</Td>
-                <Td className="whitespace-nowrap text-xs text-muted">{relative(c.queuedAt)}</Td>
-                <Td className="text-xs text-muted">{duration(c.durationMs)}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </Card>
+      {commands && <Commands rows={commands} />}
     </>
   );
 }
@@ -167,41 +142,13 @@ function CacheCard() {
         {data.imageMaxBytes > 0 && <Progress value={pct} tone={pct > 95 ? "warn" : "accent"} />}
         {data.needsCompact && <p className="text-xs text-warn">{t("Images cached by an older version are being resized; sizes drop once that finishes.")}</p>}
       </div>
-      <Table>
-        <thead>
-          <tr>
-            <Th>{t("Cache")}</Th>
-            <Th>{t("Entries")}</Th>
-            <Th>{t("Size")}</Th>
-            <Th>{t("Average")}</Th>
-            <Th></Th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <Td>{t("Search results & manga details (memory)")}</Td>
-            <Td>{data.entries}</Td>
-            <Td>
-              {bytes(data.bytes)} / {bytes(data.maxBytes)}
-            </Td>
-            <Td>—</Td>
-            <Td className="text-right">
-              <Button size="sm" onClick={() => clear({ catalogs: true })}>{t("Clear")}</Button>
-            </Td>
-          </tr>
-          {data.images.map((b) => (
-            <tr key={b.name}>
-              <Td>{label(imageLabels[b.name] ?? b.name)}</Td>
-              <Td>{b.files}</Td>
-              <Td>{bytes(b.bytes)}</Td>
-              <Td>{b.files > 0 ? bytes(b.bytes / b.files) : "—"}</Td>
-              <Td className="text-right">
-                <Button size="sm" onClick={() => clear({ images: [b.name] })}>{t("Clear")}</Button>
-              </Td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+      <Caches
+        rows={[
+          { id: "", name: t("Search results & manga details (memory)"), entries: data.entries, bytes: data.bytes, max: data.maxBytes },
+          ...data.images.map((b) => ({ id: b.name, name: label(imageLabels[b.name] ?? b.name), entries: b.files, bytes: b.bytes })),
+        ]}
+        onClear={(id) => clear(id ? { images: [id] } : { catalogs: true })}
+      />
     </Card>
   );
 }
@@ -302,52 +249,7 @@ function ProcessingCard() {
 
       {data.recent.length > 0 && (
         <div className="mt-4">
-          <div className="hidden md:block">
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t("Recently processed")}</Th>
-                <Th>{t("Size")}</Th>
-                <Th>{t("Pages")}</Th>
-                <Th>{t("Time")}</Th>
-                <Th>{t("When")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recent.map((f, i) => (
-                <tr key={i}>
-                  <Td>
-                    <Link to={`/series/${f.seriesId}`} className="hover:text-accent-2">
-                      {f.seriesTitle}{" " + t("· ch.") + " "}{f.chapter}
-                    </Link>
-                  </Td>
-                  <Td className="whitespace-nowrap">
-                    {bytes(f.sizeOriginal)} → {bytes(f.size)}
-                    <SizeDelta before={f.sizeOriginal} after={f.size} />
-                  </Td>
-                  <Td>{f.pages}</Td>
-                  <Td className="whitespace-nowrap">
-                    {eta(f.seconds)}
-                    <span className="ml-1 text-xs text-muted">{throughput(f.pages,f.seconds)}</span>
-                  </Td>
-                  <Td className="whitespace-nowrap text-muted">{relative(f.processedAt)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          </div>
-          <div className="space-y-3 md:hidden">
-            <h3 className="text-sm font-medium">{t("Recently processed")}</h3>
-            {data.recent.map((f,i)=><article key={i} className="rounded border border-border p-3 text-sm">
-              <Link to={`/series/${f.seriesId}`} className="font-medium hover:text-accent-2">{f.seriesTitle} {t("· ch.")} {f.chapter}</Link>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                <dt className="text-muted">{t("Size")}</dt><dd>{bytes(f.sizeOriginal)} → {bytes(f.size)}<SizeDelta before={f.sizeOriginal} after={f.size}/></dd>
-                <dt className="text-muted">{t("Pages")}</dt><dd>{f.pages}</dd>
-                <dt className="text-muted">{t("Time")}</dt><dd>{eta(f.seconds)} · {throughput(f.pages,f.seconds)}</dd>
-                <dt className="text-muted">{t("When")}</dt><dd>{relative(f.processedAt)}</dd>
-              </dl>
-            </article>)}
-          </div>
+          <Processed rows={data.recent} />
         </div>
       )}
       <p className="mt-3 text-xs text-muted">{t("Encoders:") + " "}{data.engines.map((e) => `${e.name} (${e.format}${e.slow ? ", slow" : ""})`).join(", ") || tr("none")}
@@ -441,4 +343,51 @@ function SavedChart() {
 function SizeDelta({before,after}:{before:number;after:number}) {
   const delta=sizeChange(before,after);
   return <span title={delta===null?t("Unknown original size"):undefined} className={`ml-1 text-xs ${delta===null||delta===0?'text-muted':delta>0?'text-warn':'text-ok'}`}>{sizeChangeLabel(before,after)}</span>;
+}
+
+type Command = S["Command"];
+
+function Commands({ rows }: { rows: Command[] }) {
+  const columns: Column<Command>[] = [
+    { id: "command", label: t("Command"), text: (c) => taskName(c.name), sort: (c) => taskName(c.name) },
+    { id: "status", label: t("Status"), text: (c) => commandStatus(c.status), sort: (c) => c.status, tone: (c) => (c.status === "failed" ? "text-err" : undefined), cell: (c) => <Badge tone={c.status === "completed" ? "ok" : c.status === "failed" ? "err" : c.status === "started" ? "info" : "default"}>{commandStatus(c.status)}</Badge> },
+    { id: "message", label: t("Message"), text: (c) => c.error || c.message, className: "max-w-md truncate text-xs text-muted" },
+    { id: "trigger", label: t("Trigger"), text: (c) => triggerText(c.trigger), sort: (c) => c.trigger, className: "text-muted" },
+    { id: "queued", label: t("Queued"), text: (c) => relative(c.queuedAt), sort: (c) => c.queuedAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "duration", label: t("Duration"), text: (c) => duration(c.durationMs), sort: (c) => c.durationMs, desc: true, className: "whitespace-nowrap text-muted" },
+  ];
+  const view = useListView<Command>({ id: "commands", param: "", columns, shown: ["status", "message", "trigger", "queued", "duration"], phoneShown: ["status", "queued", "message"], usual: "-queued" });
+  const source = useLocalList(view, { rows, rowKey: (c) => String(c.id) });
+  return <DataList view={view} source={source} search={false} fill={false} rowKey={(c) => String(c.id)} label={t("Recent commands")} section={{ title: t("Recent commands") }} count={(n) => t("{count} commands", { count: n })} empty={null} />;
+}
+
+type CacheRow = { id: string; name: string; entries: number; bytes: number; max?: number };
+
+function Caches({ rows, onClear }: { rows: CacheRow[]; onClear: (id: string) => unknown }) {
+  const size = (c: CacheRow) => bytes(c.bytes) + (c.max ? ` / ${bytes(c.max)}` : "");
+  const columns: Column<CacheRow>[] = [
+    { id: "cache", label: t("Cache"), text: (c) => c.name, sort: (c) => c.name },
+    { id: "entries", label: t("Entries"), text: (c) => t("{count} entries", { count: c.entries.toLocaleString() }), cell: (c) => c.entries.toLocaleString(), sort: (c) => c.entries, desc: true, right: true },
+    { id: "size", label: t("Size"), text: size, sort: (c) => c.bytes, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "average", label: t("Average"), text: (c) => (c.entries && !c.max ? bytes(c.bytes / c.entries) : ""), sort: (c) => (c.entries && !c.max ? c.bytes / c.entries : undefined), desc: true, right: true, className: "whitespace-nowrap" },
+  ];
+  const view = useListView<CacheRow>({ id: "caches", param: "", columns, shown: ["entries", "size", "average"], phoneShown: ["entries", "size"] });
+  const source = useLocalList(view, { rows, rowKey: (c) => c.id });
+  return <DataList view={view} source={source} search={false} fill={false} rowKey={(c) => c.id} label={t("Cache")} count={(n) => t("{count} caches", { count: n })} actions={(c) => [{ label: t("Clear"), icon: <Eraser />, main: true, run: () => onClear(c.id) }]} empty={null} />;
+}
+
+type ProcessedFile = S["ProcessedFile"];
+
+function Processed({ rows }: { rows: ProcessedFile[] }) {
+  const key = (f: ProcessedFile) => `${f.seriesId}:${f.chapter}:${f.processedAt}`;
+  const columns: Column<ProcessedFile>[] = [
+    { id: "title", label: t("Title"), text: (f) => `${f.seriesTitle} ${t("· ch.")} ${f.chapter}`, sort: (f) => f.seriesTitle, cell: (f) => <Link to={`/series/${f.seriesId}`} className="hover:text-accent-2">{f.seriesTitle}{" " + t("· ch.") + " "}{f.chapter}</Link> },
+    { id: "size", label: t("Size"), text: (f) => [`${bytes(f.sizeOriginal)} → ${bytes(f.size)}`, sizeChangeLabel(f.sizeOriginal, f.size)].filter(Boolean).join(", "), sort: (f) => f.size, desc: true, className: "whitespace-nowrap", cell: (f) => <>{bytes(f.sizeOriginal)} → {bytes(f.size)}<SizeDelta before={f.sizeOriginal} after={f.size} /></> },
+    { id: "pages", label: t("Pages"), text: (f) => String(f.pages), sort: (f) => f.pages, desc: true, right: true },
+    { id: "time", label: t("Time"), text: (f) => `${eta(f.seconds)}, ${throughput(f.pages, f.seconds)}`, sort: (f) => f.seconds, desc: true, className: "whitespace-nowrap", cell: (f) => <>{eta(f.seconds)}<span className="ml-1 text-xs text-muted">{throughput(f.pages, f.seconds)}</span></> },
+    { id: "when", label: t("When"), text: (f) => relative(f.processedAt), sort: (f) => f.processedAt, desc: true, className: "whitespace-nowrap text-muted" },
+  ];
+  const view = useListView<ProcessedFile>({ id: "processed", param: "", columns, shown: ["size", "pages", "time", "when"], phoneShown: ["size", "time", "when"], usual: "-when" });
+  const source = useLocalList(view, { rows, rowKey: key });
+  return <DataList view={view} source={source} search={false} fill={false} rowKey={key} label={t("Recently processed")} section={{ title: t("Recently processed") }} count={(n) => t("{count} chapters", { count: n })} coverOf={(f) => f.seriesId} actions={(f) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${f.seriesId}` }]} empty={null} />;
 }

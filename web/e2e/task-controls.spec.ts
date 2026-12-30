@@ -45,23 +45,31 @@ for (const width of [1280, 390]) {
     await page.goto("/system/tasks");
 
     await expect(page.getByText("Housekeeping is paused")).toBeVisible();
-    const housekeeping = page.getByRole("row").filter({ hasText: "Housekeeping" });
+    const housekeeping = (width < 768 ? page.locator("[data-row]") : page.getByRole("row")).filter({ hasText: "Housekeeping" });
     await expect(housekeeping).toContainText("Daily at 03:30");
-    await expect(housekeeping).toContainText("Custom");
-    const metadata = page.getByRole("row").filter({ hasText: "Refresh metadata" });
+    if (width >= 768) await expect(housekeeping).toContainText("Custom");
+    const metadata = (width < 768 ? page.locator("[data-row]") : page.getByRole("row")).filter({ hasText: "Refresh metadata" });
     await expect(metadata).toContainText("Every 24 hours");
-    await expect(metadata).toContainText("Failed: 3 of 212 series");
+    await expect(metadata).toContainText(width < 768 ? "last run failed" : "Failed: 3 of 212 series");
     await expect(page.getByText("Library rescan")).toBeVisible();
     // it needs an import to run, so it is started from that import instead
     await expect(page.getByText("Run import")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`tasks-${width}.png`), fullPage: true });
 
-    await metadata.getByRole("switch").click();
+    // a phone's row opens a sheet with everything a task can do
+    const act = async (name: string) => {
+      if (width < 768) await metadata.click();
+      else if (name !== "Run now") await metadata.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole(width < 768 || name === "Run now" ? "button" : "menuitem", { name, exact: true }).first().click();
+    };
+    if (width < 768) await act("Pause");
+    else await metadata.getByRole("switch").click();
     await expect.poll(() => calls.map((c) => `${c.method} ${c.path}`)).toContain("POST /api/v1/system/tasks/RefreshMetadata/pause");
-    await metadata.getByRole("button", { name: "Run now" }).click();
+    if (width < 768) await act("Run now");
+    else await metadata.getByRole("button", { name: "Run now" }).click();
     await expect.poll(() => calls.some((c) => c.path.endsWith("/commands"))).toBe(true);
 
-    await metadata.getByRole("button", { name: "Edit schedule" }).click();
+    await act("Edit schedule");
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("radio", { name: "At a time of day" }).check();
     await dialog.getByRole("button", { name: "Sat" }).click();
@@ -71,7 +79,7 @@ for (const width of [1280, 390]) {
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect.poll(() => calls.find((c) => c.method === "PUT")?.body).toEqual({ kind: "daily", timesOfDay: ["03:30"], weekdays: ["mon", "tue", "wed", "thu", "fri"] });
 
-    await metadata.getByRole("button", { name: "Run history" }).click();
+    await act("Run history");
     const drawer = page.getByRole("dialog");
     await expect(drawer).toContainText("1 ok · 1 failed");
     await expect(drawer).toContainText("Manual · roma");

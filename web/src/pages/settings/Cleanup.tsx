@@ -2,18 +2,19 @@ import { t } from "../../lib/i18n/core";
 import { Link } from "react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eraser, RefreshCw } from "lucide-react";
+import { BookOpen, Eraser, RefreshCw } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { usePushCommand, useTags, useUsers } from "../../api/queries";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, PageHeader, SaveBar, Switch, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, PageHeader, SaveBar, Switch } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
 import { bytes, relative } from "../../lib/format";
+import { daysAgo, type FilterField } from "../../lib/listQuery";
+import { useListView, useLocalList, type Column, type Grouping } from "../../lib/listView";
 import { useSettingsDoc } from "./useSettingsDoc";
 
 type CleanupSettings = S["Cleanup"];
 type Skip = S["CleanupSkip"];
-
-// the preview lists at most this many chapters
-const previewRows = 200;
+type Candidate = S["CleanupCandidate"];
 
 const statusName = (s: string) =>
   ({ ongoing: t("Ongoing"), completed: t("Completed"), hiatus: t("Hiatus"), cancelled: t("Cancelled"), unknown: t("Unknown") })[s] ?? s;
@@ -152,35 +153,7 @@ export function CleanupPage() {
               {preview.data.candidates.length}{" " + t("chapters ·") + " "}<b>{bytes(preview.data.totalSize)}</b>{" " + t("would be freed")}{!preview.data.enabled && <span className="ml-2"><Badge tone="warn">{t("cleanup disabled")}</Badge></span>}
               {preview.data.dryRun && <span className="ml-2"><Badge tone="info">{t("dry run")}</Badge></span>}
             </p>
-            {preview.data.candidates.length > 0 && (
-              <Table className="mb-4">
-                <thead>
-                  <tr>
-                    <Th>{t("Series")}</Th>
-                    <Th>{t("Chapter")}</Th>
-                    <Th>{t("Size")}</Th>
-                    <Th>{t("Last read")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.data.candidates.slice(0, previewRows).map((cd) => (
-                    <tr key={cd.chapterId}>
-                      <Td>
-                        <Link to={`/series/${cd.seriesId}`} className="hover:text-accent-2">
-                          {cd.seriesTitle}
-                        </Link>
-                      </Td>
-                      <Td>{cd.chapter}</Td>
-                      <Td>{bytes(cd.size)}</Td>
-                      <Td className="text-muted">{relative(cd.lastReadAt)}</Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-            {preview.data.candidates.length > previewRows && (
-              <p className="mb-3 text-sm text-muted">{t("Showing the first {shown} of {count} chapters.", { shown: previewRows, count: preview.data.candidates.length })}</p>
-            )}
+            {preview.data.candidates.length > 0 && <Candidates rows={preview.data.candidates} />}
             {preview.data.held > 0 && (
               <p className="mb-3 text-sm text-muted">
                 {t("{count} more finished chapters ({size}) are kept: removing the ones above already brings the drive back above the free space limit.", { count: preview.data.held, size: bytes(preview.data.heldSize) })}
@@ -217,5 +190,40 @@ export function CleanupPage() {
       </Card>
       <SaveBar dirty={dirty} saving={saving} onSave={async () => (await save(), preview.refetch())} onDiscard={reset} />
     </>
+  );
+}
+
+/** Candidates are the chapters a cleanup removes, under their titles. */
+function Candidates({ rows }: { rows: Candidate[] }) {
+  const columns: Column<Candidate>[] = [
+    { id: "chapter", label: t("Chapter"), text: (c) => c.chapter, sort: (c) => parseFloat(c.chapter.replace(/^\D+/, "")) || 0 },
+    { id: "title", label: t("Title"), text: (c) => c.seriesTitle, sort: (c) => c.seriesTitle, cell: (c) => <Link to={`/series/${c.seriesId}`} className="hover:text-accent-2">{c.seriesTitle}</Link> },
+    { id: "size", label: t("Size"), text: (c) => bytes(c.size), sort: (c) => c.size, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "read", label: t("Last read"), text: (c) => relative(c.lastReadAt), sort: (c) => c.lastReadAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "file", label: t("File"), text: (c) => c.path, sort: (c) => c.path, className: "break-all font-mono text-xs text-muted" },
+  ];
+  const groupings: Grouping<Candidate>[] = [{ id: "title", label: t("Title"), key: (c) => String(c.seriesId), order: (c) => c.seriesTitle, head: (c) => c.seriesTitle, coverOf: (c) => c.seriesId }];
+  const filters: FilterField<Candidate>[] = [
+    { key: "title", label: t("Title"), kind: "text", get: (c) => c.seriesTitle },
+    { key: "size", label: t("Size"), kind: "size", hint: ">20mb", get: (c) => c.size },
+    { key: "read", label: t("Days since last read"), kind: "days", hint: ">30", get: (c) => daysAgo(c.lastReadAt) },
+  ];
+  const view = useListView<Candidate>({ id: "cleanup", columns, shown: ["title", "size", "read"], phoneShown: ["title", "size", "read"], groupings, group: ["title"] });
+  const source = useLocalList(view, { rows, rowKey: (c) => String(c.chapterId), filters });
+  return (
+    <DataList
+      view={view}
+      source={source}
+      className="mb-4"
+      fill={false}
+      rowKey={(c) => String(c.chapterId)}
+      label={t("Preview")}
+      count={(n) => t("{count} chapters", { count: n.toLocaleString() })}
+      filters={filters}
+      rowTitle={(c) => String(c.seriesId)}
+      seriesName={(c) => c.seriesTitle}
+      actions={(c) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${c.seriesId}` }]}
+      empty={null}
+    />
   );
 }

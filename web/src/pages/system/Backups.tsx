@@ -3,11 +3,16 @@ import { backupType } from "../../lib/names";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { api, apiUrl, basePath, unwrap } from "../../api/client";
-import { Badge, Button, Confirm, EmptyState, IconButton, IconDownloadLink, Loading, PageHeader, Progress, Table, Td, Th } from "../../components/ui";
-import { bytes, dateTime } from "../../lib/format";
+import { ArchiveRestore, Download, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { api, apiUrl, basePath, unwrap, type S } from "../../api/client";
+import { DataList } from "../../components/list/DataList";
+import { Badge, Confirm, EmptyState, Progress } from "../../components/ui";
+import { useDocumentTitle } from "../../lib/documentTitle";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
+import { bytes, dateTime, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
+
+type Backup = S["BackupBackup"];
 
 export function BackupsPage() {
   const qc = useQueryClient();
@@ -20,7 +25,7 @@ export function BackupsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const { data, isLoading } = useQuery({ queryKey: ["backups"], queryFn: () => unwrap(api.GET("/api/v1/system/backups")) });
+  const { data, isLoading, error } = useQuery({ queryKey: ["backups"], queryFn: () => unwrap(api.GET("/api/v1/system/backups")) });
   const create = async () => {
     setCreating(true);
     try {
@@ -80,19 +85,34 @@ export function BackupsPage() {
     }
     setDeleting(null);
   };
+  useDocumentTitle(t("Backups"));
+  const checked = (b: Backup) => b.verification;
+  const columns: Column<Backup>[] = [
+    { id: "name", label: t("Name"), text: (b) => b.name, cell: (b) => <span className="break-all">{b.name}</span>, sort: (b) => b.name },
+    { id: "type", label: t("Type"), text: (b) => backupType(b.type), sort: (b) => backupType(b.type), className: "whitespace-nowrap" },
+    { id: "size", label: t("Size"), text: (b) => bytes(b.size), sort: (b) => b.size, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "created", label: t("Created"), text: (b) => relative(b.created), cell: (b) => <span title={dateTime(b.created)}>{relative(b.created)}</span>, sort: (b) => Date.parse(b.created), desc: true, className: "whitespace-nowrap" },
+    {
+      id: "status", label: t("Status"), badge: true, sort: (b) => (checked(b) ? 1 : 0), desc: true, className: "whitespace-nowrap",
+      text: (b) => (checked(b) ? t("Restorable") : t("Not verified")),
+      cell: (b) => (
+        <>
+          <Badge tone={checked(b) ? "ok" : "warn"}>{verifying === b.name ? t("Checking…") : checked(b) ? t("Restorable") : t("Not verified")}</Badge>
+          {b.verification && !view.phone && <span className="block text-xs text-muted" title={dateTime(b.verification.verifiedAt)}>{t("checked {when}", { when: relative(b.verification.verifiedAt) })}</span>}
+        </>
+      ),
+    },
+    { id: "checked", label: t("Checked on"), text: (b) => (b.verification ? dateTime(b.verification.verifiedAt) : ""), sort: (b) => b.verification?.verifiedAt, desc: true, className: "whitespace-nowrap" },
+    { id: "version", label: t("Made by version"), text: (b) => b.verification?.sourceVersion ?? "", sort: (b) => b.verification?.sourceVersion },
+    { id: "database", label: t("Database"), text: (b) => b.verification?.sourceDatabase ?? "", sort: (b) => b.verification?.sourceDatabase },
+    { id: "rows", label: t("Rows"), text: (b) => b.verification?.total.toLocaleString() ?? "", sort: (b) => b.verification?.total, desc: true, right: true },
+    { id: "checksum", label: t("Checksum"), text: (b) => b.verification?.checksum ?? "", className: "break-all font-mono text-xs" },
+  ];
+  const view = useListView({ id: "backups", param: "", columns, shown: ["type", "size", "created", "status"], phoneShown: ["created", "size", "status"], usual: "-created" });
+  const source = useLocalList(view, { rows: data ?? undefined, rowKey: (b) => b.name, loading: isLoading, error });
   return (
     <>
-      <PageHeader
-        title={t("Backups")}
-        subtitle={t("The whole database, on SQLite and PostgreSQL alike. A backup restores into either, also on another install.")}
-        actions={
-          <>
-            <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-            <Button icon={<Upload className="size-4" />} loading={uploading} onClick={() => file.current?.click()}>{t("Add a backup file")}</Button>
-            <Button variant="primary" loading={creating} icon={<Plus className="size-4" />} onClick={create}>{t("Back up now")}</Button>
-          </>
-        }
-      />
+      <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       {sent && (
         <div className="mb-4 space-y-1.5">
           <div className="flex justify-between text-xs text-muted">
@@ -104,65 +124,26 @@ export function BackupsPage() {
           <Progress value={sent.total ? (100 * sent.done) / sent.total : 0} />
         </div>
       )}
-      {isLoading && <Loading />}
-      {data?.length === 0 && <EmptyState title={t("No backups yet")} />}
-      {data && data.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("Name")}</Th>
-              <Th>{t("Type")}</Th>
-              <Th>{t("Size")}</Th>
-              <Th>{t("Created")}</Th>
-              <Th>{t("Verified")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((b) => (
-              <tr key={b.name}>
-                <Td className="font-mono text-xs">{b.name}</Td>
-                <Td>
-                  <Badge>{backupType(b.type)}</Badge>
-                </Td>
-                <Td>{bytes(b.size)}</Td>
-                <Td className="text-muted">{dateTime(b.created)}</Td>
-                <Td>
-                  {b.verification ? (
-                    <span
-                      title={[
-                        tr("Verified {when}", { when: dateTime(b.verification.verifiedAt) }),
-                        `mangarr ${b.verification.sourceVersion || "?"} · ${b.verification.sourceDatabase || "?"}`,
-                        tr("{rows} rows", { rows: b.verification.total }),
-                        `SHA-256 ${b.verification.checksum}`,
-                      ].join("\n")}
-                    >
-                      <Badge tone="ok">{t("Restorable")}</Badge>
-                      <span className="ml-2 text-xs whitespace-nowrap text-muted">{dateTime(b.verification.verifiedAt)}</span>
-                    </span>
-                  ) : (
-                    <Badge tone="warn">{t("Not verified")}</Badge>
-                  )}
-                </Td>
-                <Td className="text-right">
-                  <div className="flex justify-end">
-                    <IconButton title={t("Verify")} disabled={verifying === b.name} onClick={() => verify(b.name)}>
-                      <ShieldCheck className={verifying === b.name ? "size-4 animate-pulse" : "size-4"} />
-                    </IconButton>
-                    <IconDownloadLink title={t("Download")} href={apiUrl(`api/v1/system/backups/${encodeURIComponent(b.name)}`)} />
-                    <IconButton title={t("Restore")} onClick={() => setRestoring(b.name)}>
-                      <ArchiveRestore className="size-4" />
-                    </IconButton>
-                    <IconButton title={t("Delete")} onClick={() => setDeleting(b.name)}>
-                      <Trash2 className="size-4" />
-                    </IconButton>
-                  </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        rowKey={(b) => b.name}
+        label={t("Backups")}
+        intro={t("The whole database. A backup restores into any install.")}
+        count={(n) => t("{count} backups", { count: n })}
+        actions={(b) => [
+          { label: t("Download"), icon: <Download />, main: true, href: apiUrl(`api/v1/system/backups/${encodeURIComponent(b.name)}`) },
+          { label: t("Verify"), icon: <ShieldCheck />, disabled: verifying === b.name, run: () => verify(b.name) },
+          { label: t("Restore"), icon: <ArchiveRestore />, run: () => setRestoring(b.name) },
+          { label: t("Delete"), icon: <Trash2 />, danger: true, run: () => setDeleting(b.name) },
+        ]}
+        pageActions={[
+          { label: t("Add a backup file"), icon: <Upload />, main: true, disabled: uploading, run: () => file.current?.click() },
+          { label: t("Back up now"), icon: <Plus />, main: true, primary: true, disabled: creating, run: create },
+        ]}
+        empty={<EmptyState title={t("No backups yet")} />}
+      />
       <Confirm
         open={!!restoring}
         title={t("Restore backup")}

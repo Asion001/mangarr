@@ -2,7 +2,9 @@ import { t, type MessageKey } from "../../lib/i18n/core";
 import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
-import { Card, ErrorBox, Loading, PageHeader, Segmented, Table, Td, Th } from "../../components/ui";
+import { Card, ErrorBox, Loading, PageHeader, Segmented } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes } from "../../lib/format";
 
 type Range = "1h" | "24h" | "7d";
@@ -89,38 +91,7 @@ function Body({ r, range }: { r: Report; range: Range }) {
         </Card>
       </div>
 
-      <Card title={t("Slowest endpoints")} actions={<span className="text-xs text-muted">{t("By total time spent")}</span>}>
-        {r.endpoints.length === 0 ? (
-          <p className="text-sm text-muted">{t("No requests in this range yet.")}</p>
-        ) : (
-          <Table className="rounded-none border-0">
-            <thead>
-              <tr>
-                <Th>{t("Endpoint")}</Th>
-                <Th className="text-right">{t("Calls")}</Th>
-                <Th className="text-right">{"p50"}</Th>
-                <Th className="text-right">{"p95"}</Th>
-                <Th className="text-right">{"304"}</Th>
-                <Th className="text-right">{t("Sent")}</Th>
-                <Th className="text-right">{t("Errors")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.endpoints.map((e) => (
-                <tr key={e.route}>
-                  <Td className="font-mono text-xs">{e.route}</Td>
-                  <Td className="text-right tabular-nums">{num(e.calls)}</Td>
-                  <Td className="text-right tabular-nums">{ms(e.p50Ms)}</Td>
-                  <Td className={`text-right tabular-nums ${e.p95Ms >= 1000 ? "text-warn" : ""}`}>{ms(e.p95Ms)}</Td>
-                  <Td className="text-right tabular-nums">{e.calls > 0 && e.notModified > 0 ? pct(e.notModified / e.calls) : "—"}</Td>
-                  <Td className="text-right tabular-nums">{bytes(e.bytes)}</Td>
-                  <Td className={`text-right tabular-nums ${e.errors > 0 ? "text-err" : ""}`}>{num(e.errors)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+      <Endpoints rows={r.endpoints} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] gap-4">
         <Card title={t("Caches")}>
@@ -275,5 +246,34 @@ function Rows({ note, rows }: { note?: string; rows: [string, ReactNode][] }) {
         ))}
       </dl>
     </div>
+  );
+}
+
+type Endpoint = S["MetricsEndpoint"];
+
+function Endpoints({ rows }: { rows: Endpoint[] }) {
+  const columns: Column<Endpoint>[] = [
+    { id: "route", label: t("Endpoint"), text: (e) => e.route, sort: (e) => e.route, className: "break-all font-mono text-xs" },
+    { id: "calls", label: t("Calls"), text: (e) => t("{count} calls", { count: num(e.calls) }), cell: (e) => num(e.calls), sort: (e) => e.calls, desc: true, right: true },
+    { id: "p50", label: "p50", text: (e) => ms(e.p50Ms), sort: (e) => e.p50Ms, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "p95", label: "p95", text: (e) => `p95 ${ms(e.p95Ms)}`, sort: (e) => e.p95Ms, desc: true, right: true, className: "whitespace-nowrap", cell: (e) => <span className={e.p95Ms >= 1000 ? "text-warn" : undefined}>{ms(e.p95Ms)}</span> },
+    { id: "304", label: "304", text: (e) => (e.calls > 0 && e.notModified > 0 ? pct(e.notModified / e.calls) : ""), sort: (e) => (e.calls ? e.notModified / e.calls : 0), desc: true, right: true },
+    { id: "sent", label: t("Sent"), text: (e) => bytes(e.bytes), sort: (e) => e.bytes, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "errors", label: t("Errors"), text: (e) => (e.errors ? t("{count} errors", { count: num(e.errors) }) : ""), sort: (e) => e.errors, desc: true, right: true, cell: (e) => <span className={e.errors > 0 ? "text-err" : undefined}>{num(e.errors)}</span> },
+  ];
+  const view = useListView<Endpoint>({ id: "performance", param: "", columns, shown: ["calls", "p50", "p95", "304", "sent", "errors"], phoneShown: ["calls", "p95", "errors"] });
+  const source = useLocalList(view, { rows, rowKey: (e) => e.route });
+  return (
+    <DataList
+      view={view}
+      source={source}
+      search={false}
+      fill={false}
+      rowKey={(e) => e.route}
+      label={t("Slowest endpoints")}
+      section={{ title: t("Slowest endpoints"), note: t("By total time spent") }}
+      count={(n) => t("{count} endpoints", { count: n })}
+      empty={<p className="text-sm text-muted">{t("No requests in this range yet.")}</p>}
+    />
   );
 }

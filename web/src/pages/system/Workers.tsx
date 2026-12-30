@@ -1,19 +1,23 @@
 import { label as translateLabel, t } from "../../lib/i18n/core";
 import { workerJob } from "../../lib/names";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import clsx from "clsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
 import { api, unwrap, type ModuleResource, type S } from "../../api/client";
 import { useModules } from "../../api/queries";
-import { Badge, Button, Card, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Select, Switch, Table, Td, Th } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { Badge, Button, Card, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch } from "../../components/ui";
+import { useDocumentTitle } from "../../lib/documentTitle";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
+import { runDuration } from "./taskSchedule";
 import { describeRoute, routeAnchor, UpscaleRoutes, type RouteTarget } from "./UpscaleRoutes";
 
 type Worker = S["WorkerResource"];
 type Downloads = S["Downloads"];
-type SystemStatus = S["SystemStatus"];
 type UpscaleModel = { name: string; description?: string };
 
 const roles = [
@@ -99,132 +103,141 @@ export function WorkersPage() {
     }
   };
 
+  // everything that works for this server, itself first
+  const off = (limits.value?.maxLocalTasks ?? 0) < 0;
+  const remote = status?.processing === "workers";
+  const upscaler = localUsable && !remote ? local : undefined;
+  const machines: Machine[] = [
+    {
+      id: -1, name: t("This server"), online: !off, enabled: !off, version: status?.version ?? "", platform: "",
+      roles: off ? [] : ["download", ...(upscaler?.enabled ? ["upscale"] : []), ...(remote ? [] : ["encode"])],
+      priority: upscaler?.priority, tasks: off ? undefined : limits.value?.maxLocalTasks ?? undefined, pages: limits.value?.pageConcurrency,
+      model: upscaler ? String(upscaler.settings?.model ?? "") : undefined, models: localInfo?.models ?? [],
+      gpu: (upscaler && localInfo?.devices?.join(", ")) || "", error: upscaler?.error,
+    },
+    ...(data ?? []).map((w): Machine => ({
+      id: w.id, name: w.name, online: w.online, enabled: w.enabled, version: w.version, platform: w.platform, roles: w.roles,
+      priority: w.priority, tasks: w.concurrent, pages: w.pageConcurrency, model: w.roles.includes("upscale") ? w.upscaleModel : undefined, models: modelsOf(w),
+      gpu: gpuOf(w), worker: w,
+    })),
+  ];
+  const [open, setOpen] = useState<number>();
+  const save = async (m: Machine, d: Draft) => {
+    if (m.worker) {
+      const w = m.worker;
+      await update(w, {
+        ...(d.priority !== w.priority && { priority: d.priority }),
+        ...(d.tasks !== w.concurrent && { concurrent: d.tasks }),
+        ...(d.pages !== w.pageConcurrency && { pageConcurrency: d.pages }),
+        ...(d.model !== w.upscaleModel && { upscaleModel: d.model }),
+        ...([...d.roles].sort().join() !== [...w.roles].sort().join() && { roles: d.roles }),
+      });
+    } else {
+      const upscales = d.roles.includes("upscale");
+      if (upscaler && (upscales !== upscaler.enabled || d.priority !== upscaler.priority || d.model !== m.model)) await updateEngine(upscaler, { enabled: upscales, priority: d.priority, model: d.model });
+      if (limits.value && (d.pages !== m.pages || (!off && d.tasks !== m.tasks))) await limits.save({ ...limits.value, pageConcurrency: d.pages, ...(!off && { maxLocalTasks: d.tasks }) });
+    }
+    setOpen(undefined);
+  };
+  const switchOn = (m: Machine, on: boolean) => (m.worker ? update(m.worker, { enabled: on }) : limits.value && limits.save({ ...limits.value, maxLocalTasks: on ? 0 : -1 }));
+  const state = (m: Machine) => (m.online ? t("online") : m.worker ? (m.worker.lastSeenAt ? t("offline, seen {when}", { when: relative(m.worker.lastSeenAt) }) : t("never seen")) : t("switched off"));
+  const doing = (m: Machine) => {
+    const busy = m.worker?.busy ?? [];
+    return busy.length ? t("{count} tasks", { count: busy.length }) : "";
+  };
+  const recent = (w: Worker, all?: boolean) => ({ tasks: all ? w.tasksDone : w.recent.tasks, failed: all ? w.tasksFailed : w.recent.failed });
+  const number = (id: string, label: string, get: (w: Worker) => number, show: (n: number) => string = (n) => n.toLocaleString()): Column<Machine> => ({
+    id, label, text: (m) => (m.worker ? show(get(m.worker)) : ""), sort: (m) => m.worker && get(m.worker), desc: true, right: true, className: "whitespace-nowrap",
+  });
+  const columns: Column<Machine>[] = [
+    {
+      id: "worker", label: t("Worker"), text: (m) => m.name, sort: (m) => m.name,
+      cell: (m) => (
+        <span className="flex items-center gap-2.5">
+          <span aria-hidden className={clsx("size-2 shrink-0 rounded-full", m.online ? "bg-ok" : "bg-border")} />
+          <span className="min-w-0">
+            <span className="block whitespace-nowrap">{m.name}</span>
+            <span className="block text-xs font-normal text-muted">{[state(m), m.version, !m.worker && m.gpu].filter(Boolean).join(", ")}</span>
+            {m.error && <span className="block text-xs font-normal text-err">{m.error}</span>}
+            {m.worker?.updateTo && <Badge tone="warn" title={t("A desktop worker updates itself when automatic updates are on; a container needs its image updated.")}>{t("Update to") + " " + m.worker.updateTo}</Badge>}
+          </span>
+        </span>
+      ),
+    },
+    { id: "does", label: t("Does"), text: (m) => m.roles.map(roleName).join(", "), cell: (m) => <span className="flex flex-wrap gap-1">{m.roles.map((r) => <Badge key={r} tone="info">{roleName(r)}</Badge>)}</span> },
+    { id: "now", label: t("Doing now"), text: (m) => doing(m) || state(m), cell: (m) => (m.worker?.busy?.length ? <BusyList busy={m.worker.busy} /> : <span className="text-muted">{m.worker && m.online ? t("idle") : "—"}</span>) },
+    {
+      id: "day", label: t("Last 24 hours"), sort: (m) => m.worker?.recent.tasks, desc: true, className: "whitespace-nowrap",
+      text: (m) => (m.worker ? t("{count} tasks", { count: recent(m.worker).tasks }) : ""),
+      cell: (m) => (m.worker?.recent.tasks ? (
+        <><span className="block">{t("{count} tasks", { count: m.worker.recent.tasks.toLocaleString() })}</span><span className={clsx("block text-xs", m.worker.recent.failed ? "text-err" : "text-muted")}>{m.worker.recent.failed ? t("{count} failed", { count: m.worker.recent.failed }) : bytes(m.worker.recent.bytesIn)}</span></>
+      ) : <span className="text-muted">—</span>),
+    },
+    { id: "limits", label: t("Limits"), text: (m) => [tasksText(m.tasks), pagesText(m.pages)].filter(Boolean).join(", "), cell: (m) => <><span className="block">{tasksText(m.tasks)}</span><span className="block text-xs text-muted">{pagesText(m.pages)}</span></>, className: "whitespace-nowrap" },
+    { id: "priority", label: t("Priority"), text: (m) => (m.priority === undefined ? "" : String(m.priority)), sort: (m) => m.priority, right: true },
+    { id: "on", label: t("On"), text: (m) => (m.enabled ? "" : t("switched off")), tone: () => "text-warn", cell: (m) => <Switch checked={m.enabled} disabled={!m.worker && !limits.value} onChange={(on) => void switchOn(m, on)} label={<span className="sr-only">{t("Use {name}", { name: m.name })}</span>} /> },
+    { id: "version", label: t("Version"), text: (m) => m.version, sort: (m) => m.version, className: "whitespace-nowrap" },
+    { id: "update", label: t("Update ready"), text: (m) => m.worker?.updateTo ?? "", sort: (m) => m.worker?.updateTo },
+    { id: "platform", label: t("Platform"), text: (m) => m.platform, sort: (m) => m.platform },
+    { id: "gpu", label: t("Graphics card"), text: (m) => m.gpu, sort: (m) => m.gpu },
+    { id: "seen", label: t("Last seen"), text: (m) => (m.worker?.lastSeenAt ? relative(m.worker.lastSeenAt) : ""), sort: (m) => m.worker?.lastSeenAt, desc: true, className: "whitespace-nowrap" },
+    { id: "address", label: t("Address"), text: (m) => m.worker?.lastIp ?? "", sort: (m) => m.worker?.lastIp },
+    { id: "model", label: t("Upscale model"), text: (m) => (m.model === undefined ? "" : m.model || t("Profile's model")), sort: (m) => m.model },
+    number("failed", t("Failed, 24 hours"), (w) => w.recent.failed),
+    number("pages", t("Pages, 24 hours"), (w) => w.recent.pages),
+    number("in", t("Received, 24 hours"), (w) => w.recent.bytesIn, bytes),
+    number("out", t("Sent, 24 hours"), (w) => w.recent.bytesOut, bytes),
+    number("busy", t("Busy, 24 hours"), (w) => w.recent.seconds, (n) => runDuration(n * 1000)),
+    number("alltasks", t("Tasks, all time"), (w) => w.tasksDone),
+    number("allfailed", t("Failed, all time"), (w) => w.tasksFailed),
+    number("allpages", t("Pages, all time"), (w) => w.pagesDone),
+    number("allin", t("Received, all time"), (w) => w.bytesIn, bytes),
+    number("allout", t("Sent, all time"), (w) => w.bytesOut, bytes),
+    number("allbusy", t("Busy, all time"), (w) => w.busySeconds, (n) => runDuration(n * 1000)),
+    { id: "added", label: t("Added"), text: (m) => (m.worker ? relative(m.worker.createdAt) : ""), sort: (m) => m.worker?.createdAt, desc: true, className: "whitespace-nowrap" },
+  ];
+  const view = useListView<Machine>({ id: "workers", param: "", columns, shown: ["does", "now", "day", "limits", "priority", "on"], phoneShown: ["does", "now", "on"] });
+  const source = useLocalList(view, { rows: data && machines, rowKey: (m) => String(m.id), loading: isLoading, error });
+  useDocumentTitle(t("Workers"));
+  const form = (m: Machine, close: () => void, phone = false) => (
+    <MachineForm
+      key={m.id}
+      machine={m}
+      phone={phone}
+      routed={routedTo(m.id)}
+      roles={roles.map((r) => (m.worker ? r : { ...r, fixed: r.key !== "upscale" || !upscaler || off, help: r.key === "moods" ? r.help : serverHelp(r.key, remote, status?.mode === "server", !!upscaler) })).filter((r) => m.worker || r.key !== "moods")}
+      note={m.worker ? undefined : off ? t("Switched off: downloads and processing wait for the workers") : t("Takes what no worker takes. A worker with a lower priority number goes first.")}
+      onSave={(d) => save(m, d)}
+      onSwitch={(on) => void switchOn(m, on)}
+      onRemove={m.worker && (() => setRemoving(m.worker!))}
+      onClose={close}
+    />
+  );
+
   return (
     <>
-      <PageHeader
-        title={t("Workers")}
-        subtitle={t("Machines that download, upscale and encode for this server")}
-        actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{t("Add worker")}</Button>
-        }
-      />
-      <p className="mb-3 text-sm text-muted">{t("Work goes to the lowest priority number that is online and has room. The first row is this server and says what it does itself.")}</p>
       {pool && !pool.enabled && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
           <span className="flex-1">{t("Upscaling on remote workers is switched off, so only this server upscales.")}</span>
           <Button size="sm" onClick={() => updateEngine(pool, { enabled: true })}>{t("Switch on")}</Button>
         </div>
       )}
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {data && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("Worker")}</Th>
-              <Th>{t("Roles")}</Th>
-              <Th>{t("Upscale model")}</Th>
-              <Th>{t("Priority")}</Th>
-              <Th>{t("Concurrent tasks")}</Th>
-              <Th>{t("Pages at a time")}</Th>
-              <Th>{t("Doing now")}</Th>
-              <Th>{t("Last 24 hours")}</Th>
-              <Th>{t("Lifetime")}</Th>
-              <Th>{t("Enabled")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            <ServerRow engine={localUsable ? local : undefined} info={localInfo} status={status} routed={routedTo(-1)} onUpdate={updateEngine} limits={limits.value} onLimits={(patch) => limits.value && limits.save({ ...limits.value, ...patch })} />
-            {data.map((w) => (
-              <tr key={w.id} className={w.enabled ? undefined : "opacity-60"}>
-                <Td>
-                  <div className="flex items-center gap-2">
-                    <span className={`size-2 rounded-full ${w.online ? "bg-ok" : "bg-border"}`} title={w.online ? t("online") : t("offline")} />
-                    <span className="font-medium">{w.name}</span>
-                  </div>
-                  <div className="font-mono text-xs text-muted">
-                    {w.prefix}… {w.version && `· ${w.version}`} {w.platform && `· ${w.platform}`} {w.lastIp && `· ${w.lastIp}`}
-                  </div>
-                  {w.updateTo && (
-                    <div className="mt-1">
-                      <Badge tone="warn" title={t("A desktop worker updates itself when automatic updates are on; a container needs its image updated.")}>{t("Update to") + " " + w.updateTo}</Badge>
-                    </div>
-                  )}
-                </Td>
-                <Td>
-                  <div className="flex flex-wrap gap-1">
-                    {roles.map((r) => {
-                      const on = w.roles.includes(r.key);
-                      return (
-                        <RoleChip
-                          key={r.key}
-                          label={r.label}
-                          help={r.help}
-                          on={on}
-                          onClick={() => update(w, { roles: on ? w.roles.filter((x) => x !== r.key) : [...w.roles, r.key] })}
-                        />
-                      );
-                    })}
-                  </div>
-                </Td>
-                <Td>
-                  {w.roles.includes("upscale") ? (
-                    <>
-                      <ModelSelect value={w.upscaleModel} models={modelsOf(w)} onChange={(upscaleModel) => update(w, { upscaleModel })} />
-                      <RoutedLink routed={routedTo(w.id)} />
-                    </>
-                  ) : (
-                    <span className="text-xs text-muted">—</span>
-                  )}
-                </Td>
-                <Td>
-                  <DeferredNumber value={w.priority} onSave={(priority) => update(w, { priority })} title={t("Lower first")} />
-                </Td>
-                <Td>
-                  <DeferredNumber value={w.concurrent} min={0} onSave={(concurrent) => update(w, { concurrent })} title={t("0 = default")} />
-                </Td>
-                <Td>
-                  <DeferredNumber value={w.pageConcurrency} min={0} max={64} onSave={(pageConcurrency) => update(w, { pageConcurrency })} title={t("Pages one download fetches at once. 0 = the worker's own setting (4 unless set).")} />
-                </Td>
-                <Td className="text-muted">
-                  {w.busy?.length ? (
-                    <BusyList busy={w.busy} />
-                  ) : (
-                    <span className="text-xs">{t("idle · seen") + " "}{w.lastSeenAt ? relative(w.lastSeenAt) : t("never")}</span>
-                  )}
-                </Td>
-                <Td className="text-muted">
-                  <div className="text-xs">
-                    {w.recent.tasks}{" " + t("tasks")}{w.recent.failed > 0 && <span className="text-err"> · {w.recent.failed}{" " + t("failed")}</span>}
-                  </div>
-                  <div className="text-xs">
-                    {w.recent.pages}{" " + t("pages ·") + " "}{bytes(w.recent.bytesIn)}{" " + t("in ·") + " "}{bytes(w.recent.bytesOut)}{" " + t("out")}</div>
-                  {w.recent.seconds > 0 && (
-                    <div className="text-xs">
-                      {((w.recent.bytesIn / w.recent.seconds) / (1 << 20)).toFixed(1)}{" " + t("MB/s while busy")}</div>
-                  )}
-                </Td>
-                <Td className="text-muted">
-                  <div className="text-xs">
-                    {w.tasksDone}{" " + t("tasks")}{w.tasksFailed > 0 && <span className="text-err"> · {w.tasksFailed}{" " + t("failed")}</span>}
-                  </div>
-                  <div className="text-xs">
-                    {w.pagesDone}{" " + t("pages ·") + " "}{bytes(w.bytesIn)}{" " + t("in")}</div>
-                </Td>
-                <Td>
-                  <Switch checked={w.enabled} onChange={(v) => update(w, { enabled: v })} label={<span className="sr-only">{t("Enabled")}</span>} />
-                </Td>
-                <Td className="text-right">
-                  <IconButton title={t("Remove")} onClick={() => setRemoving(w)}>
-                    <Trash2 className="size-4" />
-                  </IconButton>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
+        rowKey={(m) => String(m.id)}
+        label={t("Workers")}
+        intro={t("Machines that download, upscale and encode for this server")}
+        count={(n) => t("{count} workers", { count: n })}
+        actions={(m) => [{ label: open === m.id ? t("Close {name}", { name: m.name }) : t("Edit {name}", { name: m.name }), icon: open === m.id ? <ChevronDown /> : <ChevronRight />, run: () => setOpen(open === m.id ? undefined : m.id) }]}
+        tint={(m) => open === m.id}
+        detail={(m) => (open === m.id ? form(m, () => setOpen(undefined)) : undefined)}
+        rowSheet={(m, close) => form(m, close, true)}
+        pageActions={[{ label: t("Add worker"), icon: <Plus />, main: true, primary: true, run: () => setAdding(true) }]}
+        empty={null}
+      />
       {data && data.length === 0 && (
         <p className="mt-3 text-sm text-muted">{t("A worker is the same mangarr image started with") + " "}<code>MANGARR_MODE=worker</code>{t(", a server address and a key from here. It dials in and asks for work, so it needs no port of its own.")}</p>
       )}
@@ -306,127 +319,116 @@ export function WorkersPage() {
   );
 }
 
+/** Machine is a row of the list: this server (id -1, no worker) or a worker. What doesn't apply to it is undefined. */
+type Machine = {
+  id: number;
+  name: string;
+  online: boolean;
+  enabled: boolean;
+  version: string;
+  platform: string;
+  roles: string[];
+  priority?: number;
+  /** tasks at once; 0 is the usual number */
+  tasks?: number;
+  pages?: number;
+  /** model is the upscaling model, "" the profile's */
+  model?: string;
+  models: UpscaleModel[];
+  gpu: string;
+  error?: string;
+  worker?: Worker;
+};
+type Draft = { roles: string[]; priority: number; tasks: number; pages: number; model: string };
+
+const roleName = (key: string) => translateLabel(roles.find((r) => r.key === key)?.label ?? key);
+const tasksText = (n?: number) => (n === undefined ? "" : n === 0 ? t("usual number of tasks") : n === 1 ? t("1 task") : t("{count} tasks", { count: n }));
+const pagesText = (n?: number) => (n ? t("{count} pages at a time", { count: n }) : "");
+
+function gpuOf(w: Worker): string {
+  const devices = (w.info as { devices?: unknown } | undefined)?.devices;
+  return Array.isArray(devices) ? devices.join(", ") : "";
+}
+
 /**
- * ServerRow is this server in the list of workers. It downloads what no
- * download worker takes and, unless MANGARR_PROCESSING=workers sends all
- * processing to the workers, processes what no encode worker takes; both
- * stop when its own work is switched off (maxLocalTasks -1), and then
- * everything waits for the workers. It upscales only with the built-in
- * upscaler, which the full image has, and that is what its priority and
- * model apply to.
+ * serverHelp says why this server does or doesn't do a job. It downloads
+ * what no download worker takes and, unless MANGARR_PROCESSING=workers sends
+ * all processing to the workers, processes what no encode worker takes. It
+ * upscales only with the built-in upscaler, which the full image has.
  */
-function ServerRow({ engine, info, status, routed, onUpdate, limits, onLimits }: {
-  engine?: ModuleResource;
-  info?: { devices?: string[] | null; models?: UpscaleModel[] | null };
-  status?: SystemStatus;
+function serverHelp(role: string, remote: boolean, serverOnly: boolean, upscaler: boolean): string {
+  if (role === "download") return t("Downloads the chapters no download worker takes");
+  if (role === "encode") return remote ? t("Pages are processed on the workers (MANGARR_PROCESSING=workers)") : t("Processes the pages no encode worker takes");
+  if (remote) return t("The worker that processes a chapter upscales it");
+  if (serverOnly) return t("Started with MANGARR_MODE=server, so it never upscales itself");
+  return upscaler ? t("Runs the upscaler on pages") : t("Needs the full image, which has the upscaling tools");
+}
+
+/** MachineForm changes what a machine does and how much of it at once. */
+function MachineForm({ machine: m, phone, roles: jobs, routed, note, onSave, onSwitch, onRemove, onClose }: {
+  machine: Machine;
+  phone: boolean;
+  roles: { key: string; label: string; help: string; fixed?: boolean }[];
   routed: Routed[];
-  onUpdate: (engine: ModuleResource, patch: { enabled?: boolean; priority?: number; model?: string }) => Promise<void>;
-  limits: Downloads | null;
-  onLimits: (patch: Partial<Downloads>) => void;
+  note?: string;
+  onSave: (d: Draft) => Promise<void>;
+  onSwitch: (on: boolean) => void;
+  onRemove?: () => void;
+  onClose: () => void;
 }) {
-  const off = (limits?.maxLocalTasks ?? 0) < 0;
-  // with MANGARR_PROCESSING=workers the workers process pages, upscaling
-  // included, so this server neither encodes nor upscales
-  const remote = status?.processing === "workers";
-  const serverOnly = status?.mode === "server";
-  const upscaler = remote ? undefined : engine;
-  const upscales = !!upscaler?.enabled && !off;
-  const model = typeof upscaler?.settings?.model === "string" ? upscaler.settings.model : "";
-  const doing = off
-    ? [t("Switched off: downloads and processing wait for the workers")]
-    : [
-        t("Downloads the chapters no download worker takes"),
-        remote ? t("Pages are processed and upscaled on the workers (MANGARR_PROCESSING=workers)") : t("Processes the pages no encode worker takes"),
-        ...(remote ? [] : [upscales ? t("Upscales at its priority, like a worker") : t("Does not upscale: the workers do")]),
-      ];
-  const upscaleHelp = remote
-    ? t("The worker that processes a chapter upscales it")
-    : serverOnly
-      ? t("Started with MANGARR_MODE=server, so it never upscales itself")
-      : t("Needs the full image, which has the upscaling tools");
+  const [draft, setDraft] = useState<Draft>({ roles: m.roles, priority: m.priority ?? 0, tasks: m.tasks ?? 0, pages: m.pages ?? 0, model: m.model ?? "" });
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const w = m.worker;
+  const submit = async () => {
+    setBusy(true);
+    await onSave(draft);
+    setBusy(false);
+    onClose();
+  };
+  const known = !draft.model || m.models.some((x) => x.name === draft.model);
+  const upscales = draft.roles.includes("upscale");
   return (
-    <tr className={off ? "bg-panel-2/40 opacity-60" : "bg-panel-2/40"}>
-      <Td>
-        <div className="flex items-center gap-2">
-          <span className={`size-2 rounded-full ${off ? "bg-border" : "bg-ok"}`} title={off ? t("switched off") : t("online")} />
-          <span className="whitespace-nowrap font-medium">{t("This server")}</span>
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
-          {serverOnly ? (
-            <Badge tone="info" title={t("Started with MANGARR_MODE=server: the library, the queue and downloads, without the upscaling tools.")}>{t("Server")}</Badge>
-          ) : (
-            <Badge tone="accent" title={t("Started with MANGARR_MODE=integrated: the server and a worker in one, with the upscaling tools when the image has them.")}>{t("Integrated")}</Badge>
+    <form className="flex flex-col gap-4 py-1" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="min-w-0 flex-1 text-sm text-muted">
+          {!phone && <b className="mr-2 font-semibold text-fg">{m.name}</b>}
+          {w ? [t("{count} tasks since it was added", { count: w.tasksDone.toLocaleString() }), w.recent.seconds > 0 && t("{speed} MB/s while busy", { speed: (w.recent.bytesIn / w.recent.seconds / (1 << 20)).toFixed(1) }), `${w.prefix}…`].filter(Boolean).join(", ") : note}
+        </p>
+        {onRemove && !phone && <Button type="button" variant="ghost" size="sm" className="text-err!" icon={<Trash2 className="size-4" />} onClick={onRemove}>{t("Remove worker")}</Button>}
+      </div>
+      {phone && <Switch checked={m.enabled} onChange={onSwitch} label={t("Use {name}", { name: m.name })} />}
+      {(m.priority !== undefined || m.tasks !== undefined || m.pages !== undefined) && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(m.model !== undefined || (upscales && w)) && (
+            <Field label={t("Upscale model")}>
+              <Select value={draft.model} disabled={!upscales} onChange={(e) => set({ model: e.target.value })}>
+                <option value="">{t("Profile's model")}</option>
+                {m.models.map((x) => <option key={x.name} value={x.name} title={x.description}>{x.name}</option>)}
+                {!known && <option value={draft.model}>{draft.model}</option>}
+              </Select>
+            </Field>
           )}
-          {remote && <Badge>{t("Processing on workers")}</Badge>}
-          {upscaler && info?.devices?.join(", ")}
+          {m.priority !== undefined && <Field label={t("Priority, lower goes first")}><Input type="number" value={draft.priority} onChange={(e) => set({ priority: Number(e.target.value) })} /></Field>}
+          {m.tasks !== undefined && <Field label={t("Tasks at once")} help={w ? t("0 = default") : t("0 = no limit of its own")}><Input type="number" min={0} value={draft.tasks} onChange={(e) => set({ tasks: Number(e.target.value) })} /></Field>}
+          {m.pages !== undefined && <Field label={t("Pages at a time")} help={w ? t("0 = the worker's own setting") : undefined}><Input type="number" min={w ? 0 : 1} max={64} value={draft.pages} onChange={(e) => set({ pages: Number(e.target.value) })} /></Field>}
         </div>
-        {upscaler?.error && <div className="mt-1 text-xs text-err">{upscaler.error}</div>}
-      </Td>
-      <Td>
-        <div className="flex flex-wrap gap-1">
-          {roles.map((r) => {
-            switch (r.key) {
-              case "upscale":
-                return upscaler ? (
-                  <RoleChip key={r.key} label={r.label} help={r.help} on={upscales} onClick={off ? undefined : () => onUpdate(upscaler, { enabled: !upscaler.enabled })} />
-                ) : (
-                  <RoleChip key={r.key} label={r.label} help={upscaleHelp} on={false} />
-                );
-              case "encode":
-                return <RoleChip key={r.key} label={r.label} help={remote ? t("Pages are processed on the workers (MANGARR_PROCESSING=workers)") : t("Processes the pages no encode worker takes")} on={!off && !remote} />;
-              default:
-                return <RoleChip key={r.key} label={r.label} help={t("Downloads the chapters no download worker takes")} on={!off} />;
-            }
-          })}
-        </div>
-      </Td>
-      <Td>
-        {upscaler ? (
-          <>
-            <ModelSelect value={model} models={info?.models ?? []} disabled={!upscales} onChange={(m) => onUpdate(upscaler, { model: m })} />
-            <RoutedLink routed={routed} />
-          </>
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        )}
-      </Td>
-      <Td>
-        {upscaler ? (
-          <DeferredNumber value={upscaler.priority} onSave={(priority) => onUpdate(upscaler, { priority })} title={t("Lower first")} />
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        )}
-      </Td>
-      <Td>
-        {limits && !off ? (
-          <DeferredNumber value={limits.maxLocalTasks ?? 0} min={0} onSave={(maxLocalTasks) => onLimits({ maxLocalTasks })} title={t("Downloads and chapter files this server works on itself at once. 0 = no limit of its own.")} />
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        )}
-      </Td>
-      <Td>
-        {limits ? (
-          <DeferredNumber value={limits.pageConcurrency} min={1} max={64} onSave={(pageConcurrency) => onLimits({ pageConcurrency })} title={t("Pages fetched in parallel within a chapter.")} />
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        )}
-      </Td>
-      <Td className="text-xs text-muted">
-        <ul className="flex w-56 flex-col gap-0.5">
-          {doing.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      </Td>
-      <Td className="text-xs text-muted">—</Td>
-      <Td className="text-xs text-muted">—</Td>
-      <Td>
-        {limits && (
-          <span title={t("Off: this server downloads and processes nothing itself, and chapters wait for a worker")}>
-            <Switch checked={!off} onChange={(v) => onLimits({ maxLocalTasks: v ? 0 : -1 })} label={<span className="sr-only">{t("Enabled")}</span>} />
-          </span>
-        )}
-      </Td>
-      <Td />
-    </tr>
+      )}
+      <RoutedLink routed={routed} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {jobs.map((r) => (
+          <label key={r.key} title={translateLabel(r.help)} className={clsx("flex items-center gap-2 text-sm", phone && "min-h-11 text-base", r.fixed && "text-muted")}>
+            <input type="checkbox" className={phone ? "size-6" : "size-4"} disabled={r.fixed} checked={draft.roles.includes(r.key)} onChange={(e) => set({ roles: e.target.checked ? [...draft.roles, r.key] : draft.roles.filter((x) => x !== r.key) })} />
+            {translateLabel(r.label)}
+          </label>
+        ))}
+        <span className={clsx("flex gap-2", phone ? "w-full" : "ml-auto")}>
+          <Button type="button" className={phone ? "h-12! flex-1" : undefined} onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={busy} disabled={!!w && draft.roles.length === 0} className={phone ? "h-12! flex-1" : undefined}>{t("Save")}</Button>
+        </span>
+      </div>
+      {onRemove && phone && <Button type="button" variant="ghost" className="h-12! text-err!" icon={<Trash2 className="size-5" />} onClick={() => { onClose(); onRemove(); }}>{t("Remove worker")}</Button>}
+    </form>
   );
 }
 
@@ -483,60 +485,6 @@ function BusyList({ busy }: { busy: Busy[] }) {
         </button>
       )}
     </div>
-  );
-}
-
-function RoleChip({ label, help, on, onClick }: { label: string; help: string; on: boolean; onClick?: () => void }) {
-  return (
-    <button
-      type="button"
-      title={translateLabel(help)}
-      disabled={!onClick}
-      aria-pressed={on}
-      onClick={onClick}
-      className={`rounded border px-2 py-0.5 text-xs disabled:cursor-default ${on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted enabled:hover:text-fg"}`}
-    >
-      {translateLabel(label)}
-    </button>
-  );
-}
-
-/**
- * ModelSelect picks the upscaling model a machine runs. Empty keeps the
- * profile's model; a model the machine doesn't have falls back to it too.
- */
-function ModelSelect({ value, models, onChange, disabled }: { value: string; models: UpscaleModel[]; onChange: (value: string) => void; disabled?: boolean }) {
-  const known = !value || models.some((m) => m.name === value);
-  return (
-    <Select className="w-44" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={t("Upscale model")}>
-      <option value="">{t("Profile's model")}</option>
-      {models.map((m) => (
-        <option key={m.name} value={m.name} title={m.description}>{m.name}</option>
-      ))}
-      {!known && <option value={value}>{value}</option>}
-    </Select>
-  );
-}
-
-function DeferredNumber({ value, onSave, min, max, title }: { value: number; onSave: (value: number) => void; min?: number; max?: number; title: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const save = () => {
-    if (draft !== value) onSave(draft);
-  };
-  return (
-    <Input
-      className="w-24"
-      type="number"
-      min={min}
-      max={max}
-      value={draft}
-      onChange={(e) => setDraft(Number(e.target.value))}
-      onBlur={save}
-      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-      aria-label={title}
-      title={title}
-    />
   );
 }
 

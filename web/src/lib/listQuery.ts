@@ -165,3 +165,9 @@ export function suggest(text: string, fields: readonly FilterField<never>[], sam
     return { show: expr, note: o.label.toLowerCase() === o.value.toLowerCase() ? undefined : o.label, next: `${before}${expr} ` };
   });
 }
+
+/** daysAgo is a time as a "days" filter compares it. */
+export const daysAgo = (at: string) => (Date.now() - Date.parse(at)) / 86_400_000;
+
+/** distinct are the options of a choice filter made from the rows' own values. */
+export const distinct = (values: string[]): FilterOption[] => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }));

@@ -2,13 +2,15 @@ import { t as tr, t } from "../../lib/i18n/core";
 import { useEffect, useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Globe, HardDrive, Lock, Plus, Users, X } from "lucide-react";
+import { Globe, HardDrive, Lock, Pencil, Plus, Users, X } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useRootFolders, useUsers } from "../../api/queries";
-import { Badge, Button, Card, EnvLock, ErrorBox, Field, Input, Loading, Modal, Switch, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, EnvLock, ErrorBox, Field, Input, Loading, Modal, Switch } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { LanguageSelect } from "../../components/LanguageSelect";
 import { AccessFields, accessEntries, languagesLabel, useGroupList, useLibraryAccess } from "../../components/LibraryAccess";
-import { bytes, languageName } from "../../lib/format";
+import { bytes, languageName, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { Storages, StorageDialog, storageName, storagePrefix, useStorageSettings, useStorages, type StorageRow } from "./Storages";
 
@@ -32,7 +34,7 @@ function LibraryPath({ r }: { r: Pick<Row, "relativePath" | "languageFolders"> }
  * folder with the languages it takes and who sees it.
  */
 export function Libraries() {
-  const { data, isLoading } = useRootFolders();
+  const { data, isLoading, error } = useRootFolders();
   const { data: storageList } = useStorages();
   const { data: storageSettings } = useStorageSettings();
   const { data: overview } = useLibraryAccess();
@@ -52,104 +54,78 @@ export function Libraries() {
     const u = users?.find((x) => x.id === e.userId);
     return u ? u.displayName || u.username : "—";
   };
+  const storageOf = (r: Row) => (storageList ?? []).find((x) => x.id === r.storageId);
+  const counts = (r: Row) => overview?.libraries.find((l) => l.id === r.id)?.languages ?? [];
+  const entriesOf = (r: Row) => (overview ? accessEntries(overview, r.id) : []);
+  const languages = (r: Row) => (r.languages.length ? r.languages.map(languageName).join(", ") : t("Any language"));
+  const readers = (r: Row) => (!r.restricted ? t("Everyone") : entriesOf(r).map(who).join(", ") || t("Nobody yet"));
+  const space = (r: Row) => (!r.accessible ? (r.error ?? "") : r.objectStorage ? t("{size} used", { size: bytes(r.usedBytes) }) : r.freeSpace > 0 ? t("{size} free", { size: bytes(r.freeSpace) }) : "");
+  const columns: Column<Row>[] = [
+    {
+      id: "library", label: t("Library"), text: (r) => r.name, sort: (r) => r.name,
+      cell: (r) => (
+        <>
+          <span className="block">{r.name} {r.managedBy && <EnvLock env={envOf(r)} />}</span>
+          <span className="block font-normal"><LibraryPath r={r} /></span>
+        </>
+      ),
+    },
+    {
+      id: "storage", label: t("Storage"), text: (r) => storageOf(r)?.name ?? defaultName, sort: (r) => storageOf(r)?.name ?? defaultName,
+      cell: (r) => <Badge tone={storageOf(r)?.kind === "s3" ? "info" : undefined}>{storageOf(r)?.name ?? defaultName}</Badge>,
+    },
+    {
+      id: "languages", label: t("Languages"), text: languages, sort: languages,
+      cell: (r) => (
+        <>
+          <span className="block">{languages(r)}</span>
+          {counts(r).length > 0 && <span className="text-xs text-muted">{counts(r).slice(0, 4).map((c) => `${c.language} ${c.titles}`).join(", ")}</span>}
+        </>
+      ),
+    },
+    {
+      id: "who", label: t("Who sees it"), text: readers, sort: (r) => Number(r.restricted),
+      cell: (r) => (
+        <>
+          <span className="flex items-center gap-1.5">
+            {r.restricted ? <Lock aria-hidden className="size-4 shrink-0 text-err" /> : <Globe aria-hidden className="size-4 shrink-0 text-ok" />}
+            {readers(r)}
+          </span>
+          {r.restricted ? <span className="text-xs text-muted">{t("Hidden from everyone else")}</span>
+            : entriesOf(r).length > 0 && <span className="text-xs text-muted">{entriesOf(r).map((e) => `${who(e)}: ${languagesLabel(e.languages)}`).join(", ")}</span>}
+        </>
+      ),
+    },
+    { id: "titles", label: t("Titles"), text: (r) => t("{count} titles", { count: r.seriesCount.toLocaleString() }), cell: (r) => r.seriesCount.toLocaleString(), sort: (r) => r.seriesCount, desc: true, right: true },
+    {
+      id: "space", label: t("Space"), text: space, className: "whitespace-nowrap", tone: (r) => (r.accessible ? undefined : "text-err"),
+      cell: (r) => (!r.accessible ? <Badge tone="err">{r.error}</Badge> : <span title={r.objectStorage ? t("A bucket has no free space to measure: this is what its files take.") : undefined}>{space(r) || "—"}</span>),
+    },
+    { id: "folder", label: t("Folder"), text: (r) => r.path, sort: (r) => r.path, className: "font-mono text-xs" },
+    { id: "free", label: t("Free space"), text: (r) => (r.freeSpace > 0 ? bytes(r.freeSpace) : ""), sort: (r) => r.freeSpace || undefined, right: true, className: "whitespace-nowrap" },
+    { id: "perlang", label: t("Folder for each language"), text: (r) => (r.languageFolders ? t("Yes") : t("No")), sort: (r) => Number(r.languageFolders) },
+    { id: "managed", label: t("Managed by"), text: (r) => (r.managedBy ? envOf(r) : ""), sort: (r) => r.managedBy },
+    { id: "added", label: t("Added"), text: (r) => relative(r.createdAt), sort: (r) => r.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
+  ];
+  const view = useListView<Row>({ id: "libraries", param: "", columns, shown: ["storage", "languages", "who", "titles", "space"], phoneShown: ["languages", "who", "titles"] });
+  const source = useLocalList(view, { rows: data && rows, rowKey: (r) => String(r.id), loading: isLoading, error });
   return (
     <>
       <Storages onEdit={(s) => setEditingStorage({ storage: s })} />
-      <Card
-        title={t("Libraries")}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
         className="mb-6"
-        actions={
-          !locked && (
-            <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing(null)}>
-              {t("Add library")}
-            </Button>
-          )
-        }
-      >
-        {isLoading && <Loading />}
-        {rows.length > 0 && (
-          <Table className="mb-3">
-            <thead>
-              <tr>
-                <Th>{t("Library")}</Th>
-                <Th>{t("Storage")}</Th>
-                <Th>{t("Languages")}</Th>
-                <Th>{t("Who sees it")}</Th>
-                <Th className="text-right">{t("Titles")}</Th>
-                <Th>{t("Space")}</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const s = (storageList ?? []).find((x) => x.id === r.storageId);
-                const counts = overview?.libraries.find((l) => l.id === r.id)?.languages ?? [];
-                const entries = overview ? accessEntries(overview, r.id) : [];
-                return (
-                  <tr key={r.id}>
-                    <Td>
-                      <span className="block font-semibold">
-                        {r.name} {r.managedBy && <EnvLock env={envOf(r)} />}
-                      </span>
-                      <LibraryPath r={r} />
-                    </Td>
-                    <Td>{s ? <Badge tone={s.kind === "s3" ? "info" : undefined}>{storageName(s)}</Badge> : <Badge>{defaultName}</Badge>}</Td>
-                    <Td>
-                      <span className="block">{r.languages.length ? r.languages.map(languageName).join(", ") : t("Any language")}</span>
-                      {counts.length > 0 && (
-                        <span className="text-xs text-muted">
-                          {counts
-                            .slice(0, 4)
-                            .map((c) => `${c.language} ${c.titles}`)
-                            .join(" · ")}
-                        </span>
-                      )}
-                    </Td>
-                    <Td>
-                      {r.restricted ? (
-                        <>
-                          <span className="flex items-center gap-1.5">
-                            <Lock aria-hidden className="size-4 text-err" />
-                            {entries.length ? entries.map(who).join(", ") : t("Nobody yet")}
-                          </span>
-                          <span className="text-xs text-muted">{t("Hidden from everyone else")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="flex items-center gap-1.5">
-                            <Globe aria-hidden className="size-4 text-ok" />
-                            {t("Everyone")}
-                          </span>
-                          {entries.length > 0 && <span className="text-xs text-muted">{entries.map((e) => `${who(e)}: ${languagesLabel(e.languages)}`).join(" · ")}</span>}
-                        </>
-                      )}
-                    </Td>
-                    <Td className="text-right tabular-nums">{r.seriesCount}</Td>
-                    <Td className="whitespace-nowrap">
-                      {!r.accessible ? (
-                        <Badge tone="err">{r.error}</Badge>
-                      ) : r.objectStorage ? (
-                        <span title={tr("A bucket has no free space to measure: this is what its files take.")}>{t("{size} used", { size: bytes(r.usedBytes) })}</span>
-                      ) : r.freeSpace > 0 ? (
-                        t("{size} free", { size: bytes(r.freeSpace) })
-                      ) : (
-                        "—"
-                      )}
-                    </Td>
-                    <Td className="text-right">
-                      <Button size="sm" onClick={() => setEditing(r)}>
-                        {t("Edit")}
-                      </Button>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        )}
-        {!isLoading && rows.length === 0 && <p className="mb-3 text-sm text-muted">{t("No libraries yet. Add one to start adding titles.")}</p>}
-        <p className="text-xs text-muted">{t("A library is a folder on a storage with the languages it takes and who sees it. Admins and people who can edit titles always see every library.")}</p>
-      </Card>
+        rowKey={(r) => String(r.id)}
+        label={t("Libraries")}
+        section={{ title: t("Libraries"), note: t("A library is a folder on a storage with the languages it takes and who sees it. Admins and people who can edit titles always see every library.") }}
+        count={(n) => t("{count} libraries", { count: n })}
+        pageActions={locked ? [] : [{ label: t("Add library"), icon: <Plus />, main: true, run: () => setEditing(null) }]}
+        actions={(r) => [{ label: t("Edit"), icon: <Pencil />, main: true, run: () => setEditing(r) }]}
+        empty={<p className="mb-6 text-sm text-muted">{t("No libraries yet. Add one to start adding titles.")}</p>}
+      />
       {editing !== undefined && (
         <LibraryEditor
           library={editing}

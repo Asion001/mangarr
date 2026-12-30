@@ -5,7 +5,10 @@ import { Copy, KeyRound, Link2, LogOut, Pencil, Plus, Trash2, UserPlus } from "l
 import clsx from "clsx";
 import { api, basePath, unwrap, type S } from "../../api/client";
 import { useTags, useUsers } from "../../api/queries";
-import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Select, Switch, Table, Tabs, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch, Tabs } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useDocumentTitle } from "../../lib/documentTitle";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useAccount } from "../../lib/account";
 import { dateTime, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
@@ -24,9 +27,9 @@ const usePermissions = () => useQuery({ queryKey: ["permissions"], queryFn: () =
 export function UsersPage() {
   const [tabParam, setTab] = useListParam("tab", "users");
   const tab = tabParam as Tab;
+  useDocumentTitle(t("Users & groups"));
   return (
     <>
-      <PageHeader title={t("Users & groups")} subtitle={t("Share the library: everyone reads the same series, with their own progress. Groups decide what members can do and see.")} />
       <Tabs
         tabs={[
           { value: "users", label: "Users" },
@@ -43,6 +46,12 @@ export function UsersPage() {
       </div>
     </>
   );
+}
+
+/** signedIn counts where someone is signed in: browsers and reading apps. */
+function signedIn(u: User): string {
+  const n = u.sessions + u.devices;
+  return n === 0 ? t("nowhere") : n === 1 ? t("1 device") : t("{count} devices", { count: n });
 }
 
 function UsersTab() {
@@ -74,67 +83,51 @@ function UsersTab() {
     }
     setDeleting(null);
   };
+  const columns: Column<User>[] = [
+    {
+      id: "user", label: t("User"), text: (u) => u.displayName || u.username, sort: (u) => u.displayName || u.username,
+      cell: (u) => (
+        <span className={clsx("flex items-center gap-2.5", u.disabled && "opacity-60")}>
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-panel-2 text-xs font-semibold uppercase text-muted">{(u.displayName || u.username).slice(0, 1)}</span>
+          <span className="min-w-0">
+            <span className="block">{u.displayName || u.username} {u.disabled && <Badge tone="warn">{t("disabled")}</Badge>}</span>
+            {u.displayName && <span className="block text-xs font-normal text-muted">{u.username}</span>}
+          </span>
+        </span>
+      ),
+    },
+    { id: "group", label: t("Group"), text: (u) => (u.disabled ? `${u.group}, ${t("disabled")}` : u.group), sort: (u) => u.group, cell: (u) => <Badge tone="info">{u.group}</Badge> },
+    { id: "read", label: t("Chapters read"), text: (u) => u.finished.toLocaleString(), sort: (u) => u.finished, desc: true, right: true },
+    { id: "signin", label: t("Last sign-in"), text: (u) => (u.lastLoginAt ? t("signed in {when}", { when: relative(u.lastLoginAt) }) : t("never signed in")), cell: (u) => (u.lastLoginAt ? relative(u.lastLoginAt) : t("never")), sort: (u) => u.lastLoginAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "devices", label: t("Signed in on"), text: (u) => signedIn(u), sort: (u) => u.sessions + u.devices, desc: true, className: "text-muted" },
+    { id: "username", label: t("Username"), text: (u) => u.username, sort: (u) => u.username },
+    { id: "apps", label: t("Reading apps"), text: (u) => String(u.devices), sort: (u) => u.devices, desc: true, right: true },
+    { id: "cleanup", label: t("Counts for cleanup"), text: (u) => (u.countForCleanup ? t("Yes") : ""), sort: (u) => Number(u.countForCleanup), desc: true },
+    { id: "off", label: t("Switched off"), text: (u) => (u.disabled ? t("Yes") : ""), sort: (u) => Number(u.disabled), desc: true },
+    { id: "added", label: t("Added"), text: (u) => relative(u.createdAt), sort: (u) => u.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
+  ];
+  const view = useListView<User>({ id: "users", param: "", columns, shown: ["group", "read", "signin", "devices"], phoneShown: ["group", "signin"] });
+  const source = useLocalList(view, { rows: data, rowKey: (u) => String(u.id), loading: isLoading, error });
   return (
     <>
-      <div className="mb-3 flex justify-end">
-        <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setCreating(true)}>{t("Add user")}</Button>
-      </div>
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {data && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("User")}</Th>
-              <Th>{t("Group")}</Th>
-              <Th>{t("Progress")}</Th>
-              <Th>{t("Last sign-in")}</Th>
-              <Th>{t("Signed in")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((u) => (
-              <tr key={u.id} className={clsx(u.disabled && "opacity-60")}>
-                <Td>
-                  <div className="font-medium">{u.displayName || u.username}</div>
-                  {u.displayName && <div className="text-xs text-muted">{u.username}</div>}
-                  {u.disabled && <Badge tone="warn">{t("disabled")}</Badge>}
-                </Td>
-                <Td>
-                  <Badge tone="info">{u.group}</Badge>
-                </Td>
-                <Td className="text-muted">
-                  {u.finished}{" " + t("chapters read")}
-                  {u.countForCleanup && <div className="text-xs">{t("counts for cleanup")}</div>}
-                </Td>
-                <Td className="text-muted">{u.lastLoginAt ? relative(u.lastLoginAt) : tr("never")}</Td>
-                <Td className="text-muted">
-                  {u.sessions}{" " + t("browser")}{u.sessions === 1 ? "" : tr("s")}, {u.devices}{" " + t("app")}{u.devices === 1 ? "" : tr("s")}
-                </Td>
-                <Td>
-                  <div className="flex justify-end">
-                    <IconButton title={t("Edit")} onClick={() => setEditing(u)}>
-                      <Pencil className="size-4" />
-                    </IconButton>
-                    <IconButton title={t("Set password")} onClick={() => setPassword(u)}>
-                      <KeyRound className="size-4" />
-                    </IconButton>
-                    <IconButton title={t("Sign out everywhere")} onClick={() => signout(u)}>
-                      <LogOut className="size-4" />
-                    </IconButton>
-                    {u.id !== account?.id && (
-                      <IconButton title={t("Delete")} onClick={() => setDeleting(u)}>
-                        <Trash2 className="size-4" />
-                      </IconButton>
-                    )}
-                  </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
+        rowKey={(u) => String(u.id)}
+        label={t("Users")}
+        intro={t("Everyone reads the same library, with their own progress.")}
+        count={(n) => t("{count} users", { count: n })}
+        pageActions={[{ label: t("Add user"), icon: <UserPlus />, main: true, primary: true, run: () => setCreating(true) }]}
+        actions={(u) => [
+          { label: t("Edit"), icon: <Pencil />, main: true, run: () => setEditing(u) },
+          { label: t("Set password"), icon: <KeyRound />, run: () => setPassword(u) },
+          { label: t("Sign out everywhere"), icon: <LogOut />, run: () => signout(u) },
+          ...(u.id !== account?.id ? [{ label: t("Delete user"), icon: <Trash2 />, danger: true, run: () => setDeleting(u) }] : []),
+        ]}
+        empty={null}
+      />
       {creating && <UserModal onClose={() => setCreating(false)} />}
       {editing && <UserModal user={editing} onClose={() => setEditing(null)} />}
       {password && <PasswordModal user={password} onClose={() => setPassword(null)} />}
@@ -563,6 +556,11 @@ function InvitesTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, isLoading, error } = useQuery({ queryKey: ["users", "invites"], queryFn: () => unwrap(api.GET("/api/v1/invites")) });
+  const { data: users } = useUsers();
+  const by = (i: Invite) => {
+    const u = users?.find((x) => x.id === i.createdBy);
+    return u ? u.displayName || u.username : "";
+  };
   const [creating, setCreating] = useState(false);
   const remove = async (inv: Invite) => {
     try {
@@ -572,49 +570,32 @@ function InvitesTab() {
       toast.fromError(e);
     }
   };
+  const columns: Column<Invite>[] = [
+    { id: "for", label: t("For"), text: (i) => i.note || t("No note"), sort: (i) => i.note, cell: (i) => <span className={clsx(!i.active && "opacity-60")}>{i.note || <span className="text-muted">{t("No note")}</span>}</span> },
+    { id: "group", label: t("Group"), text: (i) => i.group, sort: (i) => i.group, cell: (i) => <Badge tone="info">{i.group}</Badge> },
+    { id: "used", label: t("Used"), text: (i) => t("used {uses} of {max}", { uses: i.uses, max: i.maxUses }), cell: (i) => `${i.uses} / ${i.maxUses}`, sort: (i) => i.uses, desc: true, className: "whitespace-nowrap" },
+    { id: "expires", label: t("Expires"), text: (i) => (i.expiresAt ? t("until {time}", { time: dateTime(i.expiresAt) }) : t("never expires")), cell: (i) => (i.expiresAt ? dateTime(i.expiresAt) : t("never")), sort: (i) => i.expiresAt, className: "whitespace-nowrap text-muted" },
+    { id: "created", label: t("Created"), text: (i) => relative(i.createdAt), sort: (i) => i.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "works", label: t("Still works"), text: (i) => (i.active ? t("Yes") : t("No")), sort: (i) => Number(i.active), desc: true, cell: (i) => (i.active ? <Badge tone="ok">{t("Yes")}</Badge> : <Badge>{t("No")}</Badge>) },
+    { id: "by", label: t("Created by"), text: (i) => by(i), sort: by },
+  ];
+  const view = useListView<Invite>({ id: "invites", param: "", columns, shown: ["group", "used", "expires", "created"], phoneShown: ["group", "used", "expires"] });
+  const source = useLocalList(view, { rows: data, rowKey: (i) => String(i.id), loading: isLoading, error });
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{t("Send a friend a link: they choose their own username and password.")}</p>
-        <Button variant="primary" icon={<Link2 className="size-4" />} onClick={() => setCreating(true)}>{t("Create invite link")}</Button>
-      </div>
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {data?.length === 0 && <EmptyState title={t("No invite links yet")} />}
-      {!!data?.length && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("For")}</Th>
-              <Th>{t("Group")}</Th>
-              <Th>{t("Used")}</Th>
-              <Th>{t("Expires")}</Th>
-              <Th>{t("Created")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((inv) => (
-              <tr key={inv.id} className={clsx(!inv.active && "opacity-60")}>
-                <Td>{inv.note || <span className="text-muted">—</span>}</Td>
-                <Td>
-                  <Badge tone="info">{inv.group}</Badge>
-                </Td>
-                <Td>
-                  {inv.uses} / {inv.maxUses} {!inv.active && <Badge>{t("done")}</Badge>}
-                </Td>
-                <Td className="text-muted">{inv.expiresAt ? dateTime(inv.expiresAt) : tr("never")}</Td>
-                <Td className="text-muted">{relative(inv.createdAt)}</Td>
-                <Td>
-                  <IconButton title={t("Delete")} onClick={() => remove(inv)}>
-                    <Trash2 className="size-4" />
-                  </IconButton>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
+        rowKey={(i) => String(i.id)}
+        label={t("Invite links")}
+        intro={t("Send a friend a link: they choose their own username and password.")}
+        count={(n) => t("{count} invite links", { count: n })}
+        pageActions={[{ label: t("Create invite link"), icon: <Link2 />, main: true, primary: true, run: () => setCreating(true) }]}
+        actions={(i) => [{ label: t("Delete"), icon: <Trash2 />, danger: true, run: () => remove(i) }]}
+        empty={<EmptyState title={t("No invite links yet")} />}
+      />
       {creating && <InviteModal onClose={() => setCreating(false)} />}
     </>
   );

@@ -147,7 +147,7 @@ export function RowActions({ actions }: { actions: RowAction[] }) {
   return (
     <span className="inline-flex items-center justify-end gap-1">
       {main.map((a) => <ActionButton key={a.label} action={{ ...a, icon: undefined }} />)}
-      {alone ? <IconButton title={only.label} disabled={only.disabled} onClick={() => only.run?.()}>{only.icon}</IconButton> : <MoreMenu items={rest} />}
+      {alone ? <IconButton className="[&_svg]:size-4" title={only.label} disabled={only.disabled} onClick={() => only.run?.()}>{only.icon}</IconButton> : <MoreMenu items={rest} />}
     </span>
   );
 }

@@ -7,14 +7,11 @@ import { DataList } from "../../components/list/DataList";
 import { EmptyState } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { dateTime } from "../../lib/format";
-import type { FilterField } from "../../lib/listQuery";
+import { daysAgo, distinct, type FilterField } from "../../lib/listQuery";
 import { useListView, useLocalList, type Column, type Grouping } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
 
 type Blocked = S["BlocklistView"];
-
-const daysAgo = (at: string) => (Date.now() - Date.parse(at)) / 86_400_000;
-const distinct = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }));
 
 export function BlocklistPage() {
   const qc = useQueryClient();

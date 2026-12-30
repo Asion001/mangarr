@@ -1,9 +1,11 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plug, Plus, Star, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, EnvLock, Field, IconButton, Input, Loading, Modal, SecretInput, Table, Td, Th } from "../../components/ui";
+import { Badge, Button, Confirm, EnvLock, Field, Input, Modal, SecretInput } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
 
 export type StorageRow = S["StorageResource"];
@@ -34,9 +36,11 @@ export const useStorageSettings = () => useQuery({ queryKey: ["storages", "setti
 
 const kindLabel = (s: StorageRow) => (s.kind === "local" ? tr("Disk") : "S3");
 
+const status = (s: StorageRow) => (s.ok ? t("Works") : s.kind === "local" ? t("Can't write") : t("Not working"));
+
 /** Storages lists where root folders are kept: folders on this server and S3 buckets, one of them the primary. */
 export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void }) {
-  const { data, isLoading } = useStorages();
+  const { data, isLoading, error } = useStorages();
   const { data: settings } = useStorageSettings();
   const qc = useQueryClient();
   const toast = useToast();
@@ -77,98 +81,51 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
     }
     setRemoving(null);
   };
-  const rows = data ?? [];
   const locked = !!settings?.locked;
+  const columns: Column<StorageRow>[] = [
+    {
+      id: "name", label: t("Name"), text: (s) => s.name, sort: (s) => s.name,
+      cell: (s) => <span className="inline-flex flex-wrap items-center gap-2">{s.name}{s.primary && <Badge tone="accent">{t("Primary")}</Badge>}{s.managedBy === "file" && <EnvLock env="storage.json" />}</span>,
+    },
+    { id: "kind", label: t("Kind"), text: kindLabel, sort: kindLabel, cell: (s) => <Badge>{kindLabel(s)}</Badge> },
+    { id: "where", label: t("Where"), text: storageWhere, sort: storageWhere, className: "font-mono text-xs" },
+    { id: "libraries", label: t("Libraries"), text: (s) => String(s.rootFolders), sort: (s) => s.rootFolders, desc: true, right: true },
+    { id: "status", label: t("Status"), text: status, sort: (s) => Number(s.ok), tone: (s) => (s.ok ? undefined : "text-err"), cell: (s) => <Badge tone={s.ok ? "ok" : "err"} title={s.error}>{status(s)}</Badge> },
+    { id: "bucket", label: t("Bucket"), text: (s) => s.bucket, sort: (s) => s.bucket },
+    { id: "region", label: t("Region"), text: (s) => s.region, sort: (s) => s.region },
+    { id: "prefix", label: t("Folder in the bucket"), text: (s) => s.prefix, sort: (s) => s.prefix },
+    { id: "public", label: t("Public address"), text: (s) => s.publicEndpoint, sort: (s) => s.publicEndpoint },
+    { id: "managed", label: t("Managed by"), text: (s) => (s.managedBy === "file" ? "storage.json" : ""), sort: (s) => s.managedBy },
+    { id: "error", label: t("Last error"), text: (s) => s.error ?? "", className: "text-xs text-err" },
+  ];
+  const view = useListView<StorageRow>({ id: "storages", param: "", columns, shown: ["kind", "where", "libraries", "status"], phoneShown: ["where", "status"] });
+  const source = useLocalList(view, { rows: data, rowKey: (s) => String(s.id), loading: isLoading, error });
   return (
-    <Card
-      title={
-        <span className="flex flex-col gap-0.5">
-          <span className="flex items-center gap-2">
-            {t("Storages")} {locked && <Badge>{t("Locked")}</Badge>}
-          </span>
-          <span className="text-xs font-normal text-muted">{t("Where libraries are kept. New libraries go on the primary unless you pick another.")}</span>
-        </span>
-      }
-      className="mb-6"
-      actions={
-        !locked && (
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => onEdit(null)}>
-            {t("Add storage")}
-          </Button>
-        )
-      }
-    >
+    <div className="mb-6">
       {locked && (
-        <p className="mb-3 rounded-md border border-border bg-bg p-3 text-sm text-muted">
+        <p className="mb-3 rounded-md border border-border bg-panel p-3 text-sm text-muted">
           {t("Storages and where each library is kept are set by {file} and MANGARR_STORAGE_LOCKED. Change them there; they are applied when mangarr starts.", { file: settings?.file ?? "storage.json" })}
         </p>
       )}
-      {isLoading && <Loading />}
-      {rows.length > 0 && (
-        <Table className="mb-3">
-          <thead>
-            <tr>
-              <Th>{t("Name")}</Th>
-              <Th>{t("Kind")}</Th>
-              <Th>{t("Where")}</Th>
-              <Th>{t("Libraries")}</Th>
-              <Th>{t("Status")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr key={s.id}>
-                <Td className="font-medium">
-                  <span className="inline-flex flex-wrap items-center gap-2">
-                    {s.name}
-                    {s.primary && <Badge tone="accent">{t("Primary")}</Badge>}
-                    {s.managedBy === "file" && <EnvLock env="storage.json" />}
-                  </span>
-                </Td>
-                <Td>
-                  <Badge>{kindLabel(s)}</Badge>
-                </Td>
-                <Td className="font-mono text-xs">{storageWhere(s)}</Td>
-                <Td>{s.rootFolders}</Td>
-                <Td>
-                  {s.ok ? (
-                    <Badge tone="ok">{t("Works")}</Badge>
-                  ) : (
-                    <Badge tone="err" title={s.error}>
-                      {s.kind === "local" ? t("Can't write") : t("Not working")}
-                    </Badge>
-                  )}
-                </Td>
-                <Td className="whitespace-nowrap text-right">
-                  {!s.locked && !s.primary && (
-                    <Button size="sm" variant="ghost" onClick={() => void makePrimary(s)}>
-                      {t("Make primary")}
-                    </Button>
-                  )}
-                  <IconButton title={tr("Test")} disabled={testing === s.id} onClick={() => void test(s)}>
-                    <Plug className="size-4" />
-                  </IconButton>
-                  {!s.locked && (
-                    <>
-                      <IconButton title={tr("Edit")} onClick={() => onEdit(s)}>
-                        <Pencil className="size-4" />
-                      </IconButton>
-                      <IconButton
-                        title={s.primary ? tr("Make another storage the primary first") : s.rootFolders > 0 ? tr("Libraries are kept on it; move them first") : tr("Remove")}
-                        disabled={s.primary || s.rootFolders > 0}
-                        onClick={() => setRemoving(s)}
-                      >
-                        <Trash2 className="size-4" />
-                      </IconButton>
-                    </>
-                  )}
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
+        className="mb-2"
+        rowKey={(s) => String(s.id)}
+        label={t("Storages")}
+        section={{ title: t("Storages"), note: t("Where libraries are kept. New libraries go on the primary unless you pick another.") }}
+        count={(n) => t("{count} storages", { count: n })}
+        pageActions={locked ? [] : [{ label: t("Add storage"), icon: <Plus />, main: true, run: () => onEdit(null) }]}
+        actions={(s) => [
+          ...(s.locked ? [] : [{ label: t("Edit"), icon: <Pencil />, main: true, run: () => onEdit(s) }]),
+          { label: t("Test"), icon: <Plug />, disabled: testing === s.id, run: () => test(s) },
+          ...(s.locked || s.primary ? [] : [{ label: t("Make primary"), icon: <Star />, run: () => makePrimary(s) }]),
+          ...(s.locked ? [] : [{ label: s.primary ? t("Make another storage the primary first") : s.rootFolders > 0 ? t("Libraries are kept on it; move them first") : t("Remove"), icon: <Trash2 />, danger: true, disabled: s.primary || s.rootFolders > 0, run: () => setRemoving(s) }]),
+        ]}
+        empty={null}
+      />
       <Confirm
         open={!!removing}
         title={t("Remove storage?")}
@@ -181,7 +138,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
       <p className="text-xs text-muted">
         {t("Bucket keys are stored encrypted and never shown again. Workers don't need these: they upload through short-lived links from this server.")}
       </p>
-    </Card>
+    </div>
   );
 }
 

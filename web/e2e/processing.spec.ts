@@ -11,12 +11,11 @@ test('processing growth has one positive sign and readable mobile cards',async({
   await route.fulfill({json:body});
  });
  await page.goto('/system/status');
- const card=page.locator('article').filter({hasText:"I'm Not a Soccer Genius!"});
+ const card=page.locator('[data-row]').filter({hasText:"I'm Not a Soccer Genius!"});
  await expect(card).toBeVisible();
  await expect(card).toContainText('+53%');
  await expect(card).toContainText('0.746 p/min');
  await expect(card).toContainText('17m 26s');
- await expect(card.getByText('Size',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 

@@ -4,14 +4,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Copy, KeyRound, Languages, Plus, Trash2, X } from "lucide-react";
 import { Link } from "react-router";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Switch, Table, Tabs, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, SaveBar, Switch, Tabs } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { LanguageSelect } from "../../components/LanguageSelect";
 import { languageName, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
 
 type ReadingSettings = S["Reading"];
-type Key = S["ReadingKey"];
+type Key = S["ReadingKeyView"];
 export type App = "mihon" | "kmreader" | "paperback" | "koreader";
 
 /** The apps the guides cover, in the order the tabs show them. */
@@ -197,64 +199,43 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
     }
     setDeleting(null);
   };
+  const columns: Column<Key>[] = [
+    { id: "device", label: t("Device"), text: (k) => k.comment || t("Unnamed"), sort: (k) => k.comment },
+    ...(all ? [{ id: "account", label: t("Account"), text: (k: Key) => k.user ?? "", sort: (k: Key) => k.user, className: "text-muted" }] : []),
+    { id: "key", label: t("Key"), text: (k) => `${k.prefix}…`, cell: (k) => <Code>{`${k.prefix}…`}</Code> },
+    { id: "languages", label: t("Languages"), text: (k) => (k.languages?.length ? k.languages.map(languageName).join(", ") : t("Each language separately")), className: "text-muted" },
+    { id: "used", label: t("Last used"), text: (k) => (k.lastUsedAt ? t("used {when}", { when: relative(k.lastUsedAt) }) : t("never used")), cell: (k) => (k.lastUsedAt ? relative(k.lastUsedAt) : t("never")), sort: (k) => k.lastUsedAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "added", label: t("Added"), text: (k) => relative(k.createdAt), sort: (k) => k.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "app", label: t("Last app used"), text: (k) => k.lastClient, sort: (k) => k.lastClient, className: "text-muted" },
+  ];
+  const view = useListView<Key>({ id: all ? "reading-apps" : "my-reading-apps", param: "", columns, shown: ["account", "key", "languages", "used", "added"], phoneShown: ["account", "used"] });
+  const source = useLocalList(view, { rows: keys.data, rowKey: (k) => String(k.id), loading: keys.isLoading, error: keys.error });
   return (
-    <Card
-      title={t("Devices")}
-      actions={
-        <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>{t("Add device")}</Button>
-      }
-    >
-      <p className="mb-3 text-sm text-muted">
-        {all ? (
-          <>{t("Every account's app keys. Apps act as the key's account, with its progress and the series its group sees. Sync history per device is under Settings →")}{" "}
-            <Link to="/settings/users" className="text-accent-2 hover:underline">{t("Users & groups")}</Link>
-            .
-          </>
-        ) : (
-          tr("Each of your apps gets its own key: it reads and writes your progress, and you can revoke one without the others.")
-        )}
-      </p>
-      {keys.error && <ErrorBox error={keys.error} />}
-      {keys.data?.length === 0 && <p className="text-sm text-muted">{t("No devices yet.")}</p>}
-      {!!keys.data?.length && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("Device")}</Th>
-              {all && <Th>{t("Account")}</Th>}
-              <Th>{t("Key")}</Th>
-              <Th>{t("Languages")}</Th>
-              <Th>{t("Last used")}</Th>
-              <Th>{t("Added")}</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {keys.data.map((k) => (
-              <tr key={k.id}>
-                <Td className="font-medium">{k.comment || tr("Unnamed")}</Td>
-                {all && <Td className="text-muted">{k.user || "—"}</Td>}
-                <Td>
-                  <Code>{`${k.prefix}…`}</Code>
-                </Td>
-                <Td className="text-muted">
-                  {k.languages?.length ? k.languages.map(languageName).join(" → ") : t("Each language separately")}
-                </Td>
-                <Td className="text-muted">{k.lastUsedAt ? `${relative(k.lastUsedAt)}${k.lastClient ? ` · ${k.lastClient}` : ""}` : tr("never")}</Td>
-                <Td className="text-muted">{relative(k.createdAt)}</Td>
-                <Td className="whitespace-nowrap">
-                  <IconButton title={t("Reading languages")} onClick={() => setLanguagesOf(k)}>
-                    <Languages className="size-4" />
-                  </IconButton>
-                  <IconButton title={t("Revoke key")} onClick={() => setDeleting(k)}>
-                    <Trash2 className="size-4" />
-                  </IconButton>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+    <div>
+      <DataList
+        view={view}
+        source={source}
+        search={false}
+        fill={false}
+        rowKey={(k) => String(k.id)}
+        label={t("Devices")}
+        section={{
+          title: t("Devices"),
+          note: all ? (
+            <>{t("Every account's app keys. Apps act as the key's account, with its progress and the series its group sees. Sync history per device is under Settings →")}{" "}
+              <Link to="/settings/users" className="text-accent-2 hover:underline">{t("Users & groups")}</Link>
+              .
+            </>
+          ) : t("Each of your apps gets its own key: it reads and writes your progress, and you can revoke one without the others."),
+        }}
+        count={(n) => (n === 1 ? t("1 device") : t("{count} devices", { count: n }))}
+        pageActions={[{ label: t("Add device"), icon: <Plus />, main: true, run: () => setAdding(true) }]}
+        actions={(k) => [
+          { label: t("Reading languages"), icon: <Languages />, run: () => setLanguagesOf(k) },
+          { label: t("Revoke key"), icon: <Trash2 />, danger: true, run: () => setDeleting(k) },
+        ]}
+        empty={<p className="text-sm text-muted">{t("No devices yet.")}</p>}
+      />
       {adding && <AddDeviceModal onClose={() => setAdding(false)} />}
       {languagesOf && <DeviceLanguagesModal device={languagesOf} onClose={() => setLanguagesOf(null)} />}
       <Confirm
@@ -266,7 +247,7 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       />
-    </Card>
+    </div>
   );
 }
 

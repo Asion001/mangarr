@@ -48,6 +48,12 @@ export type DataListProps<T> = {
   rowKey: (row: T) => string;
   /** heading is the page's name beside the search, for pages without tabs above */
   heading?: string;
+  /** section names the list on a page with more than one */
+  section?: { title: string; note?: ReactNode };
+  /** intro says what the page is, where there is no search bar */
+  intro?: ReactNode;
+  /** lead is a control before the name in a table, like an on switch; on a phone it belongs in the row's sheet */
+  lead?: { label: string; cell: (row: T) => ReactNode };
   /** label names the list for screen readers */
   label: string;
   /** count says a number of rows in words: "192 chapters" */
@@ -191,7 +197,7 @@ export function DataList<T>(props: DataListProps<T>) {
   const alone = !props.seriesName || props.view.groups.some((g) => g.id === "title");
   const coverOf = props.seriesName && alone ? undefined : props.coverOf;
   const seriesName = alone ? undefined : props.seriesName;
-  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, empty, heading, tint, detail, focus, fill = true, className } = props;
+  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, empty, heading, section, intro, lead, tint, detail, focus, fill = true, className } = props;
   const { phone, device } = view;
   const toast = useToast();
   const [panel, setPanel] = useState(false);
@@ -291,7 +297,21 @@ export function DataList<T>(props: DataListProps<T>) {
 
   const nothing = !source.loading && !source.error && source.total === 0 && !view.text;
   const [frame, height] = useFill(fill && !phone && !nothing);
-  if (nothing) return <>{heading && !phone && <h1 className="mb-3 text-xl font-semibold">{heading}</h1>}{pageActions.length > 0 && <div className="mb-3 flex justify-end gap-2">{pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}</div>}{empty}</>;
+  const headline = section && <div className="mb-2 flex flex-wrap items-baseline gap-x-2.5"><h2 className="font-semibold">{section.title}</h2>{section.note && <span className="text-sm text-muted">{section.note}</span>}</div>;
+  if (nothing) {
+    return (
+      <div className={className}>
+        {heading && !phone && <h1 className="mb-3 text-xl font-semibold">{heading}</h1>}
+        {pageActions.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+            <div className="min-w-0 flex-[1_1_14rem]">{section && <h2 className="font-semibold">{section.title}</h2>}<p className="text-sm text-muted">{section?.note ?? intro}</p></div>
+            {pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}
+          </div>
+        ) : headline}
+        {empty}
+      </div>
+    );
+  }
 
   const selectedText = [...perTitle].filter(([id]) => id).map(([id, n]) => {
     const item = titles?.items.find((i) => i.id === id);
@@ -320,7 +340,7 @@ export function DataList<T>(props: DataListProps<T>) {
     change(source.rows.map((r) => ({ key: rowKey(r), of: of(r) })), true);
   };
   const [name, ...cols] = view.drawn;
-  const span = view.drawn.length + (selectable ? 1 : 0) + 1;
+  const span = view.drawn.length + (selectable ? 1 : 0) + (lead ? 1 : 0) + 1;
   const sorted = view.sort || view.config.usual || "";
   const head = (c: Column<T>, i: number) => {
     const on = sorted.replace(/^-/, "") === c.id;
@@ -341,6 +361,7 @@ export function DataList<T>(props: DataListProps<T>) {
       <thead>
         <tr>
           {selectable && <th scope="col" className="sticky left-0 top-0 z-20 h-9 w-10 border-b border-border bg-panel pl-3 text-left align-middle"><Tick label={t("Select all")} on={here} some={some} onChange={() => void toggleHere()} /></th>}
+          {lead && <th scope="col" className="sticky top-0 z-10 h-9 border-b border-border bg-panel px-3 text-xs font-semibold text-muted">{lead.label}</th>}
           {[name, ...cols].map(head)}
           <th scope="col" className="sticky right-0 top-0 z-20 h-9 border-b border-border bg-panel px-2 text-right"><HeaderMenus view={view} /></th>
         </tr>
@@ -379,6 +400,7 @@ export function DataList<T>(props: DataListProps<T>) {
             <Fragment key={e.key}>
             <tr data-row={e.key} aria-selected={selectable ? on : undefined} className={clsx("group", focus === e.key && "outline-2 -outline-offset-2 outline-accent")}>
               {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
+              {lead && <td className={clsx(td, "w-14 px-3")}>{lead.cell(e.row)}</td>}
               {view.drawn.map((c, i) => (
                 <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
                   {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0">{seriesName && <span className="block truncate">{seriesName(e.row)}</span>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
@@ -407,6 +429,9 @@ export function DataList<T>(props: DataListProps<T>) {
       {bulkActions.length > 0 ? (
         <div role="toolbar" aria-label={t("Selection")} className="mb-3 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-accent bg-accent/10 py-1 pl-3 pr-1.5">
           <span className="shrink-0 text-sm font-semibold">{t("{count} selected", { count: selected.size })}</span>
+          {keys.length < source.found && keys.every((k) => selected.has(k)) && selected.size - hidden < source.found && (
+            <Button size="sm" onClick={() => void pickAll()}>{t("Select all {count}", { count: source.found.toLocaleString() })}</Button>
+          )}
           <span className="min-w-0 flex-1 truncate text-xs text-muted">{said}</span>
           {bulkActions.map((a) => <ActionButton key={a.label} action={a} />)}
           <Button size="sm" variant="ghost" onClick={clear}>{t("Clear")}</Button>
@@ -418,11 +443,12 @@ export function DataList<T>(props: DataListProps<T>) {
             <SearchBar fields={fields} text={view.text} setText={view.setText} placeholder={placeholder} found={foundText} open={panel} onOpen={() => setPanel(!panel)}>
               {selectable && source.found > 0 && <button type="button" onClick={() => void pickAll()} className="h-7 shrink-0 rounded-md bg-panel-2 px-2.5 text-xs font-medium hover:bg-border">{t("Select all {count}", { count: source.found })}</button>}
             </SearchBar>
-          ) : <span className="flex-1" />}
+          ) : <div className="min-w-0 flex-1">{section && <h2 className="font-semibold">{section.title}</h2>}<p className="text-sm text-muted">{section?.note ?? intro}</p></div>}
           {pageActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} size="md" className="h-10!" />)}
           <MoreMenu items={pageActions.filter((a) => !a.main)} />
         </div>
       )}
+      {(search || pageActions.length === 0) && headline}
       <div ref={frame} className="flex min-w-0 items-start gap-3" style={left ? { height } : { maxHeight: height }}>
         <div className={clsx("min-w-0 flex-1 overflow-hidden rounded-lg border border-border", left ? "grid h-full grid-cols-[minmax(13rem,19.5rem)_minmax(0,1fr)]" : "flex max-h-[inherit] flex-col")}>
           {left && <TitleRail titles={titles} selected={perTitle} onSelect={selectable ? pickTitle : undefined} />}
@@ -530,7 +556,7 @@ const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2
 
 /** PhoneList is a DataList on a phone: large rows with one control at the end, everything else in a sheet. */
 function PhoneList<T>(p: PhoneProps<T>) {
-  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus, seriesName } = p;
+  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus, seriesName, section } = p;
   const raised = useRaisedToasts();
   const title = (r: T) => seriesName?.(r) ?? view.drawn[0].text(r);
   const left = view.titlesLeft && titles;
@@ -640,7 +666,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
         </div>
       )}
       <div className="mb-3 flex items-center gap-2">
-        {p.bar || <span className="flex-1" />}
+        {p.bar || <span className="min-w-0 flex-1">{section && <><h2 className="font-semibold">{section.title}</h2>{section.note && <span className="text-sm text-muted">{section.note}</span>}</>}</span>}
         {bulk && !selecting && source.found > 0 && <button type="button" className={phoneButton} onClick={() => p.setSelecting(true)}>{t("Select")}</button>}
         {dots}
       </div>

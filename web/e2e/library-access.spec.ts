@@ -46,7 +46,7 @@ test('the library list shows names, languages and who sees each',async({page})=>
  await page.goto('/settings/media');
  const manga=page.locator('tr',{hasText:'data/manga'}).filter({visible:true});
  await expect(manga.getByText('Any language')).toBeVisible();
- await expect(manga.getByText('en 9 · ru 3')).toBeVisible();
+ await expect(manga.getByText('en 9, ru 3')).toBeVisible();
  await expect(manga.getByText('{language}/')).toBeVisible();
  await expect(manga.getByText('Everyone')).toBeVisible();
  const webtoons=page.locator('tr',{hasText:'data/webtoons'}).filter({visible:true});

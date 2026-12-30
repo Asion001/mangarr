@@ -2,13 +2,19 @@ import { t } from "../../lib/i18n/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, ButtonLink, Card, EmptyState, ErrorBox, Loading, Segmented, Table, Td, Th } from "../../components/ui";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { DataList } from "../../components/list/DataList";
+import { Badge, Button, ButtonLink, EmptyState } from "../../components/ui";
+import { distinct, type FilterField } from "../../lib/listQuery";
+import { useListView, useLocalList, type Column, type Grouping } from "../../lib/listView";
 import { useQueryParam } from "../../lib/urlState";
-import { languageName, relative } from "../../lib/format";
+import { dateTime, languageName, relative } from "../../lib/format";
 
 type Row = S["Reliability"];
 type State = "cooling" | "failing" | "healthy" | "idle";
 
+/** stateOrder puts what needs a look first. */
+const stateOrder: State[] = ["cooling", "failing", "healthy", "idle"];
 const key = (r: Row) => `${r.moduleId}:${r.sourceId}`;
 
 /** state is what the table says about a catalog: cooling down, failing (under 80% of 5+ requests worked), healthy, or not used. */
@@ -24,7 +30,7 @@ const rateTone = (pct: number) => (pct >= 95 ? "bg-ok" : pct >= 80 ? "bg-warn" :
 const seconds = (ms: number) => (ms ? (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`) : "—");
 const pctOf = (r: Row) => (r.requests ? Math.round(((r.requests - r.failures) / r.requests) * 100) : null);
 
-/** Reliability shows how each catalog answered over the last day or week, with one catalog opened in detail. */
+/** Reliability shows how each catalog answered over the last day or week, with each opening in detail under its row. */
 export function Reliability() {
   const [days, setDays] = useQueryParam("days", "1");
   const [picked, setPicked] = useQueryParam("source", "");
@@ -33,66 +39,80 @@ export function Reliability() {
     queryFn: () => unwrap(api.GET("/api/v1/catalogs/reliability", { params: { query: { days: days === "7" ? 7 : 1 } } })),
     refetchInterval: 60_000,
   });
-  const rows = data ?? [];
-  const open = rows.find((r) => key(r) === picked);
+  const week = days === "7";
+  const columns: Column<Row>[] = [
+    {
+      id: "source", label: t("Source"), text: (r) => r.name, sort: (r) => r.name,
+      cell: (r) => <><span className="block">{r.name}</span><span className="block text-xs font-normal text-muted">{[r.lang && languageName(r.lang), !r.enabled && t("off")].filter(Boolean).join(", ")}</span></>,
+    },
+    {
+      id: "success", label: t("Success"), text: (r) => (pctOf(r) === null ? "" : `${pctOf(r)}%`), sort: (r) => pctOf(r) ?? undefined, className: "min-w-40",
+      cell: (r) => {
+        const pct = pctOf(r);
+        return (
+          <span className="flex items-center gap-2">
+            <span className="w-10 tabular-nums">{pct === null ? "—" : `${pct}%`}</span>
+            <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+              <span className={clsx("block h-full", pct !== null && rateTone(pct))} style={{ width: `${pct ?? 0}%` }} />
+            </span>
+          </span>
+        );
+      },
+    },
+    { id: "requests", label: t("Requests"), text: (r) => t("{count} requests", { count: r.requests.toLocaleString() }), cell: (r) => r.requests.toLocaleString(), sort: (r) => r.requests, desc: true, right: true },
+    { id: "median", label: t("Median time"), text: (r) => seconds(r.medianMs), sort: (r) => r.medianMs || undefined, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "fallback", label: t("Fallback used"), text: (r) => (r.fallbacks ? r.fallbacks.toLocaleString() : ""), sort: (r) => r.fallbacks, desc: true, right: true },
+    { id: "state", label: t("State"), text: (r) => stateLabel(sourceState(r)), sort: (r) => stateOrder.indexOf(sourceState(r)), tone: (r) => ({ cooling: "text-err", failing: "text-warn", healthy: "text-ok", idle: undefined })[sourceState(r)], cell: (r) => <Badge tone={stateTone(sourceState(r))}>{stateLabel(sourceState(r))}</Badge> },
+    { id: "slowest", label: t("Slowest tenth"), text: (r) => (r.p90Ms ? seconds(r.p90Ms) : ""), sort: (r) => r.p90Ms || undefined, desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "failures", label: t("Failures"), text: (r) => (r.failures ? r.failures.toLocaleString() : ""), sort: (r) => r.failures, desc: true, right: true },
+    { id: "throttled", label: t("Slowed down"), text: (r) => (r.throttled ? r.throttled.toLocaleString() : ""), sort: (r) => r.throttled, desc: true, right: true },
+    { id: "titles", label: t("Titles"), text: (r) => r.series.toLocaleString(), sort: (r) => r.series, desc: true, right: true },
+    { id: "titlesfailing", label: t("Titles failing"), text: (r) => (r.failingSeries ? r.failingSeries.toLocaleString() : ""), sort: (r) => r.failingSeries, desc: true, right: true },
+    { id: "language", label: t("Language"), text: (r) => (r.lang ? languageName(r.lang) : ""), sort: (r) => r.lang },
+    { id: "module", label: t("Module"), text: (r) => r.moduleName, sort: (r) => r.moduleName },
+    { id: "paused", label: t("Paused until"), text: (r) => (sourceState(r) === "cooling" ? dateTime(r.cooldownUntil!) : ""), sort: (r) => (sourceState(r) === "cooling" ? r.cooldownUntil : undefined), className: "whitespace-nowrap" },
+    { id: "error", label: t("Last error"), text: (r) => r.recentFailures[0]?.error ?? "", className: "max-w-md text-xs text-err" },
+  ];
+  const languages = [...new Set((data ?? []).map((r) => r.lang).filter(Boolean))];
+  const filters: FilterField<Row>[] = [
+    { key: "state", label: t("State"), kind: "choice", options: stateOrder.map((s) => ({ value: s, label: stateLabel(s) })), get: sourceState },
+    { key: "language", label: t("Language"), kind: "choice", options: languages.map((l) => ({ value: l, label: languageName(l) })), get: (r) => r.lang },
+    { key: "module", label: t("Module"), kind: "choice", options: distinct((data ?? []).map((r) => r.moduleName)), get: (r) => r.moduleName },
+    { key: "failing", label: t("Titles failing"), kind: "number", hint: ">0", get: (r) => r.failingSeries },
+    { key: "success", label: t("Success"), kind: "number", hint: "<80", get: pctOf },
+    { key: "requests", label: t("Requests"), kind: "number", hint: ">100", get: (r) => r.requests },
+  ];
+  const groupings: Grouping<Row>[] = [
+    { id: "state", label: t("State"), key: sourceState, order: (r) => String(stateOrder.indexOf(sourceState(r))), head: (r) => stateLabel(sourceState(r)) },
+    { id: "language", label: t("Language"), key: (r) => r.lang, head: (r) => (r.lang ? languageName(r.lang) : t("Every language")) },
+    { id: "module", label: t("Module"), key: (r) => r.moduleName, head: (r) => r.moduleName },
+  ];
+  const view = useListView<Row>({ id: "reliability", columns, shown: ["success", "requests", "median", "fallback", "state"], phoneShown: ["success", "requests", "state"], groupings });
+  const source = useLocalList(view, { rows: data ?? undefined, rowKey: key, filters, loading: isLoading, error });
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-sm text-muted">{t("How each source answered requests. Pick a source to see its cooldown and recent failures.")}</p>
-        <Segmented label={t("Period")} value={days === "7" ? "7" : "1"} onChange={(v) => setDays(v)} options={[{ value: "1", label: t("24 hours") }, { value: "7", label: t("7 days") }]} />
-      </div>
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {data && rows.length === 0 && <EmptyState title={t("No requests yet")}>{t("Sources show here once series use them.")}</EmptyState>}
-      {open && <Detail row={open} days={days === "7" ? 7 : 1} onClose={() => setPicked("")} />}
-      {rows.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>{t("Source")}</Th>
-              <Th>{t("Success")}</Th>
-              <Th className="text-right">{t("Requests")}</Th>
-              <Th className="text-right">{t("Median time")}</Th>
-              <Th className="text-right">{t("Fallback used")}</Th>
-              <Th>{t("State")}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const st = sourceState(r);
-              const pct = pctOf(r);
-              const on = key(r) === picked;
-              return (
-                <tr key={key(r)} className={clsx(on && "bg-panel-2")}>
-                  <Td>
-                    <button type="button" aria-expanded={on} onClick={() => setPicked(on ? "" : key(r))} className="text-left font-medium hover:text-accent-2">
-                      {r.name}
-                    </button>
-                    <div className="text-xs text-muted">{[r.lang && languageName(r.lang), t("{n} series", { n: r.series }), !r.enabled && t("off")].filter(Boolean).join(" · ")}</div>
-                  </Td>
-                  <Td className="min-w-40">
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 tabular-nums">{pct === null ? "—" : `${pct}%`}</span>
-                      <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-border">
-                        <span className={clsx("block h-full", pct !== null && rateTone(pct))} style={{ width: `${pct ?? 0}%` }} />
-                      </span>
-                    </div>
-                  </Td>
-                  <Td className="text-right tabular-nums">{r.requests.toLocaleString()}</Td>
-                  <Td className="text-right tabular-nums">{seconds(r.medianMs)}</Td>
-                  <Td className="text-right tabular-nums">{r.fallbacks || "—"}</Td>
-                  <Td><Badge tone={stateTone(st)}>{stateLabel(st)}</Badge></Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
-      )}
-    </div>
+    <DataList
+      view={view}
+      source={source}
+      rowKey={key}
+      label={t("Reliability")}
+      count={(n) => t("{count} sources", { count: n })}
+      filters={filters}
+      fill={false}
+      actions={(r) => [{ label: picked === key(r) ? t("Close {name}", { name: r.name }) : t("Open {name}", { name: r.name }), icon: picked === key(r) ? <ChevronDown /> : <ChevronRight />, run: () => setPicked(picked === key(r) ? "" : key(r)) }]}
+      tint={(r) => picked === key(r)}
+      detail={(r) => (picked === key(r) ? <Detail row={r} days={week ? 7 : 1} /> : undefined)}
+      rowSheet={(r) => <Detail row={r} days={week ? 7 : 1} />}
+      pageActions={[{
+        label: week ? t("Last 7 days") : t("Last 24 hours"),
+        main: true,
+        items: [{ label: t("Last 24 hours"), run: () => setDays("1") }, { label: t("Last 7 days"), run: () => setDays("7") }],
+      }]}
+      empty={<EmptyState title={t("No requests yet")}>{t("Sources show here once series use them.")}</EmptyState>}
+    />
   );
 }
 
-function Detail({ row: r, days, onClose }: { row: Row; days: number; onClose: () => void }) {
+function Detail({ row: r, days }: { row: Row; days: number }) {
   const qc = useQueryClient();
   const st = sourceState(r);
   const pct = pctOf(r);
@@ -102,17 +122,11 @@ function Detail({ row: r, days, onClose }: { row: Row; days: number; onClose: ()
   };
   const peak = Math.max(1, ...r.points.map((p) => p.requests));
   return (
-    <Card
-      title={<>{r.name} <span className="text-sm font-normal text-muted">{r.moduleName}</span></>}
-      className={clsx(st === "cooling" && "border-err/50", st === "failing" && "border-warn/50")}
-      actions={
-        <div className="flex flex-wrap gap-2">
-          {st === "cooling" && <Button size="sm" onClick={resume}>{t("End cooldown now")}</Button>}
-          <ButtonLink to={`/activity/downloads?status=failed&source=${encodeURIComponent(key(r))}`} size="sm">{t("Show its failed downloads")}</ButtonLink>
-          <Button size="sm" onClick={onClose}>{t("Close")}</Button>
-        </div>
-      }
-    >
+    <div className="py-1">
+      <div className="mb-3 flex flex-wrap gap-2">
+        {st === "cooling" && <Button size="sm" onClick={resume}>{t("End cooldown now")}</Button>}
+        <ButtonLink to={`/activity/downloads?status=failed&source=${encodeURIComponent(key(r))}`} size="sm">{t("Show its failed downloads")}</ButtonLink>
+      </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4 text-sm">
         <Stat label={st === "cooling" ? t("Cooling down") : t("State")} value={st === "cooling" && r.cooldownUntil ? t("until {time}", { time: new Date(r.cooldownUntil).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) }) : stateLabel(st)} hint={r.cooldownReason} />
         <Stat label={days === 7 ? t("Success, 7 days") : t("Success, 24 hours")} value={pct === null ? "—" : `${pct}%`} hint={t("{failed} of {n} requests failed", { failed: r.failures, n: r.requests })} />
@@ -150,7 +164,7 @@ function Detail({ row: r, days, onClose }: { row: Row; days: number; onClose: ()
           ))}
         </ul>
       )}
-    </Card>
+    </div>
   );
 }
 
