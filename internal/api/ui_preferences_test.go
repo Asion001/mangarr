@@ -51,6 +51,14 @@ func TestUIPreferencesIsolation(t *testing.T) {
 	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"hideReadingOn":["fridge"]}}`, nil); code != 422 {
 		t.Fatalf("invalid device: %d", code)
 	}
+	// how a table is set up is kept for each kind of device
+	var tables model.UIPreferences
+	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"tables":{"computer":{"queue":{"columns":["title","size"],"size":25,"widths":{"title":240}}}}}}`, nil); code != 200 {
+		t.Fatalf("save a table: %d", code)
+	}
+	if code := boss.do("GET", path, "", &tables); code != 200 || tables.Options.Tables["computer"]["queue"].Size != 25 || tables.Options.Tables["computer"]["queue"].Widths["title"] != 240 || tables.Options.Tables["phone"] != nil {
+		t.Fatalf("saved table: %d %+v", code, tables.Options.Tables)
+	}
 	if code := boss.do("PUT", path, `{"locale":"xx","mode":"reading"}`, nil); code != 422 {
 		t.Fatalf("invalid locale: %d", code)
 	}
