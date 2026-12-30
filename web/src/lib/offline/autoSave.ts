@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { apiUrl, type S } from "../../api/client";
-import { deviceWidth, offlineReady, removeChapter, saveChapter, savedChapters } from "./store";
+import { deviceWidth, offlineReady, removeChapter, roomAhead, saveChapter, savedChapters } from "./store";
 import { readSince } from "./plan";
 
 /**
@@ -83,6 +83,8 @@ export async function autoSave(now = false) {
         const ch = await getJSON<S["ReadChapter"]>(`api/v1/read/chapters/${id}`);
         // only chapters with a file: streaming from a source isn't worth it unattended
         if (!ch || !ch.downloaded) break;
+        // the storage limit is reached: wait until some are read
+        if (!roomAhead(ch.id)) return;
         await saveChapter(ch, "ahead", deviceWidth());
         id = ch.next?.id ?? 0;
       }

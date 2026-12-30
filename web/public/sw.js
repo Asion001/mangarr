@@ -16,14 +16,50 @@ const OUTBOX = "mangarr-outbox-v1";
 const PATIENCE = 4000;
 /** Answers bigger than this (file downloads) aren't remembered. */
 const REMEMBER_MAX = 5e6;
-/** A saved chapter's cache; src/lib/offline/store.ts writes it. */
+/** A saved chapter's cache, followed by the account it was saved for and its id; src/lib/offline/store.ts writes it (chapterCacheName there). */
 const CHAPTER_PREFIX = "mangarr-chapter-";
+/** Remembers whose answers are kept here, for the next time this worker starts. */
+const OWNER = "mangarr-owner-v1";
+const OWNER_KEY = "./__owner";
 /** The width a saved page was stored at, on the cached response. */
 const WIDTH_HEADER = "x-mangarr-width";
 /** Ambience and effects already played, so a soundtrack carries on offline; a sound's file never changes (its ETag is its hash). */
 const SOUNDS = "mangarr-sounds-v1";
 /** Series covers, shown from here at once and checked with the server behind them. */
 const COVERS = "mangarr-covers-v1";
+
+/**
+ * The account signed in on this browser ("user:3"), "" when signed out, or
+ * undefined before any answer said. Everything kept from the server belongs
+ * to it: saved chapters and unsent progress are kept per account, and the
+ * rest is dropped when another account signs in.
+ */
+let ownerNow;
+let ownerRead = null;
+async function owner() {
+  ownerRead ??= (async () => {
+    if (!(await caches.has(OWNER))) return;
+    const r = await (await caches.open(OWNER)).match(OWNER_KEY);
+    const kept = r && (await r.text());
+    if (ownerNow === undefined) ownerNow = kept;
+  })().catch(() => undefined);
+  await ownerRead;
+  return ownerNow;
+}
+
+/** ownerOf names the account in a sign-in status. Must match accountKey in src/api/persist.ts. */
+const ownerOf = (status) => (status.authenticated ? `${status.account?.kind ?? "guest"}:${status.account?.id ?? 0}` : "");
+
+/** setOwner notes who is signed in and, when that changed, drops what was kept for the one before. */
+async function setOwner(next) {
+  if ((await owner()) === next) return;
+  ownerNow = next;
+  sources.clear();
+  checkedCovers.clear();
+  queued = true; // progress this account left behind earlier can go now
+  await Promise.all([REMEMBERED, COVERS, SOUNDS].map((name) => caches.delete(name)));
+  await (await caches.open(OWNER)).put(OWNER_KEY, new Response(next));
+}
 
 /** route sorts a request path (below the app's base) into what answers it. */
 function route(path) {
@@ -48,7 +84,9 @@ function fits(have, want) {
 }
 
 async function chapterCache(id) {
-  const name = CHAPTER_PREFIX + id;
+  const who = await owner();
+  if (!who) return null;
+  const name = `${CHAPTER_PREFIX}${who}/${id}`;
   return (await caches.has(name)) ? caches.open(name) : null;
 }
 
@@ -169,8 +207,9 @@ async function chapterData(request, chapter, cacheFirst) {
 /** withQueuedProgress puts the progress still waiting in the outbox into a saved chapter's details, so it opens where you stopped. */
 async function withQueuedProgress(saved, chapter) {
   let page = 0;
+  const who = (await owner()) ?? "";
   for (const item of await outboxItems()) {
-    if (item.url.endsWith(`/read/chapters/${chapter}/progress`)) page = JSON.parse(item.body || "{}").page || page;
+    if (item.owner === who && item.url.endsWith(`/read/chapters/${chapter}/progress`)) page = JSON.parse(item.body || "{}").page || page;
   }
   if (!page) return saved;
   const ch = await saved.json();
@@ -186,13 +225,23 @@ function keep(r) {
   return Number(r.headers.get("content-length") || 0) <= REMEMBER_MAX;
 }
 
-/** fresh asks the server and keeps a good answer in `cache`, falling back to the kept one while the server is away or slow. */
-async function fresh(request, cache, key = request) {
-  const hit = cache.match(key);
+/**
+ * fresh asks the server and keeps a good answer in the cache called `name`,
+ * falling back to the kept one while the server is away or slow. `first`
+ * sees the server's answer before it is kept or handed on.
+ */
+async function fresh(request, name, { key = request, first } = {}) {
+  const who = await owner();
+  const hit = caches.open(name).then((cache) => cache.match(key));
   const net = fetch(request).then(
-    (r) => {
+    async (r) => {
+      if (first) await first(r.clone());
       heard(answered(r));
-      if (keep(r)) void cache.put(key, r.clone());
+      // an answer that comes in after someone else signed in isn't theirs
+      if (keep(r) && (first || name === SHELL || who === (await owner()))) {
+        const copy = r.clone();
+        void caches.open(name).then((cache) => cache.put(key, copy)).catch(() => undefined);
+      }
       return r;
     },
     (err) => {
@@ -214,13 +263,16 @@ async function fresh(request, cache, key = request) {
 }
 
 async function remember(request) {
-  const cache = await caches.open(REMEMBERED);
-  const r = await fresh(request, cache);
-  // signed out: what was remembered for that account goes too
-  if (r.status === 200 && new URL(request.url).pathname.endsWith("/auth/status")) {
-    r.clone().json().then((a) => a && a.authenticated === false && Promise.all([caches.delete(REMEMBERED), caches.delete(COVERS)]), () => undefined);
-  }
-  return r;
+  if (!new URL(request.url).pathname.endsWith("/auth/status")) return fresh(request, REMEMBERED);
+  // who is signed in: known before the page gets the answer, so nothing it
+  // asks for next can come from another account's copies
+  return fresh(request, REMEMBERED, {
+    first: async (r) => {
+      if (r.status !== 200) return;
+      const status = await r.json().catch(() => null);
+      if (status && typeof status.authenticated === "boolean") await setOwner(ownerOf(status));
+    },
+  });
 }
 
 let queued = true; // checked once at start: an earlier run may have left some
@@ -233,16 +285,20 @@ async function outboxItems() {
   const items = [];
   for (const k of keys) {
     const r = await cache.match(k);
-    items.push({ key: k, url: r.headers.get("x-url"), method: r.headers.get("x-method"), type: r.headers.get("content-type"), body: await r.text() });
+    items.push({ key: k, owner: r.headers.get("x-owner"), url: r.headers.get("x-url"), method: r.headers.get("x-method"), type: r.headers.get("content-type"), body: await r.text() });
   }
   return items.sort((a, b) => (a.key.url < b.key.url ? -1 : 1));
 }
 
-/** flush sends what the outbox holds, oldest first; it stops at the first that can't go yet. */
+/** flush sends what the outbox holds for the account signed in, oldest first; it stops at the first that can't go yet. Another account's stays until they sign in again. */
 function flush() {
   flushing ??= (async () => {
     const cache = await caches.open(OUTBOX);
+    const who = (await owner()) ?? "";
     for (const item of await outboxItems()) {
+      // kept by a version that didn't note whose it was (null): sent as it would have been
+      if (item.owner !== null && item.owner !== who) continue;
+      if (((await owner()) ?? "") !== who) return;
       let r;
       try {
         r = await fetch(new Request(item.url, { method: item.method, body: item.body, headers: { "Content-Type": item.type || "application/json" }, credentials: "same-origin" }));
@@ -273,6 +329,7 @@ let seq = 0;
 /** outbox sends progress or reading time, or keeps it to send later when the server doesn't answer. */
 async function outbox(request) {
   const body = await request.clone().text();
+  const who = (await owner()) ?? "";
   try {
     const r = await fetch(request);
     heard(answered(r));
@@ -282,7 +339,7 @@ async function outbox(request) {
   }
   const cache = await caches.open(OUTBOX);
   const key = `${new URL(request.url).origin}/__outbox/${String(Date.now()).padStart(15, "0")}-${String(seq++).padStart(6, "0")}`;
-  await cache.put(key, new Response(dated(body), { headers: { "x-url": request.url, "x-method": request.method, "content-type": request.headers.get("content-type") || "application/json" } }));
+  await cache.put(key, new Response(dated(body), { headers: { "x-url": request.url, "x-method": request.method, "x-owner": who, "content-type": request.headers.get("content-type") || "application/json" } }));
   queued = true;
   return new Response(JSON.stringify({ queued: true }), { status: 202, headers: { "Content-Type": "application/json", [OFFLINE_HEADER]: "1" } });
 }
@@ -291,12 +348,13 @@ async function outbox(request) {
 async function sound(request) {
   // a part of a file (Range) can't be told apart from the whole in the cache
   if (request.headers.has("range")) return fetch(request);
+  const who = await owner();
   const cache = await caches.open(SOUNDS);
   const hit = await cache.match(request);
   if (hit) return hit;
   const r = await fetch(request);
   heard(answered(r));
-  if (r.status === 200) void cache.put(request, r.clone()).catch(() => undefined);
+  if (r.status === 200 && who === (await owner())) void cache.put(request, r.clone()).catch(() => undefined);
   return r;
 }
 
@@ -314,12 +372,13 @@ const checkedCovers = new Set();
 async function cover(request) {
   // the full-size file (?size=full) is a different picture under the same path
   if (new URL(request.url).searchParams.has("size")) return remember(request);
+  const who = await owner();
   const cache = await caches.open(COVERS);
   const hit = await cache.match(request);
   const ask = async () => {
     const r = await fetch(request);
     heard(answered(r));
-    if (keep(r)) {
+    if (keep(r) && who === (await owner())) {
       const copy = r.clone();
       void (async () => {
         await cache.delete(request, { ignoreSearch: true });
@@ -351,7 +410,7 @@ async function cover(request) {
 
 async function shell(request) {
   // every page of the app is index.html; the router takes it from there
-  return fresh(request, await caches.open(SHELL), "./index.html");
+  return fresh(request, SHELL, { key: "./index.html" });
 }
 
 async function asset(request) {
@@ -411,6 +470,10 @@ if (typeof self !== "undefined" && typeof self.registration !== "undefined") {
         void flush();
       })(),
     );
+  });
+  // a page that asked who is signed in before this worker answered for it (its first visit)
+  self.addEventListener("message", (event) => {
+    if (event.data?.type === "mangarr:owner" && typeof event.data.owner === "string") event.waitUntil(setOwner(event.data.owner));
   });
   self.addEventListener("fetch", (event) => {
     const r = handle(event.request, self.registration.scope);

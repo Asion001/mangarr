@@ -5,8 +5,8 @@ import { expect, test } from "@playwright/test";
 test("chapters waiting to be saved are listed and can be taken out", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("mangarr:ui:anonymous:0", JSON.stringify({ locale: "en" }));
-    localStorage.setItem("mangarr.offline.v1", JSON.stringify({ 5: { id: 5, seriesId: 1, seriesTitle: "Queue Test", number: "5", kind: "kept", pages: 20, saved: 8, bytes: 900, width: 720, at: 1 } }));
-    localStorage.setItem("mangarr.offline.queue", JSON.stringify([
+    localStorage.setItem("mangarr.offline.v1:anonymous:0", JSON.stringify({ 5: { id: 5, seriesId: 1, seriesTitle: "Queue Test", number: "5", kind: "kept", pages: 20, saved: 8, bytes: 900, width: 720, at: 1 } }));
+    localStorage.setItem("mangarr.offline.queue:anonymous:0", JSON.stringify([
       { id: 6, seriesId: 1, seriesTitle: "Queue Test", number: "6" },
       { id: 7, seriesId: 1, seriesTitle: "Queue Test", number: "7" },
     ]));
@@ -24,5 +24,5 @@ test("chapters waiting to be saved are listed and can be taken out", async ({ pa
   await expect(page.getByText("Waiting: 1")).toBeVisible();
   await page.getByRole("button", { name: "Cancel all" }).click();
   await expect(page.getByText("Saving 1 chapters")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("mangarr.offline.queue"))).toBe("[]");
+  expect(await page.evaluate(() => localStorage.getItem("mangarr.offline.queue:anonymous:0"))).toBe("[]");
 });

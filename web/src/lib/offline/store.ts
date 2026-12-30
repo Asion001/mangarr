@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { apiUrl, type S } from "../../api/client";
-import { chapterVersion, pageWidths, saveWidth, unfinished, type Index, type SaveKind, type SavedChapter } from "./plan";
+import { chapterVersion, hasRoomAhead, pageWidths, saveWidth, unfinished, type Index, type SaveKind, type SavedChapter } from "./plan";
 
 export { chapterVersion, estimateBytes, nearestSaved, pageWidths, readKept, saveWidth, staleAhead, type SaveKind, type SavedChapter } from "./plan";
 
@@ -9,7 +9,9 @@ export { chapterVersion, estimateBytes, nearestSaved, pageWidths, readKept, save
  * with no network. Each chapter lives in its own Cache Storage cache (its
  * details, bounds and pages, under the URLs the reader asks for), which the
  * service worker (public/sw.js) answers from. The list of them, with what
- * the pages UI shows, is kept in localStorage.
+ * the pages UI shows, is kept in localStorage. Both are kept per account, so
+ * someone else signing in on this browser gets neither the chapters nor the
+ * list, and the first account finds its own again later.
  */
 
 type Chapter = S["ReadChapter"];
@@ -18,14 +20,22 @@ type Chapter = S["ReadChapter"];
 const CHAPTER_PREFIX = "mangarr-chapter-";
 const WIDTH_HEADER = "x-mangarr-width";
 const INDEX_KEY = "mangarr.offline.v1";
+/** Chapters the reader saved by itself stop at this many bytes together. */
+const AHEAD_LIMIT_KEY = "mangarr.offline.aheadLimit";
 const REMOVE_READ_KEY = "mangarr.offline.removeRead";
 /** Pages fetched at once while saving a chapter. */
 const PARALLEL = 3;
 
+/** The account signed in ("user:3"), "" when signed out or not known yet: nothing is saved or shown then. */
+let owner = "";
+
+/** chapterCacheName is the cache a chapter saved for an account lives in. Must match chapterCache in public/sw.js. */
+const chapterCacheName = (who: string, id: number) => `${CHAPTER_PREFIX}${who}/${id}`;
 
 function readIndex(): Index {
+  if (!owner) return {};
   try {
-    return JSON.parse(localStorage.getItem(INDEX_KEY) || "{}") as Index;
+    return JSON.parse(localStorage.getItem(`${INDEX_KEY}:${owner}`) || "{}") as Index;
   } catch {
     return {};
   }
@@ -35,9 +45,10 @@ let index: Index = readIndex();
 const listeners = new Set<() => void>();
 
 function writeIndex(next: Index) {
+  if (!owner) return;
   index = next;
   try {
-    localStorage.setItem(INDEX_KEY, JSON.stringify(next));
+    localStorage.setItem(`${INDEX_KEY}:${owner}`, JSON.stringify(next));
   } catch {
     // a full or blocked localStorage only loses the list, not the pages
   }
@@ -58,7 +69,7 @@ export function subscribe(listener: () => void) {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key !== INDEX_KEY) return;
+    if (!owner || e.key !== `${INDEX_KEY}:${owner}`) return;
     index = readIndex();
     for (const l of listeners) l();
   });
@@ -92,6 +103,31 @@ export function setRemoveRead(on: boolean) {
   }
   for (const l of listeners) l();
 }
+
+export const aheadLimits = [500 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3, 0];
+
+/** aheadLimit is how many bytes chapters saved by themselves may take together (0: no limit). */
+export function aheadLimit() {
+  try {
+    const kept = localStorage.getItem(AHEAD_LIMIT_KEY);
+    const n = Number(kept);
+    return kept !== null && aheadLimits.includes(n) ? n : aheadLimits[1];
+  } catch {
+    return aheadLimits[1];
+  }
+}
+export const useAheadLimit = () => useSyncExternalStore(subscribe, aheadLimit);
+export function setAheadLimit(limit: number) {
+  try {
+    localStorage.setItem(AHEAD_LIMIT_KEY, String(limit));
+  } catch {
+    // the choice just isn't remembered
+  }
+  for (const l of listeners) l();
+}
+
+/** roomAhead: the chapter may be saved ahead; one already on this device (or started) always may. */
+export const roomAhead = (id: number) => !!index[id] || hasRoomAhead(index, aheadLimit());
 
 /** isSaved: every page of the chapter is on this device. */
 export function isSaved(id: number) {
@@ -131,6 +167,8 @@ const running = new Map<number, Promise<void>>();
  * already saved only upgrades it from "ahead" to "kept".
  */
 export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?: AbortSignal): Promise<void> {
+  const who = owner;
+  if (!who) return Promise.resolve();
   const had = index[ch.id];
   const version = chapterVersion(ch.pages);
   if (had && had.version && had.version !== version && !running.has(ch.id)) {
@@ -151,7 +189,8 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
   const job = (async () => {
     // ask the browser not to clear saved chapters under storage pressure
     void navigator.storage?.persist?.().catch(() => false);
-    const cache = await caches.open(CHAPTER_PREFIX + ch.id);
+    const cache = await caches.open(chapterCacheName(who, ch.id));
+    if (owner !== who) return;
     patch(ch.id, {
       id: ch.id,
       seriesId: ch.seriesId,
@@ -181,13 +220,13 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
     let bytes = index[ch.id]?.bytes ?? 0;
     const worker = async () => {
       for (let n = todo.shift(); n !== undefined; n = todo.shift()) {
-        if (signal?.aborted || !index[ch.id]) return;
+        if (signal?.aborted || owner !== who || !index[ch.id]) return;
         const key = url(`api/v1/read/chapters/${ch.id}/pages/${n}`);
         const b = await fetchBlob(url(`api/v1/read/chapters/${ch.id}/pages/${n}`, { w: width }), signal);
         await put(cache, key, b.blob, b.type, width);
         saved++;
         bytes += b.blob.size;
-        if (index[ch.id]) patch(ch.id, { saved, bytes });
+        if (owner === who && index[ch.id]) patch(ch.id, { saved, bytes });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -212,8 +251,9 @@ export type QueuedChapter = { id: number; seriesId: number; seriesTitle?: string
 const QUEUE_KEY = "mangarr.offline.queue";
 
 function readQueue(): QueuedChapter[] {
+  if (!owner) return [];
   try {
-    return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as QueuedChapter[];
+    return JSON.parse(localStorage.getItem(`${QUEUE_KEY}:${owner}`) || "[]") as QueuedChapter[];
   } catch {
     return [];
   }
@@ -222,9 +262,10 @@ function readQueue(): QueuedChapter[] {
 let queue: QueuedChapter[] = readQueue();
 
 function writeQueue(next: QueuedChapter[]) {
+  if (!owner) return;
   queue = next;
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
+    localStorage.setItem(`${QUEUE_KEY}:${owner}`, JSON.stringify(next));
   } catch {
     // the queue then only lasts until the page closes
   }
@@ -244,8 +285,9 @@ const RETRY_MS = 30_000;
 
 /** drain saves the queued chapters one at a time; a chapter that fails stays queued for the next try. */
 async function drain() {
-  if (draining || !offlineReady()) return;
+  if (draining || !owner || !offlineReady()) return;
   draining = true;
+  const who = owner;
   clearTimeout(retry);
   try {
     // a chapter saved on its own that the page closed on goes first, then the queue
@@ -255,14 +297,17 @@ async function drain() {
       try {
         await saveChapterById(next.id);
       } catch {
+        if (owner !== who) return;
         // no server, or out of space: try again later
         retry = setTimeout(() => void drain(), RETRY_MS);
         return;
       }
+      if (owner !== who) return;
       writeQueue(queue.filter((q) => q.id !== next.id));
     }
   } finally {
     draining = false;
+    if (owner !== who) void drain();
   }
 }
 
@@ -287,29 +332,112 @@ export function unqueue(ids: number[]) {
 
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === QUEUE_KEY) {
+    if (owner && e.key === `${QUEUE_KEY}:${owner}`) {
       queue = readQueue();
       for (const l of listeners) l();
     }
   });
   // what was still waiting or saving when the page closed carries on, once a service worker answers
   window.addEventListener("online", () => void drain());
-  navigator.serviceWorker?.addEventListener("controllerchange", () => void drain());
+  navigator.serviceWorker?.addEventListener("controllerchange", () => {
+    tellWorker();
+    void adopt().then(drain);
+  });
   setTimeout(() => void drain(), 2000);
+}
+
+/** Whether the server itself said who is signed in; the service worker is only told then. */
+let confirmed = false;
+function tellWorker() {
+  if (confirmed) navigator.serviceWorker?.controller?.postMessage?.({ type: "mangarr:owner", owner });
+}
+
+/**
+ * setOfflineOwner says which account is signed in (accountKey, "" for none),
+ * and shows that account's saved chapters. fromServer: the server said so
+ * just now, rather than this browser's copy of its last answer.
+ */
+export function setOfflineOwner(next: string, fromServer: boolean) {
+  const changed = next !== owner;
+  owner = next;
+  confirmed = fromServer;
+  tellWorker();
+  if (!changed) return;
+  index = readIndex();
+  queue = readQueue();
+  for (const l of listeners) l();
+  void adopt().then(drain);
+}
+
+let adopting = false;
+
+/**
+ * adopt takes over chapters saved before they were kept per account. Nothing
+ * says whose they were, so the server is asked for each: one this account may
+ * read becomes theirs, with their own progress; one it may not is deleted.
+ */
+async function adopt() {
+  const who = owner;
+  if (adopting || !who || !offlineReady()) return;
+  let old: Index;
+  try {
+    const raw = localStorage.getItem(INDEX_KEY);
+    if (!raw) return;
+    old = JSON.parse(raw) as Index;
+    const waiting = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as QueuedChapter[];
+    localStorage.removeItem(QUEUE_KEY);
+    if (waiting.length) writeQueue([...queue, ...waiting.filter((w) => !queue.some((q) => q.id === w.id))]);
+  } catch {
+    return;
+  }
+  adopting = true;
+  try {
+    for (const c of Object.values(old)) {
+      const details = url(`api/v1/read/chapters/${c.id}`);
+      const r = await fetch(details, { credentials: "same-origin" });
+      if (owner !== who) return;
+      const refused = r.status === 403 || r.status === 404;
+      // signed out, or the server is away: the next start tries again
+      if (!r.ok && !refused) return;
+      const from = CHAPTER_PREFIX + c.id;
+      if (r.ok && !index[c.id] && (await caches.has(from))) {
+        const [source, target] = [await caches.open(from), await caches.open(chapterCacheName(who, c.id))];
+        // one at a time, each deleted once copied, so a full device has the room
+        for (const key of await source.keys()) {
+          const kept = await source.match(key);
+          if (kept && key.url !== details) await target.put(key, kept);
+          if (key.url !== details) await source.delete(key);
+        }
+        await put(target, details, new Blob([JSON.stringify({ ...((await r.json()) as Chapter), pageBase: undefined })]), "application/json");
+        if (owner !== who) return;
+        patch(c.id, c);
+      }
+      await caches.delete(from);
+      delete old[c.id];
+      localStorage.setItem(INDEX_KEY, JSON.stringify(old));
+    }
+    localStorage.removeItem(INDEX_KEY);
+  } catch {
+    // no server, or out of space: the next start tries again
+  } finally {
+    adopting = false;
+  }
 }
 
 /** removeChapter deletes a saved chapter from this device. */
 export async function removeChapter(id: number) {
+  const who = owner;
   patch(id, null);
-  await caches.delete(CHAPTER_PREFIX + id).catch(() => false);
+  await caches.delete(chapterCacheName(who, id)).catch(() => false);
 }
 
 /** removeAll deletes every saved chapter from this device. */
 export async function removeAll() {
+  const who = owner;
   const ids = Object.keys(index).map(Number);
   writeQueue([]);
   writeIndex({});
-  await Promise.all(ids.map((id) => caches.delete(CHAPTER_PREFIX + id).catch(() => false)));
+  await Promise.all(ids.map((id) => caches.delete(chapterCacheName(who, id)).catch(() => false)));
 }
 
 /** savingNow: a save of the chapter is running in this tab (a partial one that isn't was stopped). */

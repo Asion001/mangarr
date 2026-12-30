@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "./client";
 import type { paths } from "./schema";
 import { accountKey, forgetCopy, readCopy, saveCopy } from "./persist";
+import { setOfflineOwner } from "../lib/offline/store";
 import { unreachable } from "../lib/connection";
 import { t } from "../lib/i18n/core";
 import { commandStatus, taskName } from "../lib/names";
@@ -23,10 +24,14 @@ export const useAuthStatus = () =>
         const status = await fetchAuthStatus();
         if (status.authenticated) saveCopy("auth", "", status);
         else forgetCopy("auth");
+        setOfflineOwner(status.authenticated ? accountKey(status.account) : "", true);
         return status;
       } catch (err) {
         const kept = unreachable(err) ? readCopy<Awaited<ReturnType<typeof fetchAuthStatus>>>("auth", "") : undefined;
-        if (kept) return kept;
+        if (kept) {
+          setOfflineOwner(accountKey(kept.account), false);
+          return kept;
+        }
         throw err;
       }
     },

@@ -6,8 +6,11 @@ type Entry = Map<string, Response>;
 
 /** load runs public/sw.js against fake caches and a fake network. */
 function load(network: (req: Request) => Promise<Response>, stored: Record<string, Entry> = {}) {
+  // signed in as user 1, unless the test says otherwise
+  stored["mangarr-owner-v1"] ??= new Map([[`${scope}__owner`, new Response("user:1")]]);
   const caches = {
     has: async (name: string) => name in stored,
+    delete: async (name: string) => delete stored[name],
     open: async (name: string) => {
       stored[name] ??= new Map();
       const entry = stored[name];
@@ -69,7 +72,7 @@ describe("service worker", () => {
   test("answers a saved page without asking the server", async () => {
     let asked = 0;
     const { handle } = load(async () => (asked++, new Response("net")), {
-      "mangarr-chapter-7": new Map([[`${scope}api/v1/read/chapters/7/pages/3`, saved("page", 1080)]]),
+      "mangarr-chapter-user:1/7": new Map([[`${scope}api/v1/read/chapters/7/pages/3`, saved("page", 1080)]]),
     });
     const r = await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3?w=720`), scope)!;
     expect(await r.text()).toBe("page");
@@ -78,14 +81,14 @@ describe("service worker", () => {
 
   test("falls back to a smaller saved page when the server is down", async () => {
     const { handle } = load(down, {
-      "mangarr-chapter-7": new Map([[`${scope}api/v1/read/chapters/7/pages/3`, saved("small", 720)]]),
+      "mangarr-chapter-user:1/7": new Map([[`${scope}api/v1/read/chapters/7/pages/3`, saved("small", 720)]]),
     });
     const r = await handle(new Request(`${scope}api/v1/read/chapters/7/pages/3?w=1440`), scope)!;
     expect(await r.text()).toBe("small");
   });
 
   test("chapter details come from the server first, the saved copy while it restarts", async () => {
-    const stored = { "mangarr-chapter-7": new Map([[`${scope}api/v1/read/chapters/7`, saved('{"id":7}')]]) };
+    const stored = { "mangarr-chapter-user:1/7": new Map([[`${scope}api/v1/read/chapters/7`, saved('{"id":7}')]]) };
     const up = load(async () => new Response('{"id":7,"fresh":true}'), stored);
     expect(await (await up.handle(new Request(`${scope}api/v1/read/chapters/7`), scope)!).text()).toContain("fresh");
     const restarting = load(async () => new Response("Bad Gateway", { status: 502 }), stored);
@@ -121,7 +124,7 @@ describe("service worker", () => {
 
   test("keeps progress while the server is away and sends it later", async () => {
     const stored: Record<string, Entry> = {
-      "mangarr-chapter-7": new Map([[`${scope}api/v1/read/chapters/7`, saved('{"id":7,"pages":[1,2,3,4],"progress":{"page":1}}')]]),
+      "mangarr-chapter-user:1/7": new Map([[`${scope}api/v1/read/chapters/7`, saved('{"id":7,"pages":[1,2,3,4],"progress":{"page":1}}')]]),
     };
     const offline = load(down, stored);
     const put = (page: number) => new Request(`${scope}api/v1/read/chapters/7/progress`, { method: "PUT", body: JSON.stringify({ page }), headers: { "Content-Type": "application/json" } });
@@ -140,6 +143,80 @@ describe("service worker", () => {
     expect(bodies.map((b) => b.page)).toEqual([2, 3]);
     for (const b of bodies) expect(Math.abs(Date.parse(b.at) - Date.now())).toBeLessThan(60_000);
     expect(stored["mangarr-outbox-v1"].size).toBe(0);
+  });
+
+  test("another account gets nothing kept for the one before", async () => {
+    const stored: Record<string, Entry> = {
+      "mangarr-chapter-user:1/7": new Map([
+        [`${scope}api/v1/read/chapters/7`, saved('{"id":7,"pages":[1,2],"progress":{"page":1}}')],
+        [`${scope}api/v1/read/chapters/7/pages/1`, saved("first's page", 0)],
+      ]),
+    };
+    let user = 1; // 0: signed out
+    let up = true;
+    const sent: number[] = [];
+    const net = async (req: Request | string) => {
+      if (!up) throw new TypeError("Failed to fetch");
+      const r = typeof req === "string" ? new Request(req) : req;
+      if (r.url.endsWith("/auth/status")) return Response.json(user ? { authenticated: true, account: { kind: "user", id: user } } : { authenticated: false });
+      if (!user) return new Response("", { status: 401 });
+      if (r.method === "PUT") return sent.push(user), new Response("{}");
+      if (r.url.includes("/chapters/7")) return new Response("refused", { status: user === 1 ? 200 : 403 });
+      return Response.json([`library of ${user}`]);
+    };
+    const { handle, flush } = load(net, stored);
+    const get = (path: string) => handle(new Request(scope + path), scope)!;
+    const settle = () => new Promise((r) => setTimeout(r));
+    const signIn = async (id: number) => {
+      user = id;
+      await get("api/v1/auth/status");
+      await settle();
+    };
+
+    await signIn(1);
+    await get("api/v1/series");
+    await settle();
+    expect(await (await get("api/v1/read/chapters/7/pages/1?w=720")).text()).toBe("first's page");
+    up = false;
+    await handle(new Request(`${scope}api/v1/read/chapters/7/progress`, { method: "PUT", body: '{"page":2}' }), scope);
+    up = true;
+
+    // straight to the second account, with no sign-out seen in between
+    await signIn(2);
+    expect((await get("api/v1/read/chapters/7/pages/1?w=720")).status).toBe(403);
+    await flush();
+    expect(sent).toEqual([]);
+    up = false;
+    await expect(get("api/v1/series")).rejects.toThrow();
+    await expect(get("api/v1/read/chapters/7")).rejects.toThrow();
+    up = true;
+
+    // signed out, nothing opens either
+    await signIn(0);
+    expect((await get("api/v1/read/chapters/7/pages/1?w=720")).status).toBe(401);
+
+    // the first account finds its chapter again, and its progress goes out as its own
+    await signIn(1);
+    expect(await (await get("api/v1/read/chapters/7/pages/1?w=720")).text()).toBe("first's page");
+    await flush();
+    expect(sent).toEqual([1]);
+  });
+
+  test("an answer that arrives after someone else signed in isn't kept", async () => {
+    const stored: Record<string, Entry> = {};
+    let release = () => {};
+    const { handle } = load(async (req) => {
+      if (req.url.endsWith("/auth/status")) return Response.json({ authenticated: true, account: { kind: "user", id: 2 } });
+      await new Promise<void>((r) => (release = r));
+      return Response.json(["first's library"]);
+    }, stored);
+    const late = handle(new Request(`${scope}api/v1/series`), scope)!;
+    await new Promise((r) => setTimeout(r));
+    await handle(new Request(`${scope}api/v1/auth/status`), scope);
+    release();
+    await late;
+    await new Promise((r) => setTimeout(r));
+    expect([...(stored["mangarr-api-v1"]?.keys() ?? [])]).toEqual([`${scope}api/v1/auth/status`]);
   });
 
   test("shows a kept cover at once and checks it with the server behind it", async () => {

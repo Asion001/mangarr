@@ -496,6 +496,11 @@ home screen, or through a server restart.
   next chapters of what you're reading are saved too.
 - **On device** (in the menu once something is saved) shows the space used
   and what is still saving, and removes chapters, also the ones you've read.
+- Chapters saved ahead stop at a storage limit, 2 GB unless you pick another
+  under **On device**. Chapters you save yourself don't count towards it.
+- What is saved belongs to the account that saved it. Someone else signing in
+  on the same browser doesn't see it, and progress made offline waits for the
+  account that made it.
 - Offline, the library and title pages show what was last loaded and the
   chapters saved here. Progress and reading time are kept on the device and
   sent, dated when you read them, once the server answers.

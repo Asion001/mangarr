@@ -32,7 +32,7 @@ test("asking for the next unread chapters again queues the ones after them", asy
     if (path.includes("/read/chapters/")) return route.fulfill({ status: 503, json: {} });
     return route.fulfill({ json: [] });
   });
-  const queued = () => page.evaluate(() => (JSON.parse(localStorage.getItem("mangarr.offline.queue") || "[]") as { number: string }[]).map((q) => q.number));
+  const queued = () => page.evaluate(() => (JSON.parse(localStorage.getItem("mangarr.offline.queue:anonymous:0") || "[]") as { number: string }[]).map((q) => q.number));
   await page.goto("/series/1");
   const menu = page.getByRole("button", { name: "Save on device" }).first();
   await menu.click();

@@ -47,6 +47,13 @@ export function estimateBytes(saved: Index, chapters: number) {
   return Math.round(each * chapters);
 }
 
+/** hasRoomAhead: one more chapter saved by itself keeps those within `limit` bytes (0: no limit). Chapters saved on purpose don't count. */
+export function hasRoomAhead(saved: Index, limit: number) {
+  if (!limit) return true;
+  const used = Object.values(saved).reduce((n, c) => (c.kind === "ahead" ? n + c.bytes : n), 0);
+  return used + estimateBytes(saved, 1) <= limit;
+}
+
 /** staleAhead is the chapters saved ahead for a series that the reader no longer keeps (`keep`: the open one and the next few). */
 export function staleAhead(saved: Index, seriesId: number, keep: ReadonlySet<number>): number[] {
   return Object.values(saved)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { nearestSaved, saveWidth, staleAhead, unfinished, type SavedChapter } from "./plan";
+import { hasRoomAhead, nearestSaved, saveWidth, staleAhead, unfinished, type SavedChapter } from "./plan";
 
 const widths = [320, 720, 1080, 1440, 2160];
 const ch = (id: number, kind: SavedChapter["kind"], seriesId = 1): SavedChapter => ({
@@ -17,6 +17,16 @@ describe("saved chapters", () => {
     const saved = { 1: ch(1, "ahead"), 2: ch(2, "ahead"), 3: ch(3, "ahead"), 4: ch(4, "kept"), 9: ch(9, "ahead", 2) };
     expect(staleAhead(saved, 1, new Set([2, 3])).sort()).toEqual([1]);
     expect(staleAhead(saved, 1, new Set()).sort()).toEqual([1, 2, 3]);
+  });
+
+  test("saving ahead stops at the storage limit, whatever was saved on purpose", () => {
+    const saved = { 1: { ...ch(1, "ahead"), bytes: 40 }, 2: { ...ch(2, "ahead"), bytes: 40 }, 3: { ...ch(3, "kept"), bytes: 40 } };
+    // the next one is expected to take 40 as well
+    expect(hasRoomAhead(saved, 120)).toBe(true);
+    expect(hasRoomAhead(saved, 119)).toBe(false);
+    expect(hasRoomAhead(saved, 0)).toBe(true);
+    // nothing saved yet: about 12 MB a chapter
+    expect(hasRoomAhead({}, 500e6)).toBe(true);
   });
 
   test("offline, next and previous go to the nearest saved chapter", () => {

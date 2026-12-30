@@ -48,3 +48,39 @@ test('deleting a backup asks first',async({page})=>{
  await expect(page.getByText('No backups yet')).toBeVisible();
  expect(deleted).toHaveLength(1);
 });
+
+test('restoring a backup asks first, and a refused one changes nothing',async({page})=>{
+ const restored:string[]=[];
+ let bad=true;
+ await page.route('**/api/v1/**',route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}}});
+  if(p.endsWith('/restore')){
+   restored.push(`${route.request().method()} ${p}`);
+   if(bad)return route.fulfill({status:422,contentType:'application/problem+json',json:{status:422,detail:'the archive is damaged'}});
+   return route.fulfill({json:{}});
+  }
+  if(p.endsWith('/system/backups'))return route.fulfill({json:[{name:'mangarr_1.zip',type:'manual',size:2048,created:new Date().toISOString()}]});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/system/backups');
+ const ask=page.getByRole('button',{name:'Restore',exact:true});
+ const dialog=page.getByRole('dialog');
+ await ask.click();
+ await expect(dialog.getByText(/replaced with the data of mangarr_1\.zip/)).toBeVisible();
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(restored).toEqual([]);
+
+ await ask.click();
+ await dialog.getByRole('button',{name:'Replace data and restart'}).click();
+ await expect(page.getByText('the archive is damaged')).toBeVisible();
+ await expect(page).toHaveURL(/\/system\/backups$/);
+
+ bad=false;
+ await ask.click();
+ await dialog.getByRole('button',{name:'Replace data and restart'}).click();
+ await expect(page).toHaveURL(/\/system\/database$/);
+ expect(restored).toHaveLength(2);
+ expect(restored[1]).toMatch(/^POST .*\/system\/backups\/mangarr_1\.zip\/restore$/);
+});

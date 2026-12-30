@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { S } from "../../api/client";
-import { offlineReady, readKept, removeChapter, removeRead, saveChapter, savedChapters, staleAhead } from "../../lib/offline/store";
+import { offlineReady, readKept, removeChapter, removeRead, roomAhead, saveChapter, savedChapters, staleAhead } from "../../lib/offline/store";
+import { readSince } from "../../lib/offline/plan";
 import { autoSaveCount } from "../../lib/offline/autoSave";
 import { chapterQuery } from "./query";
 
@@ -11,6 +12,7 @@ import { chapterQuery } from "./query";
  * or the network drops, and removes chapters it saved ahead that are no
  * longer ahead (read, or skipped past). With auto-save on (On this device)
  * it keeps at least as many as that does, so the two don't undo each other.
+ * It stops at the storage limit for chapters saved ahead.
  */
 export function useSaveAhead(ch: S["ReadChapter"] | null | undefined, setting: number, width: number) {
   const qc = useQueryClient();
@@ -27,11 +29,18 @@ export function useSaveAhead(ch: S["ReadChapter"] | null | undefined, setting: n
     const signal = stop.signal;
     void (async () => {
       const keep = new Set([ch.id]);
+      if (!roomAhead(ch.id)) for (const id of readSince(savedChapters(), ch.seriesId, ch.number)) await removeChapter(id);
+      if (!roomAhead(ch.id)) return;
       await saveChapter(ch, "ahead", width, signal);
       let next = ch.next;
       for (let i = 0; i < count && next && !signal.aborted; i++) {
         const nc = await qc.fetchQuery(chapterQuery(next.id));
         keep.add(nc.id);
+        if (!roomAhead(nc.id)) {
+          // full: chapters already behind the open one make room
+          for (const id of readSince(savedChapters(), ch.seriesId, ch.number)) await removeChapter(id);
+          if (!roomAhead(nc.id)) return;
+        }
         await saveChapter(nc, "ahead", width, signal);
         next = nc.next;
       }

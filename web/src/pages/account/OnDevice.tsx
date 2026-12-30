@@ -7,7 +7,7 @@ import { Button, Card, Confirm, PageHeader, Progress, Segmented, Switch } from "
 import { DeviceIcon, useOfflineReady } from "../../components/OnDevice";
 import { bytes } from "../../lib/format";
 import { setAutoSaveCount, useAutoSaveCount } from "../../lib/offline/autoSave";
-import { removeAll, removeChapter, saving, setRemoveRead, unqueue, useRemoveRead, useSavedChapters, useSaveQueue, type QueuedChapter, type SavedChapter } from "../../lib/offline/store";
+import { aheadLimits, removeAll, removeChapter, saving, setAheadLimit, setRemoveRead, useAheadLimit, unqueue, useRemoveRead, useSavedChapters, useSaveQueue, type QueuedChapter, type SavedChapter } from "../../lib/offline/store";
 
 type Usage = { usage: number; quota: number; persisted: boolean };
 
@@ -76,6 +76,7 @@ export function OnDevicePage() {
   const saved = useSavedChapters();
   const removeRead = useRemoveRead();
   const autoSave = useAutoSaveCount();
+  const limit = useAheadLimit();
   const usage = useStorage(saved);
   const [confirmAll, setConfirmAll] = useState(false);
   const [show, setShow] = useState<Show>("all");
@@ -131,6 +132,20 @@ export function OnDevicePage() {
                   />
                 </div>
                 <p className="text-xs text-muted">{t("When the app opens, the next unread chapters of each title on Continue reading are saved here, and removed once read. Not on mobile data when the browser can tell; iPhone and iPad only save while the app is open.")}</p>
+              </div>
+            )}
+            {ready && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  {t("Space for chapters saved ahead")}
+                  <Segmented<number>
+                    label={t("Space for chapters saved ahead")}
+                    value={limit}
+                    options={aheadLimits.map((n) => ({ value: n, label: n === 0 ? t("No limit") : bytes(n) }))}
+                    onChange={setAheadLimit}
+                  />
+                </div>
+                <p className="text-xs text-muted">{t("Once they take this much, no more are saved ahead until you read some. Chapters you save yourself don't count.")}</p>
               </div>
             )}
             <div className="flex items-center justify-between gap-3 text-sm">
