@@ -15474,5 +15474,81 @@
   "all have a source": {
     "ru": "источник есть у всех",
     "uk": "джерело є в усіх"
+  },
+  "Chapter {number}": {
+    "ru": "Глава {number}",
+    "uk": "Розділ {number}"
+  },
+  "Vol. {volume}": {
+    "ru": "Том {volume}",
+    "uk": "Том {volume}"
+  },
+  "Volume {volume}": {
+    "ru": "Том {volume}",
+    "uk": "Том {volume}"
+  },
+  "No volume": {
+    "ru": "Без тома",
+    "uk": "Без тому"
+  },
+  "{size}, {count} pages": {
+    "ru": "{size}, {count} стр.",
+    "uk": "{size}, {count} стор."
+  },
+  "{percent}% smaller than the original ({size})": {
+    "ru": "На {percent}% меньше оригинала ({size})",
+    "uk": "На {percent}% менше за оригінал ({size})"
+  },
+  "Processed in {time}": {
+    "ru": "Обработано за {time}",
+    "uk": "Оброблено за {time}"
+  },
+  "Open on the site": {
+    "ru": "Открыть на сайте",
+    "uk": "Відкрити на сайті"
+  },
+  "No source has it yet": {
+    "ru": "Пока нет ни в одном источнике",
+    "uk": "Поки немає в жодному джерелі"
+  },
+  "Saved here": {
+    "ru": "Сохранена здесь",
+    "uk": "Збережено тут"
+  },
+  "Read again": {
+    "ru": "Перечитать",
+    "uk": "Перечитати"
+  },
+  "Start again from page 1": {
+    "ru": "Начать заново с 1-й страницы",
+    "uk": "Почати знову з 1-ї сторінки"
+  },
+  "Compare {count} releases": {
+    "ru": "Сравнить релизы: {count}",
+    "uk": "Порівняти релізи: {count}"
+  },
+  "Chapter details": {
+    "ru": "Подробности о главе",
+    "uk": "Подробиці про розділ"
+  },
+  "Move to the top of the queue": {
+    "ru": "В начало очереди",
+    "uk": "На початок черги"
+  },
+  "Move to the end of the queue": {
+    "ru": "В конец очереди",
+    "uk": "У кінець черги"
+  },
+  "Search for a better release": {
+    "ru": "Искать релиз получше",
+    "uk": "Шукати кращий реліз"
+  },
+  "{count} chapters, {downloaded} downloaded, {size}": {
+    "ru": "Глав: {count}, скачано: {downloaded}, {size}",
+    "uk": "Розділів: {count}, завантажено: {downloaded}, {size}"
+  },
+  "Problem": {
+    "ru": "Проблема",
+    "uk": "Проблема"
   }
 }

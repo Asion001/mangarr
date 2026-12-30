@@ -9,7 +9,7 @@ import { useChapters, useProfiles, useSeries } from "../../api/queries";
 import { Button, ErrorBox, Field, Modal, Select, Spinner } from "../../components/ui";
 import { useAccount, type Perm } from "../../lib/account";
 import { useToast } from "../../lib/toast";
-import { readable } from "./ChapterRows";
+import { readable } from "./chapterCells";
 
 type Series = S["SeriesResource"];
 

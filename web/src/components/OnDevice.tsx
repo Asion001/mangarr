@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Check, Smartphone, WifiOff } from "lucide-react";
 import clsx from "clsx";
-import { Menu } from "./ui";
+import type { RowAction } from "./list/actions";
 import { bytes } from "../lib/format";
 import { useToast } from "../lib/toast";
 import { estimateBytes, offlineReady, queueSave, removeChapter, saveChapterById, savedChapters, saving, savingNow, useSavedChapters, useSaveQueue, type QueuedChapter, type SavedChapter } from "../lib/offline/store";
@@ -37,42 +37,25 @@ export function DeviceIcon({ chapter, className = "size-4" }: { chapter?: SavedC
   );
 }
 
-/** SaveChapterButton saves a chapter on this device, or removes it once saved. */
-export function SaveChapterButton({ chapterId }: { chapterId: number }) {
-  const ready = useOfflineReady();
-  const saved = useSavedChapters()[chapterId];
+/** useSaveChapter saves a chapter on this device; one whose save stopped (the connection dropped) carries on. */
+export function useSaveChapter() {
   const toast = useToast();
-  if (!ready) return null;
-  const done = !!saved && !saving(saved);
-  const label = done ? t("Remove from this device") : saved ? t("Saving on this device…") : t("Save on this device");
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      className="inline-grid size-7 shrink-0 place-items-center rounded-md hover:bg-panel-2"
-      onClick={() => {
-        if (done) void removeChapter(chapterId);
-        // a save that stopped (the connection dropped) carries on from here
-        else if (!savingNow(chapterId)) saveChapterById(chapterId).catch(() => toast.error(t("Couldn't save the chapter on this device")));
-      }}
-    >
-      <DeviceIcon chapter={saved} />
-    </button>
-  );
+  return (id: number) => {
+    if (!savingNow(id)) saveChapterById(id).catch(() => toast.error(t("Couldn't save the chapter on this device")));
+  };
 }
 
 /**
- * SaveSeriesMenu queues the next unread chapters to be saved on this device.
- * The next ones are those not saved or waiting yet, so asking for the next 5
- * twice queues 10.
+ * useSaveNext is the menu that queues the next unread chapters to be saved on
+ * this device. The next ones are those not saved or waiting yet, so asking
+ * for the next 5 twice queues 10.
  */
-export function SaveSeriesMenu({ unread, all }: { unread: QueuedChapter[]; all: QueuedChapter[] }) {
+export function useSaveNext(unread: QueuedChapter[], all: QueuedChapter[]): RowAction | undefined {
   const ready = useOfflineReady();
   const saved = useSavedChapters();
   const waiting = useSaveQueue();
   const toast = useToast();
-  if (!ready) return null;
+  if (!ready || !all.length) return undefined;
   const save = (chapters: QueuedChapter[]) => {
     const added = queueSave(chapters);
     if (added === 0) return toast.info(t("Already on this device"));
@@ -81,25 +64,14 @@ export function SaveSeriesMenu({ unread, all }: { unread: QueuedChapter[]; all: 
   const queued = new Set(waiting.map((q) => q.id));
   const rest = unread.filter((c) => !saved[c.id] && !queued.has(c.id));
   const here = all.filter((c) => saved[c.id]).map((c) => c.id);
-  const next = (n: number) => ({
-    label: `${t("Next {count} unread", { count: n })} · ~${bytes(estimateBytes(savedChapters(), Math.min(n, rest.length)))}`,
-    onSelect: () => save(rest.slice(0, n)),
-    hidden: rest.length === 0 || (n > 5 && rest.length <= n - 5),
-  });
-  return (
-    <Menu
-      size="sm"
-      label={t("Save on device")}
-      icon={<Smartphone className="size-3.5" />}
-      items={[
-        next(5),
-        next(10),
-        next(15),
-        { label: `${t("All unread ({count})", { count: rest.length })} · ~${bytes(estimateBytes(savedChapters(), rest.length))}`, onSelect: () => save(rest), hidden: rest.length <= 15 },
-        { label: t("Remove from this device"), danger: true, onSelect: () => void Promise.all(here.map(removeChapter)), hidden: here.length === 0 },
-      ]}
-    />
-  );
+  const icon = <Smartphone />;
+  const size = (n: number) => `~${bytes(estimateBytes(savedChapters(), n))}`;
+  const items: RowAction[] = [5, 10, 15]
+    .filter((n) => rest.length > 0 && (n === 5 || rest.length > n - 5))
+    .map((n) => ({ label: `${t("Next {count} unread", { count: n })} · ${size(Math.min(n, rest.length))}`, icon, run: () => save(rest.slice(0, n)) }));
+  if (rest.length > 15) items.push({ label: `${t("All unread ({count})", { count: rest.length })} · ${size(rest.length)}`, icon, run: () => save(rest) });
+  if (here.length) items.push({ label: t("Remove from this device"), icon, danger: true, run: () => Promise.all(here.map(removeChapter)) });
+  return items.length ? { label: t("Save on device"), icon, main: true, items } : undefined;
 }
 
 /** OfflineBanner shows at the top of the app while the server doesn't answer. */

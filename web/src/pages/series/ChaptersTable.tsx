@@ -1,59 +1,47 @@
-import { t } from "../../lib/i18n/core";
-import { useUIOption } from "../../lib/uiPreferences";
-import { OtherLanguageChapters } from "./OtherLanguageChapters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowDownUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Hash } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowDownToLine, Download, Eye, EyeOff, RotateCcw, Smartphone, Star, StarOff, Trash2 } from "lucide-react";
+import clsx from "clsx";
 import { api, unwrap, type Chapter, type S } from "../../api/client";
 import { useChapters, useQueue } from "../../api/queries";
-import { Button, Card, Confirm, ErrorBox, Loading, Table, Th } from "../../components/ui";
-import { useListParam, useStoredListParam } from "../../lib/urlState";
+import { DataList, type Selection } from "../../components/list/DataList";
+import type { RowAction } from "../../components/list/actions";
+import { useOfflineReady, useSaveChapter, useSaveNext } from "../../components/OnDevice";
+import { Confirm, ErrorBox, Loading } from "../../components/ui";
 import { useAccount } from "../../lib/account";
+import { bytes, date } from "../../lib/format";
+import { t } from "../../lib/i18n/core";
+import type { FilterField } from "../../lib/listQuery";
+import { useDevice, useListView, useLocalList, type Column, type Grouping } from "../../lib/listView";
+import { useReachable } from "../../lib/offline/connection";
+import { queueSave, removeChapter, saving, useSavedChapters } from "../../lib/offline/store";
 import { scrollToTop } from "../../lib/scroll";
+import { useToast } from "../../lib/toast";
+import { useUIOption } from "../../lib/uiPreferences";
 import { RecycledDrawer, ReprocessModal, VersionsModal } from "../system/RecycleDialogs";
 import type { Recycled } from "../system/recycle";
-import { ChapterMobileRow, ChapterRow, readable } from "./ChapterRows";
-import { ChapterSelectionBar } from "./ChapterSelectionBar";
-import { SaveSeriesMenu } from "../../components/OnDevice";
-import { useReachable } from "../../lib/offline/connection";
-import { useSavedChapters } from "../../lib/offline/store";
+import { chapterActions, ChapterName, deletableFile, fileKind, FileSize, FileState, fileWords, isRead, readable, ReadingState, readingWords, sourceOf } from "./chapterCells";
+import { ChapterDetails } from "./ChapterDetails";
 import { DecisionModal } from "./ChapterDecision";
+import { OtherLanguageChapters } from "./OtherLanguageChapters";
 import { useChapterActions, type QueueAction } from "./useChapterActions";
 
-export { readable } from "./ChapterRows";
+const keyOf = (c: Chapter) => String(c.id);
+const problemOf = (c: Chapter) => (c.file?.processState === "failed" ? c.file.processError : fileKind(c) === "failed" ? c.job?.error : "") ?? "";
+const daysAgo = (at?: string) => (at ? (Date.now() - Date.parse(at)) / 86_400_000 : null);
 
-const chapterPageSizes = ["25", "50", "100"] as const;
-const chapterSorts = ["desc", "asc"] as const;
-
-/** closestChapter is the chapter numbered `number`, or the nearest one to it. */
-export function closestChapter<T extends { number: string }>(list: T[], number: string): T | undefined {
-  const wanted = number.trim();
-  const exact = list.find((chapter) => chapter.number === wanted);
-  if (exact || !wanted) return exact;
-  const n = Number(wanted.replace(",", "."));
-  if (!Number.isFinite(n)) return undefined;
-  let best: T | undefined;
-  for (const chapter of list) {
-    const distance = Math.abs(Number(chapter.number) - n);
-    if (Number.isFinite(distance) && (!best || distance < Math.abs(Number(best.number) - n))) best = chapter;
-  }
-  return best;
-}
-
-const toggle = (set: Set<number>, id: number) => {
-  const next = new Set(set);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
-};
-
-/** nextChapterId is the chapter to read next: the one row with a primary Continue. */
+/**
+ * ChaptersTable is a title's chapters. Reading shows what to read and how far
+ * you are; managing shows the files, where they come from and what is wrong.
+ * nextChapterId is the chapter to read next: the one tinted row.
+ */
 export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapterId, editions = [] }: { seriesId: number; seriesTitle?: string; manage?: boolean; nextChapterId?: number; editions?: S["EditionSummary"][] }) {
   const { data, isLoading, error } = useChapters(seriesId);
   const borrow = useUIOption("otherLanguageChapters", true) && editions.length > 1;
   // same query as the sidebar's queue count, so no extra request
   const queuePaused = !!useQueue({ pageSize: 1 }, manage).data?.state?.paused;
-  const { account, isAdmin, can } = useAccount();
+  const { isAdmin, can } = useAccount();
+  const toast = useToast();
   // deleting files and handling the queue are permissions of their own
   const deletes = can("library.delete");
   const queues = can("queue.manage");
@@ -71,139 +59,184 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
   const [versionsOf, setVersionsOf] = useState<Chapter | null>(null);
   const [compare, setCompare] = useState<Recycled | null>(null);
   const [reprocessFrom, setReprocessFrom] = useState<Recycled | null>(null);
-  const tableTop = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [explain, setExplain] = useState<Chapter | null>(null);
+  const [details, setDetails] = useState<Chapter | null>(null);
   const [deleteIds, setDeleteIds] = useState<number[]>([]);
   const [deleting, setDeleting] = useState(false);
-  // the page is in the URL, so a reload or Back returns to it
-  const [pageParam, setPageParam] = useListParam("chapterPage", "");
-  const setPage = useCallback((next: number) => setPageParam(String(next)), [setPageParam]);
-  const [filterParam, setFilter] = useListParam("chapters", "all");
-  const [pageSizeParam, setPageSize] = useStoredListParam("chapterPageSize", "25", "mangarr:chapters:page-size", chapterPageSizes);
-  // the server sends newest first; oldest first reads like a book's contents
-  const [sortParam, setSort] = useStoredListParam("chapterSort", "desc", "mangarr:chapters:sort", chapterSorts);
-  const oldestFirst = sortParam === "asc";
-  const [jump, setJump] = useState("");
-  const [found, setFound] = useState<number | null>(null);
-  const filter = filterParam as "all" | "missing" | "downloaded";
-  const chaptersPerPage = Number(pageSizeParam);
+  const afterDelete = useRef<() => void>(undefined);
+  const { monitor, search, restore, mark, markMany, queueAction, queueBulk, process, deleteFiles } = useChapterActions(seriesId);
 
   // offline, only what this device has saved can be read: the rest waits for the server
   const reachable = useReachable();
   const saved = useSavedChapters();
+  const canSave = useOfflineReady();
+  const saveOne = useSaveChapter();
   const [showAll, setShowAll] = useState(false);
-  const offlineOnly = !reachable && !showAll && Object.keys(saved).length > 0;
-  const list = useMemo(() => {
-    let l = data ?? [];
-    if (offlineOnly) l = l.filter((c) => saved[c.id]);
-    if (filter === "missing") l = l.filter((c) => !c.file && c.state !== "cleaned");
-    else if (filter === "downloaded") l = l.filter((c) => c.file);
-    return oldestFirst ? [...l].reverse() : l;
-  }, [data, filter, offlineOnly, saved, oldestFirst]);
-  // with no page asked for, the list opens on the page with the chapter to read next
-  const nextIndex = nextChapterId ? list.findIndex((chapter) => chapter.id === nextChapterId) : -1;
-  const nextPage = nextIndex < 0 ? 1 : Math.floor(nextIndex / chaptersPerPage) + 1;
-  const page = Math.max(1, Number(pageParam) || nextPage);
-  const pages = Math.max(1, Math.ceil(list.length / chaptersPerPage));
-  const currentPage = Math.min(page, pages);
-  const pageStart = (currentPage - 1) * chaptersPerPage;
-  const visible = useMemo(() => list.slice(pageStart, pageStart + chaptersPerPage), [list, pageStart, chaptersPerPage]);
+  const anySaved = Object.keys(saved).length > 0;
+  const offlineOnly = !reachable && !showAll && anySaved;
+  const rows = useMemo(() => (offlineOnly ? data?.filter((c) => saved[c.id]) : data) ?? undefined, [data, offlineOnly, saved]);
 
-  const { monitor, search, restore, mark, markMany, queueAction, queueBulk: queueJobs, process, deleteFiles: removeFiles } = useChapterActions(seriesId);
-  const queueBulk = (action: QueueAction) => queueJobs(action, list.filter((chapter) => selected.has(chapter.id) && chapter.job).map((chapter) => chapter.job!.id));
-  const deleteFiles = useCallback(async () => {
+  const phone = useDevice() === "phone";
+  const name: Column<Chapter> = {
+    id: "chapter",
+    label: t("Chapter"),
+    text: (c) => t("Chapter {number}", { number: c.number }),
+    cell: (c) => (
+      <span className="flex items-center gap-2.5">
+        {manage && (
+          <button type="button" aria-pressed={c.monitored} aria-label={`${c.monitored ? t("Stop monitoring") : t("Monitor")}: ${c.number}`} title={c.monitored ? t("Stop monitoring") : t("Monitor")} onClick={() => void monitor([c.id], !c.monitored)} className={clsx("inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-panel-2", c.monitored ? "text-accent-2" : "text-muted")}>
+            <Star className="size-4" fill={c.monitored ? "currentColor" : "none"} />
+          </button>
+        )}
+        <ChapterName chapter={c} faint={manage ? !c.monitored : isRead(c)} />
+      </span>
+    ),
+    sort: (c) => c.numberSort,
+    desc: true,
+  };
+  const title: Column<Chapter> = { id: "title", label: t("Title"), text: (c) => c.title ?? "", sort: (c) => c.title, className: "max-w-80 truncate" };
+  const released: Column<Chapter> = { id: "released", label: t("Released"), text: (c) => (c.releaseDate ? date(c.releaseDate) : ""), sort: (c) => (c.releaseDate ? Date.parse(c.releaseDate) : null), desc: true, className: "whitespace-nowrap text-muted" };
+  const progress: Column<Chapter> = { id: "progress", label: t("Progress"), text: readingWords, cell: (c) => <ReadingState chapter={c} />, sort: (c) => (isRead(c) ? 1e6 : c.readBy[0]?.page ?? 0), desc: true, badge: !manage };
+  const columns: Column<Chapter>[] = manage
+    ? [
+        name,
+        { id: "status", label: t("Status"), text: fileWords, cell: (c) => <FileState chapter={c} queuePaused={queuePaused} short={phone} />, sort: fileWords, badge: true, tone: (c) => (fileKind(c) === "failed" ? "text-err" : undefined) },
+        { id: "size", label: t("File"), text: (c) => (c.file ? t("{size}, {count} pages", { size: bytes(c.file.size), count: c.file.pageCount }) : ""), cell: (c) => <FileSize chapter={c} />, sort: (c) => c.file?.size, desc: true, className: "whitespace-nowrap" },
+        { id: "source", label: t("Source"), text: sourceOf, sort: sourceOf },
+        released,
+        title,
+        progress,
+        { id: "problem", label: t("Problem"), text: problemOf, className: "max-w-80 truncate text-xs text-err", tone: () => "text-err" },
+      ]
+    : [name, released, progress, title];
+  const kinds = [
+    { value: "downloaded", label: t("Downloaded") },
+    { value: "missing", label: t("Not downloaded") },
+    { value: "queued", label: t("In the queue") },
+    { value: "failed", label: t("Failed") },
+    { value: "unavailable", label: t("No source has it") },
+    { value: "deleted", label: t("Deleted") },
+  ];
+  const chapterFilter: FilterField<Chapter> = { key: "chapter", label: t("Chapter"), kind: "number", hint: ">20 <40", get: (c) => c.numberSort };
+  const readFilter: FilterField<Chapter> = { key: "progress", label: t("Progress"), kind: "choice", options: [{ value: "unread", label: t("Unread") }, { value: "started", label: t("Started") }, { value: "read", label: t("Read") }, { value: "new", label: t("New") }], multi: true, get: (c) => [isRead(c) ? "read" : c.readBy.some((r) => r.page > 0) ? "started" : "unread", ...(c.new ? ["new"] : [])] };
+  const statusFilter: FilterField<Chapter> = { key: "status", label: t("Status"), kind: "choice", options: kinds, get: fileKind };
+  const rest: FilterField<Chapter>[] = [
+    { key: "days", label: t("Days ago"), kind: "days", get: (c) => daysAgo(c.releaseDate) },
+    { key: "title", label: t("Title"), kind: "text", get: (c) => c.title },
+  ];
+  const sources = useMemo(() => [...new Set((data ?? []).map(sourceOf).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value })), [data]);
+  const filters: FilterField<Chapter>[] = manage
+    ? [
+        chapterFilter,
+        statusFilter,
+        { key: "source", label: t("Source"), kind: "choice", options: sources, get: sourceOf },
+        { key: "size", label: t("Size"), kind: "size", get: (c) => c.file?.size },
+        readFilter,
+        { key: "pages", label: t("Pages"), kind: "number", get: (c) => c.file?.pageCount },
+        { key: "monitored", label: t("Monitored"), kind: "choice", options: [{ value: "yes", label: t("Yes") }, { value: "no", label: t("No") }], get: (c) => (c.monitored ? "yes" : "no") },
+        ...rest,
+      ]
+    : [chapterFilter, readFilter, ...rest];
+  const groupings: Grouping<Chapter>[] = [
+    { id: "volume", label: t("Volume"), key: (c) => c.volume ?? "", order: (c) => Number(c.volume) || 0, desc: true, head: (c) => (c.volume ? t("Volume {volume}", { volume: c.volume }) : t("No volume")) },
+    ...(manage
+      ? [
+          { id: "status", label: t("Status"), key: fileKind, head: (c: Chapter) => kinds.find((k) => k.value === fileKind(c))!.label },
+          { id: "source", label: t("Source"), key: sourceOf, head: (c: Chapter) => sourceOf(c) || t("No source") },
+        ]
+      : []),
+  ];
+  const view = useListView({
+    id: manage ? "chapters-manage" : "chapters",
+    columns,
+    shown: manage ? ["status", "size", "source", "released"] : ["released", "progress"],
+    phoneShown: manage ? ["status", "size", "source", "problem"] : ["title", "progress"],
+    groupings,
+    usual: "-chapter",
+  });
+  const source = useLocalList(view, { rows, rowKey: keyOf, filters, words: (c) => `${c.number} ${c.title ?? ""} ${sourceOf(c)}`, loading: isLoading, error });
+
+  // the table opens on the page with the chapter to read next; the title page itself stays at its top
+  const nextKey = nextChapterId && rows?.some((c) => c.id === nextChapterId) ? String(nextChapterId) : undefined;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !nextKey) return;
+    opened.current = true;
+    if (!view.endless && !view.text) source.reveal?.(nextKey);
+  }, [nextKey]);
+  const [focus, setFocus] = useState<string>();
+  const [going, setGoing] = useState(0);
+  const goToNext = () => {
+    view.setText("");
+    setFocus(nextKey);
+    setGoing((n) => n + 1);
+  };
+  const shown = source.rows.some((c) => keyOf(c) === focus);
+  useEffect(() => {
+    if (!going || !focus) return;
+    if (!shown) return source.reveal?.(focus);
+    document.querySelector(`[data-row="${focus}"]`)?.scrollIntoView({ block: "center" });
+  }, [going, shown, focus]);
+
+  // another page starts at the top of the list
+  const top = useRef<HTMLElement>(null);
+  const turnPage: typeof view.setPage = (page) => {
+    view.setPage(page);
+    requestAnimationFrame(() => top.current && scrollToTop(top.current));
+  };
+
+  const byKey = useMemo(() => new Map((data ?? []).map((c) => [keyOf(c), c])), [data]);
+  const queued = (list: Chapter[]) => list.filter(readable).sort((a, b) => a.numberSort - b.numberSort || a.id - b.id).map((c) => ({ id: c.id, seriesId: c.seriesId, seriesTitle, number: c.number }));
+  const saveNext = useSaveNext(queued((data ?? []).filter((c) => !isRead(c))), queued(data ?? []));
+  const nextRow = nextKey ? byKey.get(nextKey) : undefined;
+  const pageActions: RowAction[] = [
+    ...(saveNext ? [saveNext] : []),
+    ...(nextRow && (rows?.length ?? 0) > source.pageSize ? [{ label: t("Up next: {number}", { number: nextRow.number }), icon: <ArrowDownToLine />, run: goToNext }] : []),
+  ];
+
+  const bulk = ({ keys, clear }: Selection): RowAction[] => {
+    const chapters = keys.map((k) => byKey.get(k)).filter((c): c is Chapter => !!c);
+    const ids = chapters.map((c) => c.id);
+    const jobs = chapters.filter((c) => c.job).map((c) => c.job!.id);
+    const files = chapters.filter(deletableFile).map((c) => c.id);
+    const here = chapters.filter((c) => saved[c.id]).map((c) => c.id);
+    const jobNames: [QueueAction, string][] = [["top", t("Move to the top of the queue")], ["bottom", t("Move to the end of the queue")], ["pause", t("Pause")], ["resume", t("Resume")], ["retry", t("Retry")], ["remove", t("Remove from the queue")]];
+    const save = () => {
+      const added = queueSave(queued(chapters));
+      if (added === 0) return toast.info(t("Already on this device"));
+      toast.info(t("Saving {count} chapters on this device", { count: added }));
+    };
+    const more: RowAction[] = [
+      { label: t("Mark unread"), icon: <EyeOff />, run: () => markMany(chapters, false) },
+      ...(canSave && chapters.some(readable) ? [{ label: t("Save on this device"), icon: <Smartphone />, run: save }] : []),
+      ...(here.length ? [{ label: t("Remove from this device"), icon: <Smartphone />, run: () => Promise.all(here.map(removeChapter)) }] : []),
+      { label: t("Monitor"), icon: <Star />, run: () => monitor(ids, true) },
+      { label: t("Process again"), icon: <RotateCcw />, run: () => process(ids) },
+      ...(queues && jobs.length ? jobNames.map(([action, label]) => ({ label, danger: action === "remove", run: () => queueBulk(action, jobs) })) : []),
+      ...(deletes && files.length ? [{ label: t("Delete files"), icon: <Trash2 />, danger: true, run: () => { afterDelete.current = clear; setDeleteIds(files); } }] : []),
+    ];
+    return [
+      { label: t("Download"), icon: <Download />, run: () => search(ids) },
+      { label: t("Mark read"), icon: <Eye />, run: () => markMany(chapters, true) },
+      { label: t("Stop monitoring"), icon: <StarOff />, run: () => monitor(ids, false) },
+      { label: t("More"), items: more.sort((a, b) => Number(!!a.danger) - Number(!!b.danger)) },
+    ];
+  };
+
+  const removeFiles = useCallback(async () => {
     setDeleting(true);
-    if (await removeFiles(deleteIds)) {
-      setSelected((current) => {
-        const next = new Set(current);
-        deleteIds.forEach((id) => next.delete(id));
-        return next;
-      });
+    if (await deleteFiles(deleteIds)) {
+      afterDelete.current?.();
       setDeleteIds([]);
     }
     setDeleting(false);
-  }, [deleteIds, removeFiles]);
-  const toggleSelected = useCallback((id: number) => setSelected((current) => toggle(current, id)), []);
-  const toggleExpanded = useCallback((id: number) => setExpanded((current) => toggle(current, id)), []);
-  const monitorOne = useCallback((id: number, monitored: boolean) => monitor([id], monitored), [monitor]);
-  const searchOne = useCallback((id: number) => search([id]), [search]);
-  const goToPage = useCallback((next: number) => {
-    setFound(null);
-    setPage(next);
-    requestAnimationFrame(() => tableTop.current && scrollToTop(tableTop.current));
-  }, [setPage]);
-  // showChapter opens the page holding the chapter and outlines its row
-  const showChapter = useCallback((chapter: Chapter) => {
-    const index = list.indexOf(chapter);
-    if (index < 0) return;
-    setPage(Math.floor(index / chaptersPerPage) + 1);
-    setFound(chapter.id);
-  }, [list, chaptersPerPage, setPage]);
-  useEffect(() => {
-    if (found === null) return;
-    const frame = requestAnimationFrame(() => {
-      // the table and the phone rows are both there; one of them is hidden
-      const row = [...(tableTop.current?.querySelectorAll<HTMLElement>(`[data-chapter-id="${found}"]`) ?? [])].find((el) => el.offsetParent !== null);
-      if (row) scrollToTop(row, 96);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [found, currentPage]);
-  const jumpTo = () => {
-    const chapter = closestChapter(list, jump);
-    if (chapter) showChapter(chapter);
-  };
-  const ranges = useMemo(() => {
-    const out: string[] = [];
-    for (let start = 0; start < list.length; start += chaptersPerPage) {
-      const first = list[start].number;
-      const last = list[Math.min(start + chaptersPerPage, list.length) - 1].number;
-      out.push(first === last ? t("Ch. {number}", { number: first }) : t("Ch. {first}–{last}", { first, last }));
-    }
-    return out;
-  }, [list, chaptersPerPage]);
-  const pagerButton = "inline-flex size-8 items-center justify-center rounded-md border border-border text-muted hover:bg-panel-2 hover:text-fg disabled:pointer-events-none disabled:opacity-30";
+  }, [deleteIds, deleteFiles]);
 
-  const sel = [...selected];
+  const files = (data ?? []).filter((c) => c.file);
   return (
-    <Card
-      title={t("Chapters ({count})", { count: data?.length ?? 0 })}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {manage && sel.length > 0 ? (
-            <>
-              <span className="text-xs font-medium">{t("{count} selected", { count: sel.length })}</span>
-              {sel.length < list.length && (
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(list.map((chapter) => chapter.id)))}>{t("Select all {count}", { count: list.length })}</Button>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t("Cancel")}</Button>
-            </>
-          ) : manage && list.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(list.map((chapter) => chapter.id)))}>{t("Select all {count}", { count: list.length })}</Button>
-          )}
-          {sel.length === 0 && data && <SaveSeriesMenu {...saveable(data, seriesTitle)} />}
-          {sel.length === 0 && list.length > 1 && (
-            <Button size="sm" variant="ghost" icon={<ArrowDownUp className="size-3.5" />} onClick={() => (setSort(oldestFirst ? "desc" : "asc"), setPage(1))} title={t("Change the order")}>
-              {oldestFirst ? t("Oldest first") : t("Newest first")}
-            </Button>
-          )}
-          {sel.length === 0 && <select
-            className="rounded-md border border-border bg-bg bg-size-[0.875rem] bg-position-[right_0.5rem_center] py-1 pl-2 pr-7 text-xs"
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">{t("All")}</option>
-            <option value="missing">{t("Missing")}</option>
-            <option value="downloaded">{t("Downloaded")}</option>
-          </select>}
-        </div>
-      }
-    >
-      {!reachable && Object.keys(saved).length > 0 && (
+    <section ref={top} aria-label={t("Chapters")} className="mb-6">
+      <h2 className="mb-3 text-lg font-semibold">{t("Chapters ({count})", { count: data?.length ?? 0 })}</h2>
+      {!reachable && anySaved && (
         <div role="status" className="mb-3 flex flex-col gap-2 rounded-lg border border-border bg-panel-2 px-3.5 py-3 text-sm">
           <span className="font-medium">{t("No connection to the server")}</span>
           <span className="text-muted">{offlineOnly ? t("Showing the chapters saved on this device. Everything else comes back when the server answers.") : t("Chapters not saved on this device can't be opened until the server answers.")}</span>
@@ -213,167 +246,49 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
           </label>
         </div>
       )}
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {borrow && data && filter !== "missing" && <OtherLanguageChapters seriesId={seriesId} editions={editions} own={data} />}
-      {data && data.length === 0 && <p className="text-sm text-muted">{t("No chapters yet. Refresh the series to fetch the chapter list.")}</p>}
-      {pages > 1 && (
-        <div className="-mx-4 -mt-1 mb-3 flex flex-col gap-2 border-b border-border px-4 pb-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="flex gap-2">
-            <form
-              className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-bg pl-2.5 pr-1 text-sm focus-within:border-accent sm:w-56 sm:flex-none"
-              onSubmit={(event) => {
-                event.preventDefault();
-                jumpTo();
-              }}
-            >
-              <Hash className="size-4 shrink-0 text-muted" aria-hidden="true" />
-              <input
-                value={jump}
-                onChange={(event) => setJump(event.target.value)}
-                inputMode="decimal"
-                enterKeyHint="go"
-                placeholder={t("Jump to chapter")}
-                aria-label={t("Jump to chapter")}
-                className="min-w-0 flex-1 bg-transparent font-mono outline-none placeholder:font-sans placeholder:text-muted"
-              />
-              {jump.trim() && <button type="submit" className="rounded px-2 py-1 text-xs font-medium hover:bg-panel-2">{t("Go")}</button>}
-            </form>
-            {nextIndex >= 0 && (
-              <Button size="sm" className="h-9 shrink-0" icon={<ArrowDownToLine className="size-4" />} onClick={() => showChapter(list[nextIndex])}>
-                {t("Up next: {number}", { number: list[nextIndex].number })}
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 sm:ml-auto">
-            <button type="button" className={pagerButton} disabled={currentPage <= 1} onClick={() => goToPage(1)} aria-label={t("First page")}><ChevronsLeft className="size-4" /></button>
-            <button type="button" className={pagerButton} disabled={currentPage <= 1} onClick={() => goToPage(currentPage - 1)} aria-label={t("Previous page")}><ChevronLeft className="size-4" /></button>
-            <select
-              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg bg-size-[0.875rem] bg-position-[right_0.5rem_center] py-1 pl-2 pr-7 text-xs font-medium sm:flex-none"
-              aria-label={t("Chapters on this page")}
-              value={currentPage}
-              onChange={(event) => goToPage(Number(event.target.value))}
-            >
-              {ranges.map((range, index) => (
-                <option key={index} value={index + 1}>
-                  {range}{nextIndex >= 0 && Math.floor(nextIndex / chaptersPerPage) === index ? " · " + t("up next") : ""}
-                </option>
-              ))}
-            </select>
-            <button type="button" className={pagerButton} disabled={currentPage >= pages} onClick={() => goToPage(currentPage + 1)} aria-label={t("Next page")}><ChevronRight className="size-4" /></button>
-            <button type="button" className={pagerButton} disabled={currentPage >= pages} onClick={() => goToPage(pages)} aria-label={t("Last page")}><ChevronsRight className="size-4" /></button>
-            <span className="ml-1 whitespace-nowrap text-xs text-muted">{t("{page} of {pages}", { page: currentPage, pages })}</span>
-          </div>
-        </div>
-      )}
-      {list.length > 0 && (
-        <div ref={tableTop}>
-          {/* rows reach the card's edges, so the Up next tint fills the whole row */}
-          <div className="-mx-4 divide-y divide-border xl:hidden">
-            {visible.map((chapter) => (
-              <ChapterMobileRow
-                key={chapter.id}
-                chapter={chapter}
-                manage={manage}
-                selected={selected.has(chapter.id)}
-                open={expanded.has(chapter.id)}
-                accountKind={account?.kind}
-                onSelect={toggleSelected}
-                onExpand={toggleExpanded}
-                onMonitor={monitorOne}
-                onSearch={searchOne}
-                onRestore={restore}
-                onDelete={deletes ? (id) => setDeleteIds([id]) : undefined}
-                onMark={mark}
-                onQueueAction={queueAction}
-                onExplain={setExplain}
-                queuePaused={queuePaused}
-                next={chapter.id === nextChapterId}
-                found={chapter.id === found}
-              />
-            ))}
-          </div>
-          <Table className="hidden border-0 xl:block">
-            <thead>
-              <tr>
-                <Th className="w-8">
-                  {/* selecting is for managing; readers have nothing to do with a selection */}
-                  {manage && (
-                    <input
-                      type="checkbox"
-                      checked={sel.length === list.length && list.length > 0}
-                      onChange={(e) => setSelected(e.target.checked ? new Set(list.map((c) => c.id)) : new Set())}
-                    />
-                  )}
-                </Th>
-                <Th className="w-8" />
-                <Th>#</Th>
-                <Th>{t("Title")}</Th>
-                <Th>{t("Released")}</Th>
-                <Th>{t("State")}</Th>
-                <Th>{t("File")}</Th>
-                <Th className="w-48" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((chapter) => (
-                <ChapterRow
-                  key={chapter.id}
-                  chapter={chapter}
-                  manage={manage}
-                  selected={selected.has(chapter.id)}
-                  open={expanded.has(chapter.id)}
-                  accountKind={account?.kind}
-                  onSelect={toggleSelected}
-                  onExpand={toggleExpanded}
-                  onMonitor={monitorOne}
-                  onSearch={searchOne}
-                  onRestore={restore}
-                  onDelete={deletes ? (id) => setDeleteIds([id]) : undefined}
-                  onMark={mark}
-                  onQueueAction={queueAction}
-                  onExplain={setExplain}
-                  versions={versions.get(chapter.id) ?? 0}
-                  onVersions={setVersionsOf}
-                  queuePaused={queuePaused}
-                  next={chapter.id === nextChapterId}
-                  found={chapter.id === found}
-                />
-              ))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-      {list.length > Number(chapterPageSizes[0]) && (
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-3 text-sm">
-          <span className="text-muted">
-            {pageStart + 1}–{Math.min(pageStart + chaptersPerPage, list.length)} / {list.length} · {t("Page") + " "}{currentPage}{" " + t("of") + " "}{pages}
-          </span>
-          <Button size="sm" disabled={currentPage <= 1} onClick={() => goToPage(currentPage - 1)}>{t("Previous")}</Button>
-          <Button size="sm" disabled={currentPage >= pages} onClick={() => goToPage(currentPage + 1)}>{t("Next")}</Button>
-          {data && <SaveSeriesMenu {...saveable(data, seriesTitle)} />}
-          <select
-            className="rounded-md border border-border bg-bg bg-size-[0.875rem] bg-position-[right_0.5rem_center] py-1 pl-2 pr-7 text-xs"
-            aria-label={t("per page")}
-            value={pageSizeParam}
-            onChange={(event) => {
-              setPageSize(event.target.value);
-              setPage(1);
-            }}
-          >
-            {chapterPageSizes.map((size) => <option key={size} value={size}>{size} {t("per page")}</option>)}
-          </select>
-        </div>
-      )}
-      {manage && sel.length > 0 && (
-        <ChapterSelectionBar
-          chapters={list.filter((chapter) => selected.has(chapter.id))}
-          seriesTitle={seriesTitle}
-          deletes={deletes}
-          queues={queues}
-          actions={{ monitor, search, process, markMany, queueBulk, deleteFiles: setDeleteIds }}
+      {borrow && data && <OtherLanguageChapters seriesId={seriesId} editions={editions} own={data} />}
+      {error ? <ErrorBox error={error} /> : isLoading ? <Loading /> : (
+        <DataList
+          view={{ ...view, setPage: turnPage }}
+          source={source}
+          rowKey={keyOf}
+          label={t("Chapters")}
+          count={(n) => t("{count} chapters", { count: n.toLocaleString() })}
+          filters={filters}
+          common={4}
+          fill={false}
+          tint={(c) => c.id === nextChapterId}
+          focus={focus}
+          pageActions={pageActions}
+          bulk={manage ? bulk : undefined}
+          actions={(c) =>
+            chapterActions(c, {
+              manage,
+              queues,
+              canSave,
+              next: c.id === nextChapterId,
+              saved: !!saved[c.id] && !saving(saved[c.id]),
+              versions: versions.get(c.id),
+              save: (x) => saveOne(x.id),
+              unsave: (x) => void removeChapter(x.id),
+              mark: (x, read, scope) => void mark(x, read, scope),
+              search: (id) => void search([id]),
+              restore: (x) => void restore(x),
+              monitor: (id, on) => void monitor([id], on),
+              queue: (job, action) => void queueAction(job, action),
+              explain: setExplain,
+              details: setDetails,
+              showVersions: setVersionsOf,
+              remove: deletes ? (id) => { afterDelete.current = undefined; setDeleteIds([id]); } : undefined,
+            })
+          }
+          empty={<p className="text-sm text-muted">{t("No chapters yet. Refresh the series to fetch the chapter list.")}</p>}
         />
       )}
+      {manage && files.length > 0 && (
+        <p className="mt-2 text-xs text-muted">{t("{count} chapters, {downloaded} downloaded, {size}", { count: data!.length, downloaded: files.length, size: bytes(files.reduce((n, c) => n + c.file!.size, 0)) })}</p>
+      )}
+      {details && <ChapterDetails chapter={byKey.get(keyOf(details)) ?? details} onClose={() => setDetails(null)} />}
       {explain && <DecisionModal seriesId={seriesId} chapter={explain} onClose={() => setExplain(null)} />}
       {versionsOf && (
         <VersionsModal
@@ -392,17 +307,9 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
         confirmLabel={t("Delete")}
         danger
         loading={deleting}
-        onConfirm={deleteFiles}
+        onConfirm={removeFiles}
         onClose={() => setDeleteIds([])}
       />
-    </Card>
+    </section>
   );
-}
-
-/** saveable is the chapters that can be saved on the device, in reading order, and which of them are unread. */
-function saveable(chapters: Chapter[], seriesTitle?: string) {
-  const list = chapters.filter(readable).sort((a, b) => Number(a.number) - Number(b.number) || a.id - b.id);
-  const read = (c: Chapter) => c.readBy.length > 0 && c.readBy.every((r) => r.completed);
-  const queued = (c: Chapter) => ({ id: c.id, seriesId: c.seriesId, seriesTitle, number: c.number });
-  return { unread: list.filter((c) => !read(c)).map(queued), all: list.map(queued) };
 }

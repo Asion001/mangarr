@@ -12,7 +12,7 @@ const chapter = (id: number, n: number) => ({
   state: "imported", releases: [], readBy: [], file: { id, path: `${n}.cbz`, size: 1, pages: 20 },
 });
 
-test("a chapter's mark button spins until the mark is saved, then says so", async ({ page }) => {
+test("marking earlier chapters says so once it is saved", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.addInitScript(() => localStorage.setItem("mangarr:ui:anonymous:0", JSON.stringify({ locale: "en" })));
   let release = () => {};
@@ -35,16 +35,11 @@ test("a chapter's mark button spins until the mark is saved, then says so", asyn
   });
 
   await page.goto("/series/1");
-  await page.getByRole("button", { name: /Chapter 2/ }).first().click();
-  const button = page.getByRole("button", { name: "Mark previous chapters read" });
-  await button.click();
-
-  await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute("aria-busy", "true");
-  expect(marked).toEqual({ read: true, scope: "previous" });
+  await page.locator('[data-row="1002"]').getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark previous chapters read" }).click();
+  await expect.poll(() => marked).toEqual({ read: true, scope: "previous" });
+  await expect(page.getByText("Earlier chapters marked read")).toHaveCount(0);
 
   release();
-  await expect(button).toBeEnabled();
-  await expect(button).not.toHaveAttribute("aria-busy");
   await expect(page.getByText("Earlier chapters marked read")).toBeVisible();
 });

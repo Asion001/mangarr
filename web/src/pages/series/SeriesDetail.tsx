@@ -15,7 +15,8 @@ import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { useToast } from "../../lib/toast";
 import { SourcesPanel } from "./SourcesPanel";
-import { ChaptersTable, readable } from "./ChaptersTable";
+import { ChaptersTable } from "./ChaptersTable";
+import { readable } from "./chapterCells";
 import { EditSeriesModal } from "./EditSeriesModal";
 import { MetadataModal, type MetadataTab } from "./MetadataModal";
 import { RenameModal } from "./Organize";
@@ -220,7 +221,7 @@ export function SeriesDetail() {
                 <span className="text-fg/85">{t("{read} of {total} read", { read: s.stats.readCount, total: s.stats.chapterCount })}</span>
               </>
             )}
-            {s.stats.missingCount > 0 && !s.preview && <Dot className="text-warn">{t("{count} not downloaded", { count: s.stats.missingCount })}</Dot>}
+            {manage && s.stats.missingCount > 0 && !s.preview && <Dot className="text-warn">{t("{count} not downloaded", { count: s.stats.missingCount })}</Dot>}
             {s.reading?.nextUnread && !readTarget && (
               <Dot>
                 {t("Continue: ch.") + " " + s.reading.nextUnread.number}
