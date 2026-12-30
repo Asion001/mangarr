@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultModels, defaultPages, modelLabel } from "./compareModels";
+import { defaultModels, defaultPages, modelLabel } from "./modelPicks";
 
 describe("compare models", () => {
   it("picks pages that exist, once each", () => {

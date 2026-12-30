@@ -10,7 +10,7 @@ import { Cover } from "../../components/Cover";
 import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Modal, PageHeader, Segmented, Select, Spinner } from "../../components/ui";
 import { useToast } from "../../lib/toast";
-import { defaultModels, defaultPages, MAX_PAGES, modelLabel } from "./compareModels";
+import { defaultModels, defaultPages, MAX_PAGES, modelLabel } from "./modelPicks";
 import { chapterText, processingText, reasonLabel, type Recycled } from "./recycle";
 
 type Preview = S["PreviewResult"];

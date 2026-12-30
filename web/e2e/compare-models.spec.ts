@@ -40,7 +40,7 @@ async function mock(page: Page, polls: number) {
     }
     if (path.includes("/pages/") || path.includes("/cover")) return route.fulfill({ contentType: "image/svg+xml", body: picture("#444") });
     if (path.endsWith("/recycle-bin/11")) return json(item);
-    if (path.endsWith("/recycle-bin")) return json({ items: [item], groups: [], reasons: {}, total: 1, size: 1, page: 1, pageSize: 50, retentionDays: 7 });
+    if (path.endsWith("/recycle-bin")) return json({ items: [item], groups: [{ seriesId: 3, seriesTitle: "Tower of Ash", count: 1, size: 1, current: 0, newest: item.recycledAt, oldest: item.recycledAt, purgeAt: item.purgeAt }], reasons: {}, total: 1, all: 1, size: 1, page: 1, pageSize: 50, retentionDays: 7 });
     if (path.endsWith("/upscalers/models")) return json(catalog);
     if (path.endsWith("/profiles/1")) {
       calls.push({ method: req.method(), path, body: req.postDataJSON().config });
@@ -110,7 +110,8 @@ test("stopping a comparison stops it on the server", async ({ page }) => {
 test("a recycled file opens in the comparison", async ({ page }) => {
   await mock(page, 0);
   await page.goto("/system/recycle-bin");
-  await page.getByRole("row").filter({ hasText: "Ch. 44" }).getByRole("button", { name: "Open" }).click();
+  await page.getByRole("row").filter({ hasText: "Ch. 44" }).getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Compare versions" }).click();
   await page.getByRole("dialog").getByRole("link", { name: "Test models on this" }).click();
   await expect(page).toHaveURL(/\/system\/compare-models\?recycled=11$/);
   await expect(page.getByRole("button", { name: "File in the recycle bin" })).toContainText("Tower of Ash");
