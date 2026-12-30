@@ -99,7 +99,7 @@ export function useListView<T>(config: ListConfig<T>) {
     text,
     setText: inAddress ? setParam : setOwn,
     page,
-    setPage,
+    setPage: setPage as (n: number) => void,
   };
 }
 

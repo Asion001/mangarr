@@ -33,7 +33,8 @@ for (const width of [1280, 390]) {
     await page.goto("/");
     await page.getByRole("button", { name: "Select", exact: true }).click();
     for (const title of titles) await page.getByRole("checkbox", { name: new RegExp(title) }).click();
-    await page.getByRole("button", { name: "Sources…" }).click();
+    await page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Sources…" }).click();
     const dialog = page.getByRole("dialog", { name: "Change sources for 3 series" });
     await expect(dialog).toBeVisible();
     await page.setViewportSize({ width, height: 850 });

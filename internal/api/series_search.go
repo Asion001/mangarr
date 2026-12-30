@@ -50,9 +50,9 @@ type SeriesRequester struct {
 }
 
 type SeriesSearchQuery struct {
-	Query        string   `query:"q" maxLength:"2000" doc:"Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)"`
+	Query        string   `query:"q" maxLength:"2000" doc:"Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, votes, year, missing, size, added, read)"`
 	Filter       string   `query:"filter" enum:"all,following,monitored,missing,ongoing,completed,unread,reading" default:"all"`
-	Sort         string   `query:"sort" enum:"title,added,latest,missing,size,read,progress,chapters,year,status,requested,rating" default:"title"`
+	Sort         string   `query:"sort" enum:"title,added,latest,missing,size,read,progress,chapters,year,status,requested,rating,readChapters,inProgress,votes,sources,totalChapters,cleaned,spaceSaved,refreshed,kind,library,profile,following" default:"title"`
 	Order        string   `query:"order,omitempty" enum:"asc,desc" doc:"Sort direction; each sort has its own default"`
 	Group        string   `query:"group,omitempty" maxLength:"100" doc:"What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored"`
 	Monitored    string   `query:"monitored,omitempty" enum:"yes,no"`
@@ -228,7 +228,8 @@ var seriesStatusOrder = map[string]int{"ongoing": 1, "hiatus": 2, "completed": 3
 
 // descendingSorts are the sorts that list the biggest or newest first
 // unless asked otherwise.
-var descendingSorts = map[string]bool{"added": true, "latest": true, "missing": true, "size": true, "read": true, "progress": true, "chapters": true, "year": true, "requested": true, "rating": true}
+var descendingSorts = map[string]bool{"added": true, "latest": true, "missing": true, "size": true, "read": true, "progress": true, "chapters": true, "year": true, "requested": true, "rating": true,
+	"readChapters": true, "inProgress": true, "votes": true, "sources": true, "totalChapters": true, "cleaned": true, "spaceSaved": true, "refreshed": true, "following": true}
 
 // downloadedShare is the part of the monitored chapters that have a file.
 func downloadedShare(s SeriesStats) float64 {
@@ -267,7 +268,10 @@ func sortSeriesSearch(items []SeriesResource, by, order string) {
 		desc = order == "desc"
 	}
 	slices.SortStableFunc(items, func(a, b SeriesResource) int {
-		var c int
+		c, column := compareColumn(&a, &b, by, desc)
+		if column && c != 0 {
+			return c
+		}
 		// titles without a score come last either way
 		if by == "rating" && (a.Score == nil) != (b.Score == nil) {
 			if a.Score == nil {
@@ -422,6 +426,9 @@ func (s *Server) registerSeriesSearch() {
 				scores.addRanks(items, list)
 			}
 			items = slices.DeleteFunc(items, func(item SeriesResource) bool { return !keepsTitle(rules.score, &item) })
+			if err := s.addSortNames(ctx, items, in.Sort); err != nil {
+				return nil, toHTTPError(err)
+			}
 			sortSeriesSearch(items, in.Sort, in.Order)
 			if err := s.groupSeries(ctx, items, in.Group); err != nil {
 				return nil, toHTTPError(err)
@@ -435,6 +442,9 @@ func (s *Server) registerSeriesSearch() {
 			start := min((page-1)*pageSize, total)
 			end := min(start+pageSize, total)
 			if err := s.addNewCounts(ctx, items[start:end]); err != nil {
+				return nil, toHTTPError(err)
+			}
+			if err := s.addAdders(ctx, items[start:end]); err != nil {
 				return nil, toHTTPError(err)
 			}
 			langs := make([]string, 0, len(languages))

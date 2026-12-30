@@ -28436,12 +28436,12 @@
         "operationId": "series-query",
         "parameters": [
           {
-            "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)",
+            "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, votes, year, missing, size, added, read)",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)",
+              "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, votes, year, missing, size, added, read)",
               "maxLength": 2000,
               "type": "string"
             }
@@ -28483,7 +28483,19 @@
                 "year",
                 "status",
                 "requested",
-                "rating"
+                "rating",
+                "readChapters",
+                "inProgress",
+                "votes",
+                "sources",
+                "totalChapters",
+                "cleaned",
+                "spaceSaved",
+                "refreshed",
+                "kind",
+                "library",
+                "profile",
+                "following"
               ],
               "type": "string"
             }

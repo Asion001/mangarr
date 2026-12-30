@@ -22,10 +22,10 @@ test('the table sorts by a header and picks columns',async({page})=>{
 
   const table=page.getByRole('table');
   await expect(table.getByRole('link',{name:'Moonlight'})).toBeVisible();
-  await expect(table.getByRole('columnheader',{name:'Monitored'})).toBeVisible();
-  await table.getByRole('button',{name:'Sort by Size'}).click();
+  await expect(table.getByRole('columnheader',{name:'Status'})).toBeVisible();
+  await table.getByRole('columnheader',{name:'Size'}).getByRole('button').click();
   await expect.poll(()=>seen.some(value=>value.includes('sort=size')&&value.includes('order=desc'))).toBe(true);
-  await table.getByRole('button',{name:'Sort by Size'}).click();
+  await table.getByRole('columnheader',{name:'Size'}).getByRole('button').click();
   await expect.poll(()=>seen.some(value=>value.includes('sort=size')&&value.includes('order=asc'))).toBe(true);
 
   await page.getByRole('button',{name:'Table settings'}).click();

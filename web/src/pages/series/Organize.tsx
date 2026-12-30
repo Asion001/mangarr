@@ -1,10 +1,11 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { useState } from "react";
-import { ChevronUp, X } from "lucide-react";
+import { Download, Eraser, FileText, FolderInput, List, MoreHorizontal, PenLine, Radio, RefreshCw, SlidersHorizontal, Star, Tag, Trash2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
 import { useProfiles, useRootFolders, useTags } from "../../api/queries";
-import { Button, ErrorBox, Field, IconButton, Input, Loading, Menu, Modal, Select, Switch } from "../../components/ui";
+import type { RowAction } from "../../components/list/actions";
+import { Button, Chip, Confirm, ErrorBox, Field, Input, Loading, Modal, Segmented, Select, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
 import { BulkSourcesModal } from "./BulkSources";
@@ -115,20 +116,23 @@ type Editor = {
 /** ListChange is a bulk change to the caller's own status and lists. */
 type ListChange = { action: "status"; status: string } | { action: "add" | "remove"; listId: number };
 
+type Change = { text: string; body: Editor | ListChange };
+
+type Open = {
+  dialog: "confirm" | "list" | "profile" | "tags" | "sources" | "move" | "rename" | "files" | "delete";
+  /** ids are the series it was opened for, also if the selection changes meanwhile */
+  ids: number[];
+  change?: Change;
+  /** gone hears which series were deleted, to take them out of the selection */
+  gone?: (ids: number[]) => void;
+};
+
 /**
- * MassEditBar edits the selected series. Picking a value from a menu only
- * stages the change; it runs when you press Apply.
+ * useMassEdit is what can be done with selected series, or with one: actions
+ * for the bar over a selection, and the dialogs they open. What a menu
+ * changes is asked about first.
  */
-export function MassEditBar({
-  selected,
-  onRemove,
-  onClear,
-}: {
-  /** selected maps series id to title. */
-  selected: Map<number, string>;
-  onRemove: (id: number) => void;
-  onClear: () => void;
-}) {
+export function useMassEdit() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: profiles } = useProfiles();
@@ -136,44 +140,39 @@ export function MassEditBar({
   const { data: tags } = useTags();
   const { data: mine } = useReadingLists();
   const deletes = useAccount().can("library.delete");
-  const ids = [...selected.keys()];
-  const count = ids.length;
-  const [moving, setMoving] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [sourcing, setSourcing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [open, setOpen] = useState<Open>();
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const [wiping, setWiping] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
-  // pending keeps the series it was confirmed for: Apply changes those, even
-  // if the selection changed after the question was asked
-  const [pending, setPending] = useState<{ text: string; body: Editor | ListChange; ids: number[] } | null>(null);
-  const [naming, setNaming] = useState(false);
   const [listName, setListName] = useState("");
   const [rootId, setRootId] = useState(0);
   const [moveFiles, setMoveFiles] = useState(true);
-  const edit = async (body: Editor, done?: string, seriesIds = ids) => {
+  const [profileId, setProfileId] = useState(0);
+  const [tagMode, setTagMode] = useState<"add" | "remove">("add");
+  const [picked, setPicked] = useState<number[]>([]);
+  const ids = open?.ids ?? [];
+  const count = ids.length;
+  const close = () => setOpen(undefined);
+  const edit = async (body: Editor, done?: string) => {
     setBusy(true);
     try {
-      const r = await unwrap(api.POST("/api/v1/series/editor", { body: { seriesIds, ...body } }));
+      const r = await unwrap(api.POST("/api/v1/series/editor", { body: { seriesIds: ids, ...body } }));
       qc.invalidateQueries({ queryKey: ["series"] });
       toast.success(done ?? t("{count} series updated", { count: r.updated }), r.moves ? t("{count} moving in the background", { count: r.moves }) : undefined);
-      setPending(null);
+      close();
     } catch (e) {
       toast.fromError(e);
     } finally {
       setBusy(false);
     }
   };
-  const changeLists = async (change: ListChange, seriesIds = ids) => {
+  const changeLists = async (change: ListChange) => {
     setBusy(true);
     try {
-      const r = await unwrap(api.POST("/api/v1/series/lists/bulk", { body: { seriesIds, ...change } as never }));
+      const r = await unwrap(api.POST("/api/v1/series/lists/bulk", { body: { seriesIds: ids, ...change } as never }));
       qc.invalidateQueries({ queryKey: ["me", "lists"] });
       qc.invalidateQueries({ queryKey: ["series"] });
       toast.success(t("Lists updated for {count} titles", { count: r.updated }));
-      setPending(null);
+      close();
     } catch (e) {
       toast.fromError(e);
     } finally {
@@ -186,15 +185,14 @@ export function MassEditBar({
     try {
       const made = await unwrap(api.POST("/api/v1/me/lists", { body: { name } }));
       setListName("");
-      setNaming(false);
       await changeLists({ action: "add", listId: made.id });
     } catch (e) {
       toast.fromError(e);
     }
   };
-  const command = async (name: "SearchMissing" | "RefreshSeries" | "RefreshMetadata", label: string) => {
+  const command = async (name: "SearchMissing" | "RefreshSeries" | "RefreshMetadata", seriesIds: number[], label: string) => {
     try {
-      await unwrap(api.POST("/api/v1/commands", { body: { name, body: { seriesIds: ids } } }));
+      await unwrap(api.POST("/api/v1/commands", { body: { name, body: { seriesIds } } }));
       toast.info(label);
     } catch (e) {
       toast.fromError(e);
@@ -202,20 +200,20 @@ export function MassEditBar({
   };
   const removeAll = async () => {
     setBusy(true);
-    let done = 0;
+    const done: number[] = [];
     try {
       for (const id of ids) {
         await unwrap(api.DELETE("/api/v1/series/{id}", { params: { path: { id }, query: { deleteFiles } } }));
-        // a retry after a failure starts with the series that are left
-        onRemove(id);
-        done++;
+        done.push(id);
       }
-      toast.success(t("{count} series deleted", { count: done }));
-      onClear();
-      setDeleting(false);
+      toast.success(t("{count} series deleted", { count: done.length }));
+      close();
     } catch (e) {
-      toast.fromError(e, t("Stopped after {count} series", { count: done }));
+      toast.fromError(e, t("Stopped after {count} series", { count: done.length }));
+      // a retry starts with the series that are left
+      setOpen((o) => o && { ...o, ids: ids.filter((id) => !done.includes(id)) });
     } finally {
+      open?.gone?.(done);
       qc.invalidateQueries({ queryKey: ["series"] });
       setBusy(false);
     }
@@ -226,7 +224,7 @@ export function MassEditBar({
     try {
       const r = await unwrap(api.POST("/api/v1/series/files/delete", { body: { seriesIds: ids } }));
       toast.success(t("Deleted chapter files: {count}", { count: r.removed }), r.skipped ? t("{count} skipped", { count: r.skipped }) : undefined);
-      setWiping(false);
+      close();
     } catch (e) {
       toast.fromError(e);
     } finally {
@@ -234,107 +232,116 @@ export function MassEditBar({
       setBusy(false);
     }
   };
-  const stage = (text: string, body: Editor | ListChange) => setPending({ text, body, ids });
   const lists = mine?.lists ?? [];
-  // dialogs render outside the bar: its backdrop-blur would clip fixed children
-  return (
+
+  /** actions are for a selection: the common ones first, the rest under More. */
+  const actions = (on: number[], gone?: Open["gone"]): RowAction[] => {
+    const n = { count: on.length };
+    const ask = (label: string, text: string, body: Editor | ListChange): RowAction => ({ label, run: () => setOpen({ dialog: "confirm", ids: on, change: { text, body } }) });
+    return [
+      {
+        label: t("Monitor"), icon: <Star />, items: [
+          ask(t("Monitor"), t("Monitor {count} series?", n), { monitored: true }),
+          ask(t("Unmonitor"), t("Stop monitoring {count} series?", n), { monitored: false }),
+          { label: t("New chapters"), heading: true },
+          ask(t("Download new chapters"), t("Download new chapters of {count} series?", n), { monitorNew: "all" }),
+          ask(t("Don’t monitor new chapters"), t("Stop monitoring new chapters of {count} series?", n), { monitorNew: "none" }),
+        ],
+      },
+      { label: t("Download"), icon: <Download />, run: () => void command("SearchMissing", on, t("Searching missing chapters of {count} series", n)) },
+      { label: t("Refresh"), icon: <RefreshCw />, run: () => void command("RefreshSeries", on, t("Refreshing {count} series", n)) },
+      {
+        label: t("Add to list"), icon: <List />, items: [
+          { label: t("Status (one at a time)"), heading: true },
+          ...readingStatuses.map((st) => ask(readingStatusName(st), t("Mark {count} series as {status}?", { ...n, status: readingStatusName(st) }), { action: "status", status: st })),
+          ask(t("Clear status"), t("Clear the status of {count} series?", n), { action: "status", status: "" }),
+          { label: t("My lists"), heading: true },
+          ...lists.map((l) => ask(readingListName(l), t("Add {count} series to {list}?", { ...n, list: readingListName(l) }), { action: "add", listId: l.id })),
+          { label: t("New list…"), run: () => setOpen({ dialog: "list", ids: on }) },
+          ...(lists.length > 0 ? [{ label: t("Take out of"), heading: true }] : []),
+          ...lists.map((l) => ask(readingListName(l), t("Take {count} series out of {list}?", { ...n, list: readingListName(l) }), { action: "remove", listId: l.id })),
+        ],
+      },
+      { label: t("More"), icon: <MoreHorizontal />, items: more(on, gone) },
+    ];
+  };
+  const more = (on: number[], gone?: Open["gone"]): RowAction[] => [
+    { label: t("Refresh metadata"), icon: <FileText />, run: () => void command("RefreshMetadata", on, t("Refreshing metadata of {count} series", { count: on.length })) },
+    { label: t("Profile…"), icon: <SlidersHorizontal />, run: () => { setProfileId(0); setOpen({ dialog: "profile", ids: on }); } },
+    { label: t("Tags…"), icon: <Tag />, run: () => { setPicked([]); setTagMode("add"); setOpen({ dialog: "tags", ids: on }); } },
+    { label: t("Sources…"), icon: <Radio />, run: () => setOpen({ dialog: "sources", ids: on }) },
+    { label: t("Move…"), icon: <FolderInput />, run: () => setOpen({ dialog: "move", ids: on }) },
+    { label: t("Rename files…"), icon: <PenLine />, run: () => setOpen({ dialog: "rename", ids: on }) },
+    ...(deletes ? [
+      { label: t("Delete files…"), icon: <Eraser />, danger: true, run: () => setOpen({ dialog: "files", ids: on }) },
+      { label: t("Delete series…"), icon: <Trash2 />, danger: true, run: () => { setDeleteFiles(false); setOpen({ dialog: "delete", ids: on, gone }); } },
+    ] : []),
+  ];
+  /** rowActions are for one title. */
+  const rowActions = (id: number): RowAction[] => {
+    const [, download, refresh] = actions([id]);
+    return [{ ...download, label: t("Search missing chapters") }, { ...refresh, label: t("Refresh sources") }, ...more([id])];
+  };
+
+  const is = (dialog: Open["dialog"]) => open?.dialog === dialog;
+  const change = open?.change;
+  const dialogs = (
     <>
-      <div role="toolbar" aria-label={t("Selection")} className="fixed inset-x-0 bottom-(--tabbar-h) z-20 border-t border-border bg-panel/95 px-4 py-3 shadow-lg backdrop-blur md:left-(--nav-width)">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Button variant="primary" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
-              {t("{count} selected", { count })}
-              <ChevronUp className="size-3.5" />
-            </Button>
-            {listOpen && (
-              <ul aria-label={t("Selected series")} className="absolute bottom-full left-0 mb-2 max-h-80 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-panel-2 p-1 shadow-xl">
-                {[...selected].map(([id, title]) => (
-                  <li key={id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-border">
-                    <span className="min-w-0 flex-1 truncate">{title || `#${id}`}</span>
-                    <IconButton title={t("Remove {title} from the selection", { title })} className="-my-1 size-7" onClick={() => onRemove(id)}>
-                      <X className="size-3.5" />
-                    </IconButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <Button variant="ghost" onClick={onClear}>{t("Clear")}</Button>
-          <span aria-hidden className="mx-1 h-6 w-px bg-border" />
-          {pending ? (
-            <div role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-md border border-warn/40 bg-warn/10 px-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">{pending.text}</span>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPending(null)}>{t("Cancel")}</Button>
-              <Button size="sm" variant="primary" loading={busy} onClick={() => void ("action" in pending.body ? changeLists(pending.body, pending.ids) : edit(pending.body, undefined, pending.ids))}>{t("Apply")}</Button>
-            </div>
-          ) : (
-            <>
-              <Menu
-                label={t("Monitor")}
-                items={[
-                  { label: t("Monitor"), onSelect: () => stage(t("Monitor {count} series?", { count }), { monitored: true }) },
-                  { label: t("Unmonitor"), onSelect: () => stage(t("Stop monitoring {count} series?", { count }), { monitored: false }) },
-                  { section: t("New chapters") },
-                  { label: t("Download new chapters"), onSelect: () => stage(t("Download new chapters of {count} series?", { count }), { monitorNew: "all" }) },
-                  { label: t("Don’t monitor new chapters"), onSelect: () => stage(t("Stop monitoring new chapters of {count} series?", { count }), { monitorNew: "none" }) },
-                ]}
-              />
-              <Menu
-                label={t("Profile")}
-                items={(profiles ?? []).map((p) => ({ label: p.name, onSelect: () => stage(t("Set profile {name} on {count} series?", { name: p.name, count }), { profileId: p.id }) }))}
-              />
-              <Menu
-                label={t("Tags")}
-                items={
-                  tags?.length
-                    ? [
-                        { section: t("Add") },
-                        ...tags.map((tag) => ({ label: tag.label, onSelect: () => stage(t("Add tag {tag} to {count} series?", { tag: tag.label, count }), { tags: [tag.id], tagMode: "add" }) })),
-                        { section: t("Remove") },
-                        ...tags.map((tag) => ({ label: tag.label, onSelect: () => stage(t("Remove tag {tag} from {count} series?", { tag: tag.label, count }), { tags: [tag.id], tagMode: "remove" }) })),
-                      ]
-                    : [{ label: t("No tags yet — add them in Edit"), onSelect: () => undefined }]
-                }
-              />
-              <Menu
-                label={t("Add to list")}
-                items={[
-                  { section: t("Status (one at a time)") },
-                  ...readingStatuses.map((st) => ({ label: readingStatusName(st), onSelect: () => stage(t("Mark {count} series as {status}?", { count, status: readingStatusName(st) }), { action: "status", status: st }) })),
-                  { label: t("Clear status"), onSelect: () => stage(t("Clear the status of {count} series?", { count }), { action: "status", status: "" }) },
-                  { section: t("My lists") },
-                  ...lists.map((l) => ({ label: readingListName(l), onSelect: () => stage(t("Add {count} series to {list}?", { count, list: readingListName(l) }), { action: "add", listId: l.id }) })),
-                  { label: t("New list…"), onSelect: () => setNaming(true) },
-                  { section: t("Take out of") },
-                  ...lists.map((l) => ({ label: readingListName(l), onSelect: () => stage(t("Take {count} series out of {list}?", { count, list: readingListName(l) }), { action: "remove", listId: l.id }) })),
-                ]}
-              />
-              <Button onClick={() => setMoving(true)}>{t("Move…")}</Button>
-              <Button onClick={() => setSourcing(true)}>{t("Sources…")}</Button>
-              <Menu
-                label={t("More")}
-                items={[
-                  { label: t("Search missing chapters"), onSelect: () => void command("SearchMissing", t("Searching missing chapters of {count} series", { count })) },
-                  { label: t("Refresh sources"), onSelect: () => void command("RefreshSeries", t("Refreshing {count} series", { count })) },
-                  { label: t("Refresh metadata"), onSelect: () => void command("RefreshMetadata", t("Refreshing metadata of {count} series", { count })) },
-                  { label: t("Rename files…"), onSelect: () => setRenaming(true) },
-                  { section: "" },
-                  { label: t("Delete files…"), danger: true, onSelect: () => setWiping(true), hidden: !deletes },
-                  { label: t("Delete series…"), danger: true, onSelect: () => setDeleting(true), hidden: !deletes },
-                ]}
-              />
-            </>
-          )}
-        </div>
-      </div>
-      {naming && (
+      {change && (
+        <Confirm open title={change.text} message={null} confirmLabel={t("Apply")} loading={busy} onClose={close} onConfirm={() => void ("action" in change.body ? changeLists(change.body) : edit(change.body))} />
+      )}
+      {is("profile") && (
         <Modal
           open
-          onClose={() => setNaming(false)}
+          onClose={close}
+          title={t("Profile of {count} series", { count })}
+          size="sm"
+          footer={
+            <>
+              <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
+              <Button variant="primary" loading={busy} disabled={!profileId} onClick={() => void edit({ profileId })}>{t("Apply")}</Button>
+            </>
+          }
+        >
+          <Field label={t("Profile")}>
+            <Select value={profileId} onChange={(e) => setProfileId(Number(e.target.value))}>
+              <option value={0}>{t("Choose…")}</option>
+              {profiles?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </Select>
+          </Field>
+        </Modal>
+      )}
+      {is("tags") && (
+        <Modal
+          open
+          onClose={close}
+          title={t("Tags of {count} series", { count })}
+          size="sm"
+          footer={
+            <>
+              <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
+              <Button variant="primary" loading={busy} disabled={!picked.length} onClick={() => void edit({ tags: picked, tagMode })}>{t("Apply")}</Button>
+            </>
+          }
+        >
+          {tags?.length ? (
+            <div className="flex flex-col items-start gap-4">
+              <Segmented label={t("Tags")} value={tagMode} onChange={setTagMode} options={[{ value: "add", label: t("Add") }, { value: "remove", label: t("Remove") }]} />
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((tag) => <Chip key={tag.id} on={picked.includes(tag.id)} onClick={() => setPicked((old) => (old.includes(tag.id) ? old.filter((x) => x !== tag.id) : [...old, tag.id]))}>{tag.label}</Chip>)}
+              </div>
+            </div>
+          ) : <p className="text-sm text-muted">{t("No tags yet — add them in Edit")}</p>}
+        </Modal>
+      )}
+      {is("list") && (
+        <Modal
+          open
+          onClose={close}
           title={t("New list for {count} series", { count })}
           footer={
             <>
-              <Button disabled={busy} onClick={() => setNaming(false)}>{t("Cancel")}</Button>
+              <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
               <Button variant="primary" type="submit" form="bulk-new-list" loading={busy} disabled={!listName.trim()}>{t("Add")}</Button>
             </>
           }
@@ -346,15 +353,15 @@ export function MassEditBar({
           </form>
         </Modal>
       )}
-      {sourcing && <BulkSourcesModal ids={ids} onClose={() => setSourcing(false)} />}
-      {deleting && (
+      {is("sources") && <BulkSourcesModal ids={ids} onClose={close} />}
+      {is("delete") && (
         <Modal
           open
-          onClose={() => setDeleting(false)}
+          onClose={close}
           title={t("Delete {count} series", { count })}
           footer={
             <>
-              <Button disabled={busy} onClick={() => setDeleting(false)}>{t("Cancel")}</Button>
+              <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
               <Button variant="danger" loading={busy} onClick={() => void removeAll()}>{t("Delete")}</Button>
             </>
           }
@@ -363,14 +370,14 @@ export function MassEditBar({
           <Switch checked={deleteFiles} onChange={setDeleteFiles} label={t("Also delete their files from disk")} />
         </Modal>
       )}
-      {wiping && (
+      {is("files") && (
         <Modal
           open
-          onClose={() => setWiping(false)}
+          onClose={close}
           title={t("Delete files of {count} series", { count })}
           footer={
             <>
-              <Button disabled={busy} onClick={() => setWiping(false)}>{t("Cancel")}</Button>
+              <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
               <Button variant="danger" loading={busy} onClick={() => void removeFiles()}>{t("Delete files")}</Button>
             </>
           }
@@ -379,23 +386,22 @@ export function MassEditBar({
           <p className="text-sm text-muted">{t("The series stay in the library. Their chapters are kept in the list and will not download again until restored.")}</p>
         </Modal>
       )}
-      {moving && (
+      {is("move") && (
         <Modal
           open
-          onClose={() => setMoving(false)}
+          onClose={close}
           title={t("Move {count} series", { count: ids.length })}
           footer={
             <>
-              <Button onClick={() => setMoving(false)}>{t("Cancel")}</Button>
+              <Button onClick={close}>{t("Cancel")}</Button>
               <Button
                 variant="primary"
                 disabled={!rootId}
                 onClick={async () => {
                   await edit(
                     { rootFolderId: rootId, moveFiles },
-                    "Moving in the background",
+                    t("Moving in the background"),
                   );
-                  setMoving(false);
                 }}
               >{t("Move")}</Button>
             </>
@@ -424,7 +430,8 @@ export function MassEditBar({
           <p className="mt-3 text-xs text-muted">{t("Moving to a folder another Komga/Kavita library reads resets read progress there; mangarr writes readers' progress back once the server has scanned the new location (readers need linked accounts).")}</p>
         </Modal>
       )}
-      {renaming && <RenameModal seriesIds={ids} onClose={() => setRenaming(false)} />}
+      {is("rename") && <RenameModal seriesIds={ids} onClose={close} />}
     </>
   );
+  return { actions, rowActions, dialogs };
 }

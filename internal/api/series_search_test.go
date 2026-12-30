@@ -183,3 +183,24 @@ func TestSortSeriesSearchRating(t *testing.T) {
 		}
 	}
 }
+
+func TestSortSeriesSearchByFurtherColumns(t *testing.T) {
+	a, b, c := searchSeries(1, "A"), searchSeries(2, "B"), searchSeries(3, "C")
+	b.Stats.ReadCount, c.Stats.ReadCount = 5, 9
+	b.Metadata.Ratings = map[string]model.Rating{"x": {Votes: 40}, "y": {Votes: 40}}
+	c.Metadata.Ratings = map[string]model.Rating{"x": {Votes: 50}}
+	b.profileName, c.profileName = "small", "Large"
+	for _, tc := range []struct{ by, order, want string }{
+		// a title without a value comes last either way
+		{"readChapters", "", "CBA"}, {"readChapters", "asc", "BCA"},
+		{"votes", "", "BCA"}, {"votes", "asc", "CBA"},
+		{"profile", "", "CBA"}, {"profile", "desc", "BCA"},
+		{"kind", "", "ABC"},
+	} {
+		items := []SeriesResource{c, a, b}
+		sortSeriesSearch(items, tc.by, tc.order)
+		if got := items[0].Title + items[1].Title + items[2].Title; got != tc.want {
+			t.Errorf("%s %q: %s, want %s", tc.by, tc.order, got, tc.want)
+		}
+	}
+}

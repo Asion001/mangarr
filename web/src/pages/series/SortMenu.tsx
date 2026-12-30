@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
 import { IconButton } from "../../components/ui";
 import { ChoiceChip } from "./ChoiceChip";
-import { sortLabel, sorts, type Order, type Sort } from "./LibraryTable";
+import { sortLabel, sorts, type Order, type Sort } from "./librarySort";
 import { providerName } from "./Ratings";
 
 export const voteChoices = ["", "20", "100", "500", "1000"] as const;

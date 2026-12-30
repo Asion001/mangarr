@@ -90,13 +90,16 @@ type SeriesResource struct {
 	// own page, for people who manage requests; others see only themselves).
 	RequestedBy []SeriesRequester `json:"requestedBy,omitempty"`
 	RequestedAt *time.Time        `json:"requestedAt,omitempty"`
-	// Adder is who added the title (its own page only).
+	// Adder is who added the title (its own page, and in search for people
+	// who manage requests).
 	Adder *access.JobRequester `json:"addedBy,omitempty"`
 	// Score is the title's score out of 10 as the library shows it (see
 	// settings.Metadata.LibraryScore); none when it has no ratings.
 	Score *float64 `json:"score,omitempty"`
 	// rankScore is Score as the rating sort weighs it by votes, when set.
 	rankScore *float64
+	// libraryName and profileName are set when a search sorts by them.
+	libraryName, profileName string
 }
 
 type EditionSummary struct {

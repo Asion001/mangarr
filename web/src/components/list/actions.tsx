@@ -22,14 +22,17 @@ export type RowAction = {
   disabled?: boolean;
   /** items make it a menu */
   items?: RowAction[];
+  /** heading: only a title over the actions after it in a menu */
+  heading?: boolean;
 };
 
 function MenuItems({ items, done }: { items: RowAction[]; done: () => void }) {
   const cls = (a: RowAction) => clsx("flex w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-panel-2 focus:bg-panel-2 focus:outline-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0", a.danger ? "text-err" : "text-fg");
   return items.map((a, i) => {
+    if (a.heading) return <div key={i} role="presentation" className={clsx("px-2.5 pb-1 pt-2 text-xs font-semibold text-muted", i > 0 && "mt-1 border-t border-border")}>{a.label}</div>;
     const line = a.danger && i > 0 && !items[i - 1].danger && <div role="separator" className="my-1 border-t border-border" />;
     return (
-      <div key={a.label} role="presentation">
+      <div key={i} role="presentation">
         {line}
         {a.to ? (
           <Link role="menuitem" to={a.to} className={cls(a)} onClick={done}>{a.icon}{a.label}</Link>
@@ -99,13 +102,15 @@ export function SheetActions({ actions, done }: { actions: RowAction[]; done: ()
     <div className="flex flex-col">
       {main?.to && <ButtonLink to={main.to} variant="primary" className="mb-2 h-12! w-full text-base! [&_svg]:size-5" icon={main.icon} onClick={done}>{main.label}</ButtonLink>}
       {main?.run && <Button variant="primary" className="mb-2 h-12! w-full text-base!" disabled={main.disabled} onClick={() => { done(); main.run?.(); }}>{main.icon}{main.label}</Button>}
-      {flat.filter((a) => a !== main).map((a) =>
-        a.to ? (
-          <Link key={a.label} to={a.to} className={cls(a)} onClick={done}>{a.icon}{a.label}</Link>
+      {flat.filter((a) => a !== main).map((a, i) =>
+        a.heading ? (
+          <h3 key={i} className="px-2 pb-1 pt-4 text-sm font-semibold text-muted">{a.label}</h3>
+        ) : a.to ? (
+          <Link key={i} to={a.to} className={cls(a)} onClick={done}>{a.icon}{a.label}</Link>
         ) : a.href ? (
-          <a key={a.label} href={a.href} download className={cls(a)} onClick={done}>{a.icon}{a.label}</a>
+          <a key={i} href={a.href} download className={cls(a)} onClick={done}>{a.icon}{a.label}</a>
         ) : (
-          <button key={a.label} type="button" disabled={a.disabled} className={cls(a)} onClick={() => { done(); a.run?.(); }}>{a.icon}{a.label}</button>
+          <button key={i} type="button" disabled={a.disabled} className={cls(a)} onClick={() => { done(); a.run?.(); }}>{a.icon}{a.label}</button>
         ),
       )}
     </div>

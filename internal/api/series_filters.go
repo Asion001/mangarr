@@ -63,6 +63,13 @@ var (
 			}
 			return listquery.Num(float64(r.Metadata.Year))
 		}},
+		"votes": {kind: listquery.Number, get: func(r *SeriesResource) listquery.Value {
+			n := votes(r.Metadata)
+			if n == 0 {
+				return listquery.Value{}
+			}
+			return listquery.Num(float64(n))
+		}},
 		"chapters": {kind: listquery.Number, get: func(r *SeriesResource) listquery.Value { return listquery.Num(float64(r.Stats.ChapterCount)) }},
 		"missing":  {kind: listquery.Number, get: func(r *SeriesResource) listquery.Value { return listquery.Num(float64(r.Stats.MissingCount)) }},
 		"size":     {kind: listquery.Size, get: func(r *SeriesResource) listquery.Value { return listquery.Num(float64(r.Stats.SizeOnDisk)) }},

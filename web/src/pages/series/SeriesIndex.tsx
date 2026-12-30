@@ -3,21 +3,21 @@ import clsx from "clsx";
 import { useNavigationType } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckSquare, Inbox, Layers, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, Settings2, X } from "lucide-react";
-import { api, unwrap, type Series } from "../../api/client";
-import { usePushCommand, useRootFolders, useSeriesPages, useSeriesSearch } from "../../api/queries";
+import { api, apiUrl, unwrap, type Series } from "../../api/client";
+import { useProfiles, usePushCommand, useRootFolders, useSeriesPages, useSeriesSearch } from "../../api/queries";
 import { ActionButton, SheetActions, type RowAction } from "../../components/list/actions";
-import { Sentinel } from "../../components/list/DataList";
+import { DataList, firstNames, SelectionBar, Sentinel } from "../../components/list/DataList";
 import { FilterPanel, SearchBar } from "../../components/list/filters";
 import { GroupSheet, HeaderMenus } from "../../components/list/settings";
 import { Popover } from "../../components/Popover";
-import { Button, ButtonLink, EmptyState, ErrorBox, Loading, Sheet, Switch } from "../../components/ui";
+import { Button, ButtonLink, EmptyState, ErrorBox, Sheet, Switch } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { t } from "../../lib/i18n/core";
 import { parseQuery, serverQuery, setRules, type FilterField } from "../../lib/listQuery";
-import { useListView } from "../../lib/listView";
+import { useListView, type ListSource } from "../../lib/listView";
 import { useReachable } from "../../lib/offline/connection";
 import { useSavedChapters } from "../../lib/offline/store";
 import { readingListName, readingStatusName, readingStatuses, useReadingLists, type ReadingStatus } from "../../lib/readingLists";
@@ -29,21 +29,23 @@ import { useSettled } from "../../lib/useServerList";
 import { RequestSearch } from "../requests/Requests";
 import { ContinueReading } from "./ContinueReading";
 import { LibraryCards, LibraryCardsLoading } from "./LibraryCards";
-import { libraryColumns, libraryGroupings, serverSort, viewSort } from "./libraryColumns";
-import { defaultColumns, LibraryTable, sorts, type Order, type Sort } from "./LibraryTable";
-import { MassEditBar } from "./Organize";
+import { libraryColumns, libraryGroupings, titleOf } from "./libraryColumns";
+import { serverSort, sorts, viewSort, type Order, type Sort } from "./librarySort";
+import { useMassEdit } from "./Organize";
 import { SetupChecklist } from "./SetupChecklist";
 import { SortMenu, voteChoices, votesNumber } from "./SortMenu";
 import { useLibraryText } from "./useLibraryText";
 
 const stateKey = (name: string) => `mangarr:library:${name}`;
 const pageSize = 48;
+const defaultColumns = ["status", "chapters", "latest", "size", "added"];
+const phoneColumns = ["chapters", "size", "status", "missing"];
 
-/** scrollerOf is what scrolls the page around el: a box, or in a phone's browser tab the page itself. */
-const scrollerOf = (el: HTMLElement) => scrollBox(el) ?? document.scrollingElement!;
+/** scrollerOf is what scrolls the titles inside el: the table's own box, a box around the page, or in a phone's browser tab the page itself. */
+const scrollerOf = (el: HTMLElement) => el.querySelector("[data-scroller]") ?? scrollBox(el) ?? document.scrollingElement!;
 
-/** useKeptPlace puts the page back where it was when someone returns with Back. */
-function useKeptPlace(ready: boolean) {
+/** useKeptPlace puts the page, or the table inside it, back where it was when someone returns with Back. */
+function useKeptPlace(ready: boolean, table: boolean) {
   const back = useNavigationType() === "POP";
   const box = useRef<HTMLDivElement>(null);
   const done = useRef(false);
@@ -54,7 +56,7 @@ function useKeptPlace(ready: boolean) {
     if (place > 0) scrollerOf(box.current).scrollTop = place;
   }, [ready]);
   useEffect(() => {
-    if (!box.current) return;
+    if (!ready || !box.current) return;
     const scroller = scrollerOf(box.current);
     // the page's own scrolling is told to the document
     const says = scroller === document.scrollingElement ? document : scroller;
@@ -65,12 +67,13 @@ function useKeptPlace(ready: boolean) {
       says.removeEventListener("scroll", moved);
       sessionState.set(stateKey("place"), at);
     };
-  }, []);
+  }, [table, ready]);
   return box;
 }
 
 export function SeriesIndex() {
   const { data: roots } = useRootFolders();
+  const { data: profiles } = useProfiles();
   const { editing } = useUIMode();
   const account = useAccount();
   const toast = useToast();
@@ -99,8 +102,9 @@ export function SeriesIndex() {
   const usual = viewSort((sorts as readonly string[]).includes(ui.librarySort ?? "") ? (ui.librarySort as Sort) : "title", "");
   const own = useListView<Series>({
     id: "library",
-    columns: libraryColumns(requests, library),
+    columns: libraryColumns({ edit: manage, requests, library, profiles: new Map((profiles ?? []).map((p) => [p.id, p.name])) }),
     shown: ui.libraryColumns?.length ? ui.libraryColumns : defaultColumns,
+    phoneShown: phoneColumns,
     groupings: libraryGroupings(library),
     usual,
   });
@@ -141,8 +145,7 @@ export function SeriesIndex() {
   const [pageParam, setPageParam] = useListParam("page", "1");
   const page = Math.max(1, Number(pageParam) || 1);
   const setPage = (n: number) => { setPageParam(String(n)); if (box.current) scrollerOf(box.current).scrollTop = 0; };
-  // the table doesn't draw headings between its groups yet
-  const groups = table ? [] : own.groups;
+  const { groups } = own;
 
   // the filters' options come with the answer, so the last one is kept
   const [answer, setAnswer] = useState<{ languages: string[]; genres: string[] }>({ languages: [], genres: [] });
@@ -169,6 +172,7 @@ export function SeriesIndex() {
     ...(requests && (requesters?.length || typed("by")) ? [choice("by", t("Requested by"), [...(requesters ?? []).map((r) => ({ value: r.name, label: r.name })), { value: "none", label: t("Nobody") }])] : []),
     ...(seesOthersLists && (owners?.some((o) => o.id !== account.account?.id) || typed("owner")) ? [choice("owner", t("Whose lists"), (owners ?? []).filter((o) => o.id !== account.account?.id).map((o) => ({ value: ownerName(o), label: ownerName(o) })))] : []),
     number("score", t("Rating"), "number", ">7"),
+    number("votes", t("Votes"), "number", ">100"),
     number("year", t("Year"), "number", ">2015"),
     number("chapters", t("Chapters"), "number", ">50"),
     number("missing", t("Missing"), "number", ">0"),
@@ -201,7 +205,10 @@ export function SeriesIndex() {
     setAnswer({ languages: data.languages ?? [], genres: data.genres ?? [] });
     if (data.requesters) setRequesters(data.requesters);
   }, [data]);
-  const box = useKeptPlace(loaded.length > 0);
+  // until the answer to a new grouping comes, the titles stand under their old headings
+  const grouped = useRef(groups);
+  if (!from.isPlaceholderData) grouped.current = groups;
+  const box = useKeptPlace(loaded.length > 0, table);
 
   // another search, order or grouping starts from the first page
   const start = JSON.stringify(search);
@@ -239,27 +246,31 @@ export function SeriesIndex() {
       const on = !cur.has(s.id);
       const last = lastClicked !== null && lastClicked < list.length ? lastClicked : null;
       const [a, b] = shift && last !== null ? [Math.min(last, idx), Math.max(last, idx)] : [idx, idx];
-      for (let i = a; i <= b; i++) on ? n.set(list[i].id, list[i].title) : n.delete(list[i].id);
+      for (let i = a; i <= b; i++) on ? n.set(list[i].id, titleOf(list[i])) : n.delete(list[i].id);
       return n;
     });
     setLastClicked(idx);
   };
+  /** allMatching finds every title of the search, also on pages not loaded. */
+  const allMatching = async () => {
+    const all: Series[] = [];
+    for (let p = 1; ; p++) {
+      const r = await unwrap(api.GET("/api/v1/series/search", { params: { query: { ...search, page: p, pageSize: 100 } } }));
+      all.push(...r.items);
+      if (r.items.length < 100 || all.length >= r.total) return all;
+    }
+  };
   const selectAllMatching = async () => {
     setSelectingAll(true);
     try {
-      const all = new Map<number, string>();
-      for (let p = 1; ; p++) {
-        const r = await unwrap(api.GET("/api/v1/series/search", { params: { query: { ...search, page: p, pageSize: 100 } } }));
-        r.items.forEach((s) => all.set(s.id, s.title));
-        if (r.items.length < 100 || all.size >= r.total) break;
-      }
-      setSelected(all);
+      setSelected(new Map((await allMatching()).map((s) => [s.id, titleOf(s)])));
     } catch (e) {
       toast.fromError(e);
     } finally {
       setSelectingAll(false);
     }
   };
+  const massEdit = useMassEdit();
 
   // on a computer the filters are a column that stays open, also next time; elsewhere they open over the page
   const { phone, device } = own;
@@ -290,69 +301,157 @@ export function SeriesIndex() {
   const views = [{ id: "posters", label: t("Covers"), icon: <LayoutGrid className="size-4" /> }, { id: "table", label: t("Table"), icon: <List className="size-4" /> }] as const;
   const phoneMenu: RowAction[] = [
     ...(add ? [add] : []),
-    ...(table ? [] : [{ label: t("Group by"), icon: <Layers />, run: () => setSheet("group") }]),
+    ...(table ? [] : [{ label: t("Group by"), icon: <Layers />, run: () => setSheet("group") }]), // a table's menu has its own
     ...views.filter((v) => v.id !== mode).map((v) => ({ label: v.id === "table" ? t("Show as a table") : t("Show as covers"), icon: v.icon, run: () => chooseMode(v.id) })),
-    ...(manage ? [select, check] : []),
+    ...(manage ? (table ? [check] : [select, check]) : []),
   ];
   const round = "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg max-sm:size-11";
   const ofCards = { ...own, config: { ...own.config, columns: own.config.columns.slice(0, 1) } };
-  const ofTable = { ...own, config: { ...own.config, groupings: undefined } };
+
+  const cardActions = selecting && selected.size > 0
+    ? massEdit.actions([...selected.keys()], (gone) => setSelected((cur) => new Map([...cur].filter(([id]) => !gone.includes(id)))))
+    : [];
+
+  const searchBar = <SearchBar phone={phone} fields={fields} text={text} setText={setText} placeholder={phone ? t("Search titles") : undefined} found={data ? countText : undefined} open={panelOpen} onOpen={() => openPanel(!panelOpen)} />;
+  const sortMenu = (
+    <SortMenu
+      sort={sort}
+      order={order}
+      onSort={setSort}
+      requests={requests}
+      score={scoreFrom || (data?.scoreFrom ?? "average")}
+      picked={scoreFrom}
+      providers={data?.scoreProviders ?? []}
+      onScore={setScore}
+      minVotes={minVotes}
+      onMinVotes={setMinVotes}
+      hidden={data?.hiddenByVotes ?? 0}
+    />
+  );
+  const viewSwitch = (
+    <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label={t("View")}>
+      {views.map((v) => <button key={v.id} type="button" aria-pressed={mode === v.id} aria-label={v.label} title={v.label} onClick={() => chooseMode(v.id)} className={clsx("inline-flex h-9.5 w-9 items-center justify-center", mode === v.id ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>{v.icon}</button>)}
+    </div>
+  );
+  const pageButtons = (
+    <>
+      {manage && <button type="button" title={t("Check sources for new chapters now")} aria-label={t("Check now")} onClick={check.run} className={round}><RefreshCw className="size-4" /></button>}
+      {add && <ActionButton action={add} size="md" className="h-10!" />}
+    </>
+  );
+  const votesChip = minVotes && (
+    <span className="inline-flex h-7 items-center gap-1 rounded-full bg-accent/15 pl-3 pr-1 text-xs text-accent-2">
+      {t("At least {count} votes", { count: votesNumber(minVotes) })}
+      <button type="button" onClick={() => setMinVotes("")} aria-label={t("Remove the minimum votes")} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-accent/25"><X className="size-3" /></button>
+    </span>
+  );
+  const nothing = !narrowed ? (
+    account.isAdmin ? <SetupChecklist /> : (
+      <EmptyState title={t("No series yet")}>
+        {account.can(["library.add", "requests.manage"]) ? (
+          <ButtonLink to="/add" variant="primary">{t("Add series")}</ButtonLink>
+        ) : requester ? (
+          <ButtonLink to="/requests?tab=ask" variant="primary" icon={<Inbox className="size-4" />}>{t("Request a title")}</ButtonLink>
+        ) : (
+          t("The library is empty. Ask an admin to add series.")
+        )}
+      </EmptyState>
+    )
+  ) : <EmptyState title={t("No series match these filters")}>{t("Try a shorter title or clear one of the filters.")}</EmptyState>;
+  const filterPanel = panelOpen && <FilterPanel device={device} onClose={() => openPanel(false)} found={countText} fields={fields} common={5} text={text} setText={setText} />;
+  const elsewhere = add && words.length > 1 && page === 1 && (
+    <section aria-labelledby="request-results" className="mt-8">
+      <h2 id="request-results" className="mb-1 text-lg font-semibold">{t("Not in the library?")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {adds ? t("Titles matching “{query}” you can add.", { query: words }) : t("Titles matching “{query}” you can ask for.", { query: words })}
+      </p>
+      <RequestSearch query={words} hideInput add={adds} />
+    </section>
+  );
+
+  if (table) {
+    const source: ListSource<Series> = {
+      rows: list,
+      found: total,
+      total,
+      loading: from.isLoading || !ready,
+      error: from.error,
+      pageSize,
+      more: own.endless && endless.hasNextPage ? () => void (endless.isFetchingNextPage || endless.fetchNextPage()) : undefined,
+      keys: async () => (await allMatching()).map((s) => ({ key: String(s.id), of: titleOf(s) })),
+    };
+    return (
+      <div ref={box}>
+        <h1 className="sr-only">{t("Series")}</h1>
+        <DataList
+          // the sort of a link and the page in the address go before the saved ones
+          view={{ ...own, rowGroups: grouped.current, text, page, setPage, sort: viewSort(sort, order), setSort: (by) => { if (linked) { setSortParam(""); setOrderParam(""); } own.setSort(by); } }}
+          source={source}
+          rowKey={(s) => String(s.id)}
+          label={t("Series")}
+          count={(n) => (n === 1 ? t("1 title") : t("{count} titles", { count: n }))}
+          bar={phone ? searchBar : <>{searchBar}{sortMenu}{viewSwitch}{pageButtons}</>}
+          panel={filterPanel}
+          above={votesChip && <div className="-mt-1 mb-3">{votesChip}</div>}
+          summary={data && (manage ? t("{count}, {size} on disk", { count: countText, size: bytes(data.totalSize) }) : countText)}
+          pageActions={phone ? phoneMenu : []}
+          coverOf={(s) => s.coverUrl && apiUrl(s.coverUrl)}
+          rowTitle={titleOf}
+          rowLink={(s) => `/series/${s.id}`}
+          actions={manage ? (s) => massEdit.rowActions(s.id) : undefined}
+          bulk={manage ? (sel) => massEdit.actions(sel.keys.map(Number), (gone) => sel.drop(gone.map(String))) : undefined}
+          empty={nothing}
+        />
+        {elsewhere}
+        {massEdit.dialogs}
+      </div>
+    );
+  }
 
   return (
-    <div ref={box}>
+    <div ref={box} className={clsx(phone && cardActions.length > 0 && "pb-40")}>
       <h1 className="sr-only">{t("Series")}</h1>
-      <div className="mb-4 flex items-center gap-2 max-sm:gap-1.5">
-        <SearchBar phone={phone} fields={fields} text={text} setText={setText} placeholder={phone ? t("Search titles") : undefined} found={data ? countText : undefined} open={panelOpen} onOpen={() => openPanel(!panelOpen)} />
-        <SortMenu
-          sort={sort}
-          order={order}
-          onSort={setSort}
-          requests={requests}
-          score={scoreFrom || (data?.scoreFrom ?? "average")}
-          picked={scoreFrom}
-          providers={data?.scoreProviders ?? []}
-          onScore={setScore}
-          minVotes={minVotes}
-          onMinVotes={setMinVotes}
-          hidden={data?.hiddenByVotes ?? 0}
+      {cardActions.length > 0 && !phone ? (
+        <SelectionBar
+          count={selected.size}
+          said={firstNames([...selected.values()])}
+          actions={cardActions}
+          clear={() => setSelected(new Map())}
         />
-        {phone ? phoneMenu.length > 0 && (
-          <button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button>
-        ) : (
-          <>
-            <HeaderMenus view={table ? ofTable : ofCards} className="[&>button]:size-10 [&>button]:rounded-lg" />
-            {!table && <button ref={cardButton} type="button" title={t("Card settings")} aria-label={t("Card settings")} aria-expanded={cardMenu} onClick={() => setCardMenu(!cardMenu)} className={clsx(round, cardMenu && "bg-panel-2 text-fg")}><Settings2 className="size-4" /></button>}
-            {cardMenu && !table && (
-              <Popover anchor={cardButton} label={t("Card settings")} onClose={() => setCardMenu(false)} className="w-72 p-4">
-                <h2 className="mb-3 text-sm font-semibold">{t("Card settings")}</h2>
-                <Switch checked={own.endless} onChange={own.setEndless} label={t("Infinite scroll")} />
-                <p className="mt-1.5 text-xs text-muted">{t("More titles load as you scroll, without pages.")}</p>
-              </Popover>
-            )}
-            <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label={t("View")}>
-              {views.map((v) => <button key={v.id} type="button" aria-pressed={mode === v.id} aria-label={v.label} title={v.label} onClick={() => chooseMode(v.id)} className={clsx("inline-flex h-9.5 w-9 items-center justify-center", mode === v.id ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>{v.icon}</button>)}
-            </div>
-            {manage && <Button className="h-10!" aria-pressed={selecting} onClick={select.run}>{t("Select")}</Button>}
-            {manage && <button type="button" title={t("Check sources for new chapters now")} aria-label={t("Check now")} onClick={check.run} className={round}><RefreshCw className="size-4" /></button>}
-            {add && <ActionButton action={add} size="md" className="h-10!" />}
-          </>
-        )}
-      </div>
+      ) : (
+        <div className="mb-4 flex items-center gap-2 max-sm:gap-1.5">
+          {searchBar}
+          {sortMenu}
+          {phone ? phoneMenu.length > 0 && (
+            <button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button>
+          ) : (
+            <>
+              <HeaderMenus view={ofCards} className="[&>button]:size-10 [&>button]:rounded-lg" />
+              <button ref={cardButton} type="button" title={t("Card settings")} aria-label={t("Card settings")} aria-expanded={cardMenu} onClick={() => setCardMenu(!cardMenu)} className={clsx(round, cardMenu && "bg-panel-2 text-fg")}><Settings2 className="size-4" /></button>
+              {cardMenu && (
+                <Popover anchor={cardButton} label={t("Card settings")} onClose={() => setCardMenu(false)} className="w-72 p-4">
+                  <h2 className="mb-3 text-sm font-semibold">{t("Card settings")}</h2>
+                  <Switch checked={own.endless} onChange={own.setEndless} label={t("Infinite scroll")} />
+                  <p className="mt-1.5 text-xs text-muted">{t("More titles load as you scroll, without pages.")}</p>
+                </Popover>
+              )}
+              {viewSwitch}
+              {manage && <Button className="h-10!" aria-pressed={selecting} onClick={select.run}>{t("Select")}</Button>}
+              {pageButtons}
+            </>
+          )}
+        </div>
+      )}
       {sheet === "menu" && <Sheet title={t("Series")} onClose={() => setSheet("")}><SheetActions actions={phoneMenu} done={() => setSheet("")} /></Sheet>}
       {sheet === "group" && <GroupSheet view={own} onClose={() => setSheet("")} />}
       <div className="flex items-start gap-5">
         <div className="min-w-0 flex-1">
           {(minVotes || selecting) && (
             <div className="-mt-1 mb-4 flex flex-wrap items-center gap-2">
-              {minVotes && (
-                <span className="inline-flex h-7 items-center gap-1 rounded-full bg-accent/15 pl-3 pr-1 text-xs text-accent-2">
-                  {t("At least {count} votes", { count: votesNumber(minVotes) })}
-                  <button type="button" onClick={() => setMinVotes("")} aria-label={t("Remove the minimum votes")} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-accent/25"><X className="size-3" /></button>
-                </span>
-              )}
+              {votesChip}
               {selecting && (
                 <span className="ml-auto flex flex-wrap items-center gap-2">
-                  <Button size="sm" onClick={() => setSelected((cur) => new Map([...cur, ...list.map((s) => [s.id, s.title] as [number, string])]))}>{t("All shown")}</Button>
+                  <Button size="sm" onClick={() => setSelected((cur) => new Map([...cur, ...list.map((s) => [s.id, titleOf(s)] as [number, string])]))}>{t("All shown")}</Button>
                   {total > list.length && <Button size="sm" loading={selectingAll} onClick={() => void selectAllMatching()}>{t("Select all {count}", { count: total })}</Button>}
                   <Button size="sm" variant="primary" onClick={stopSelecting}>{t("Done")}</Button>
                 </span>
@@ -362,39 +461,10 @@ export function SeriesIndex() {
           {!narrowed && <ContinueReading />}
           {/* the bar's row is always there so showing it never moves the list; it only shows while a new filter or page loads, not on live refreshes */}
           <div className={clsx("mb-2 h-0.5 overflow-hidden rounded", from.isPlaceholderData ? "bg-panel-2" : "invisible")} aria-hidden={!from.isPlaceholderData}><div className="h-full w-1/3 animate-pulse rounded bg-accent" /></div>
-          {(from.isLoading || !ready) && (table ? <Loading /> : <LibraryCardsLoading />)}
+          {(from.isLoading || !ready) && <LibraryCardsLoading />}
           {from.error && <ErrorBox error={from.error} />}
-          {data && total === 0 && !narrowed && (
-            account.isAdmin ? <SetupChecklist /> : (
-              <EmptyState title={t("No series yet")}>
-                {account.can(["library.add", "requests.manage"]) ? (
-                  <ButtonLink to="/add" variant="primary">{t("Add series")}</ButtonLink>
-                ) : requester ? (
-                  <ButtonLink to="/requests?tab=ask" variant="primary" icon={<Inbox className="size-4" />}>{t("Request a title")}</ButtonLink>
-                ) : (
-                  t("The library is empty. Ask an admin to add series.")
-                )}
-              </EmptyState>
-            )
-          )}
-          {data && total === 0 && narrowed && <EmptyState title={t("No series match these filters")}>{t("Try a shorter title or clear one of the filters.")}</EmptyState>}
-          {list.length > 0 && (table ? (
-            <LibraryTable
-              list={list}
-              columns={own.columns.slice(1).map((c) => c.id)}
-              sort={sort}
-              order={order}
-              onSort={setSort}
-              edit={manage}
-              requests={requests}
-              roots={new Map((roots ?? []).map((root) => [root.id, root.path]))}
-              selecting={selecting}
-              selected={selected}
-              onToggle={toggle}
-            />
-          ) : (
-            <LibraryCards list={list} groups={groups} manage={manage} languages={answer.languages.length > 1} selecting={selecting} selected={selected} onToggle={toggle} />
-          ))}
+          {data && total === 0 && nothing}
+          {list.length > 0 && <LibraryCards list={list} groups={grouped.current} manage={manage} languages={answer.languages.length > 1} selecting={selecting} selected={selected} onToggle={toggle} />}
           {own.endless && endless.hasNextPage && <Sentinel rows={loaded.length} more={() => void (endless.isFetchingNextPage || endless.fetchNextPage())} />}
           {!own.endless && total > pageSize && (
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
@@ -410,32 +480,12 @@ export function SeriesIndex() {
               {t(narrowed ? "{count} matching series · {size} on disk" : "{count} series · {size} on disk", { count: total, size: bytes(data.totalSize) })}
             </p>
           )}
-          {add && words.length > 1 && page === 1 && (
-            <section aria-labelledby="request-results" className="mt-8">
-              <h2 id="request-results" className="mb-1 text-lg font-semibold">{t("Not in the library?")}</h2>
-              <p className="mb-3 text-sm text-muted">
-                {adds ? t("Titles matching “{query}” you can add.", { query: words }) : t("Titles matching “{query}” you can ask for.", { query: words })}
-              </p>
-              <RequestSearch query={words} hideInput add={adds} />
-            </section>
-          )}
+          {elsewhere}
         </div>
-        {panelOpen && (
-          <div className="sticky top-0 flex max-h-[calc(100dvh-3rem)] shrink-0">
-            <FilterPanel device={device} onClose={() => openPanel(false)} found={countText} fields={fields} common={5} text={text} setText={setText} />
-          </div>
-        )}
+        {filterPanel && <div className="sticky top-0 flex max-h-[calc(100dvh-3rem)] shrink-0">{filterPanel}</div>}
       </div>
-      {selecting && selected.size > 0 && (
-        <>
-          <div className="h-20" />
-          <MassEditBar
-            selected={selected}
-            onRemove={(id) => setSelected((cur) => { const n = new Map(cur); n.delete(id); return n; })}
-            onClear={() => setSelected(new Map())}
-          />
-        </>
-      )}
+      {phone && cardActions.length > 0 && <SelectionBar phone count={selected.size} said={firstNames([...selected.values()])} actions={cardActions} />}
+      {massEdit.dialogs}
     </div>
   );
 }

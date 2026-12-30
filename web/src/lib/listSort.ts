@@ -19,6 +19,8 @@ export type Column<T> = {
   className?: string;
   /** badge: on a phone it stands at the right of the row instead of in the line below the name */
   badge?: boolean;
+  /** below: on a phone it is drawn like this in a line of its own under the others, like a row of badges */
+  below?: (row: T) => ReactNode;
   /** tone colors the text on a phone */
   tone?: (row: T) => string | undefined;
   /** alone: the text says what it is by itself, so a phone sheet leaves the label out */

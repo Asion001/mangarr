@@ -18228,10 +18228,10 @@ export interface operations {
     "series-query": {
         parameters: {
             query?: {
-                /** @description Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read) */
+                /** @description Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, votes, year, missing, size, added, read) */
                 q?: string;
                 filter?: "all" | "following" | "monitored" | "missing" | "ongoing" | "completed" | "unread" | "reading";
-                sort?: "title" | "added" | "latest" | "missing" | "size" | "read" | "progress" | "chapters" | "year" | "status" | "requested" | "rating";
+                sort?: "title" | "added" | "latest" | "missing" | "size" | "read" | "progress" | "chapters" | "year" | "status" | "requested" | "rating" | "readChapters" | "inProgress" | "votes" | "sources" | "totalChapters" | "cleaned" | "spaceSaved" | "refreshed" | "kind" | "library" | "profile" | "following";
                 /** @description Sort direction; each sort has its own default */
                 order?: "asc" | "desc";
                 /** @description What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored */

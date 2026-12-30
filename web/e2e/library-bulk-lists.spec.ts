@@ -39,15 +39,15 @@ test('puts the selected series in a status, a list, a new list, and takes them o
 
   await bar.getByRole('button',{name:'Add to list'}).click();
   await page.getByRole('menuitem',{name:'Completed'}).click();
-  await expect(bar.getByText('Mark 2 series as Completed?')).toBeVisible();
-  await bar.getByRole('button',{name:'Apply'}).click();
+  await expect(page.getByRole('dialog').getByText('Mark 2 series as Completed?')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button',{name:'Apply'}).click();
   await expect(page.getByText('Lists updated for 2 titles')).toBeVisible();
 
   await bar.getByRole('button',{name:'Add to list'}).click();
   await page.getByRole('menuitem',{name:'Old picks'}).last().click();
-  await expect(bar.getByText('Take 2 series out of Old picks?')).toBeVisible();
-  await bar.getByRole('button',{name:'Apply'}).click();
-  await expect(bar.getByRole('button',{name:'Apply'})).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByText('Take 2 series out of Old picks?')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button',{name:'Apply'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await bar.getByRole('button',{name:'Add to list'}).click();
   await page.getByRole('menuitem',{name:'New list…'}).click();
