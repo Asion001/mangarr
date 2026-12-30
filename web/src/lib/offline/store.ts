@@ -29,6 +29,9 @@ const PARALLEL = 3;
 /** The account signed in ("user:3"), "" when signed out or not known yet: nothing is saved or shown then. */
 let owner = "";
 
+/** offlineOwner is that account, to take before asking for a chapter and hand to saveChapter. */
+export const offlineOwner = () => owner;
+
 /** chapterCacheName is the cache a chapter saved for an account lives in. Must match chapterCache in public/sw.js. */
 const chapterCacheName = (who: string, id: number) => `${CHAPTER_PREFIX}${who}/${id}`;
 
@@ -164,18 +167,19 @@ const running = new Map<number, Promise<void>>();
 /**
  * saveChapter stores a chapter's details, bounds and every page at `width`.
  * It picks up where an earlier save stopped; saving a chapter that is
- * already saved only upgrades it from "ahead" to "kept".
+ * already saved only upgrades it from "ahead" to "kept". `who` is the
+ * account signed in when the details were asked for: nothing is saved once
+ * that is someone else.
  */
-export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?: AbortSignal): Promise<void> {
-  const who = owner;
-  if (!who) return Promise.resolve();
+export function saveChapter(ch: Chapter, kind: SaveKind, width: number, who: string, signal?: AbortSignal): Promise<void> {
+  if (!who || who !== owner) return Promise.resolve();
   const had = index[ch.id];
   const version = chapterVersion(ch.pages);
   if (had && had.version && had.version !== version && !running.has(ch.id)) {
     // the server's file changed since (a better release, processed pages): save it again, as it was saved
     const again = had.kind === "kept" ? "kept" : kind;
     const at = had.width;
-    return removeChapter(ch.id).then(() => saveChapter(ch, again, at, signal));
+    return removeChapter(ch.id).then(() => saveChapter(ch, again, at, who, signal));
   }
   if (had && kind === "kept" && had.kind !== "kept") patch(ch.id, { kind });
   // saved before versions were kept: take this one as theirs
@@ -185,7 +189,7 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
   if (had) width = had.width;
   // one save per chapter at a time; a stopped one is picked up where it left off
   const busy = running.get(ch.id);
-  if (busy) return busy.catch(() => undefined).then(() => saveChapter(ch, kind, width, signal));
+  if (busy) return busy.catch(() => undefined).then(() => saveChapter(ch, kind, width, who, signal));
   const job = (async () => {
     // ask the browser not to clear saved chapters under storage pressure
     void navigator.storage?.persist?.().catch(() => false);
@@ -209,6 +213,7 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
     await put(cache, url(`api/v1/read/chapters/${ch.id}`), new Blob([JSON.stringify({ ...ch, pageBase: undefined })]), "application/json");
     try {
       const b = await fetchBlob(url(`api/v1/read/chapters/${ch.id}/bounds`), signal);
+      if (owner !== who) return;
       await put(cache, url(`api/v1/read/chapters/${ch.id}/bounds`), b.blob, b.type);
     } catch (err) {
       if (err instanceof Quota) throw err;
@@ -223,6 +228,7 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
         if (signal?.aborted || owner !== who || !index[ch.id]) return;
         const key = url(`api/v1/read/chapters/${ch.id}/pages/${n}`);
         const b = await fetchBlob(url(`api/v1/read/chapters/${ch.id}/pages/${n}`, { w: width }), signal);
+        if (owner !== who) return;
         await put(cache, key, b.blob, b.type, width);
         saved++;
         bytes += b.blob.size;
@@ -238,11 +244,17 @@ export function saveChapter(ch: Chapter, kind: SaveKind, width: number, signal?:
 /** deviceWidth is the width to save at outside the reader: a page filling this screen upright. */
 export const deviceWidth = () => saveWidth(pageWidths, Math.min(window.innerWidth, window.innerHeight * 0.75));
 
+/** refused: this account may not read the chapter, or it is gone. */
+const refused = (r: Response) => r.status === 403 || r.status === 404;
+class Refused extends Error {}
+
 /** saveChapterById saves a chapter on purpose, fetching its details first. */
 export async function saveChapterById(id: number, width = deviceWidth()) {
+  const who = owner;
   const r = await fetch(url(`api/v1/read/chapters/${id}`), { credentials: "same-origin" });
+  if (refused(r)) throw new Refused();
   if (!r.ok) throw new Error(`${r.status}`);
-  await saveChapter((await r.json()) as Chapter, "kept", width);
+  await saveChapter((await r.json()) as Chapter, "kept", width, who);
 }
 
 /** A chapter waiting its turn to be saved on purpose. */
@@ -296,11 +308,14 @@ async function drain() {
     for (let next = queue[0]; next; next = queue[0]) {
       try {
         await saveChapterById(next.id);
-      } catch {
+      } catch (err) {
         if (owner !== who) return;
-        // no server, or out of space: try again later
-        retry = setTimeout(() => void drain(), RETRY_MS);
-        return;
+        if (!(err instanceof Refused)) {
+          // no server, or out of space: try again later
+          retry = setTimeout(() => void drain(), RETRY_MS);
+          return;
+        }
+        // it never will be saved: on to the next one
       }
       if (owner !== who) return;
       writeQueue(queue.filter((q) => q.id !== next.id));
@@ -339,30 +354,26 @@ if (typeof window !== "undefined") {
   });
   // what was still waiting or saving when the page closed carries on, once a service worker answers
   window.addEventListener("online", () => void drain());
+  // the service worker saw another account sign in, maybe in another tab
+  navigator.serviceWorker?.addEventListener("message", (e: MessageEvent) => {
+    const d = e.data as { type?: string; owner?: string } | undefined;
+    if (d?.type === "mangarr:owner" && typeof d.owner === "string") setOfflineOwner(d.owner);
+  });
   navigator.serviceWorker?.addEventListener("controllerchange", () => {
-    tellWorker();
+    // it wasn't there when this page asked who is signed in
+    navigator.serviceWorker.controller?.postMessage({ type: "mangarr:ask-owner" });
     void adopt().then(drain);
   });
   setTimeout(() => void drain(), 2000);
 }
 
-/** Whether the server itself said who is signed in; the service worker is only told then. */
-let confirmed = false;
-function tellWorker() {
-  if (confirmed) navigator.serviceWorker?.controller?.postMessage?.({ type: "mangarr:owner", owner });
-}
-
 /**
  * setOfflineOwner says which account is signed in (accountKey, "" for none),
- * and shows that account's saved chapters. fromServer: the server said so
- * just now, rather than this browser's copy of its last answer.
+ * and shows that account's saved chapters.
  */
-export function setOfflineOwner(next: string, fromServer: boolean) {
-  const changed = next !== owner;
+export function setOfflineOwner(next: string) {
+  if (next === owner) return;
   owner = next;
-  confirmed = fromServer;
-  tellWorker();
-  if (!changed) return;
   index = readIndex();
   queue = readQueue();
   for (const l of listeners) l();
@@ -375,18 +386,16 @@ let adopting = false;
  * adopt takes over chapters saved before they were kept per account. Nothing
  * says whose they were, so the server is asked for each: one this account may
  * read becomes theirs, with their own progress; one it may not is deleted.
+ * The same goes for chapters that were still waiting to be saved.
  */
 async function adopt() {
   const who = owner;
   if (adopting || !who || !offlineReady()) return;
   let old: Index;
+  let waiting: QueuedChapter[];
   try {
-    const raw = localStorage.getItem(INDEX_KEY);
-    if (!raw) return;
-    old = JSON.parse(raw) as Index;
-    const waiting = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as QueuedChapter[];
-    localStorage.removeItem(QUEUE_KEY);
-    if (waiting.length) writeQueue([...queue, ...waiting.filter((w) => !queue.some((q) => q.id === w.id))]);
+    old = JSON.parse(localStorage.getItem(INDEX_KEY) || "{}") as Index;
+    waiting = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as QueuedChapter[];
   } catch {
     return;
   }
@@ -396,9 +405,8 @@ async function adopt() {
       const details = url(`api/v1/read/chapters/${c.id}`);
       const r = await fetch(details, { credentials: "same-origin" });
       if (owner !== who) return;
-      const refused = r.status === 403 || r.status === 404;
       // signed out, or the server is away: the next start tries again
-      if (!r.ok && !refused) return;
+      if (!r.ok && !refused(r)) return;
       const from = CHAPTER_PREFIX + c.id;
       if (r.ok && !index[c.id] && (await caches.has(from))) {
         const [source, target] = [await caches.open(from), await caches.open(chapterCacheName(who, c.id))];
@@ -417,6 +425,14 @@ async function adopt() {
       localStorage.setItem(INDEX_KEY, JSON.stringify(old));
     }
     localStorage.removeItem(INDEX_KEY);
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const q = next;
+      const r = await fetch(url(`api/v1/read/chapters/${q.id}`), { credentials: "same-origin" });
+      if (owner !== who || (!r.ok && !refused(r))) return;
+      if (r.ok && !queue.some((w) => w.id === q.id)) writeQueue([...queue, q]);
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(waiting));
+    }
+    localStorage.removeItem(QUEUE_KEY);
   } catch {
     // no server, or out of space: the next start tries again
   } finally {

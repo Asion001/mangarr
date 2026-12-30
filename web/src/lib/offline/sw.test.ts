@@ -202,6 +202,17 @@ describe("service worker", () => {
     expect(sent).toEqual([1]);
   });
 
+  test("progress kept without saying whose it was isn't sent as this account's", async () => {
+    const stored: Record<string, Entry> = {
+      "mangarr-outbox-v1": new Map([[`${scope}__outbox/1`, new Response('{"page":2}', { headers: { "x-url": `${scope}api/v1/read/chapters/7/progress`, "x-method": "PUT" } })]]),
+    };
+    let asked = 0;
+    const { flush } = load(async () => (asked++, new Response("{}")), stored);
+    await flush();
+    expect(asked).toBe(0);
+    expect(stored["mangarr-outbox-v1"].size).toBe(0);
+  });
+
   test("an answer that arrives after someone else signed in isn't kept", async () => {
     const stored: Record<string, Entry> = {};
     let release = () => {};

@@ -7,24 +7,29 @@ afterEach(() => {
   vi.resetModules();
 });
 
-test("each account has its own saved chapters, and the service worker is told whose turn it is", async () => {
+test("each account has its own saved chapters", async () => {
   const chapter = (id: number) => ({ [id]: { id, seriesId: 1, seriesTitle: "", number: String(id), kind: "kept", pages: 1, saved: 1, bytes: 1, width: 0, at: 0 } });
   const kept = new Map([["mangarr.offline.v1:user:1", JSON.stringify(chapter(7))], ["mangarr.offline.v1:user:2", JSON.stringify(chapter(8))]]);
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  const told: string[] = [];
-  vi.stubGlobal("navigator", { serviceWorker: { controller: { postMessage: (m: { owner: string }) => told.push(m.owner) }, addEventListener: () => undefined } });
-  const { savedChapters, setOfflineOwner } = await import("./store");
+  vi.stubGlobal("navigator", { serviceWorker: { addEventListener: () => undefined } });
+  const { saveChapter, savedChapters, setOfflineOwner } = await import("./store");
   const ids = () => Object.keys(savedChapters());
 
   expect(ids()).toEqual([]);
-  setOfflineOwner("user:1", true);
+  setOfflineOwner("user:1");
   expect(ids()).toEqual(["7"]);
-  setOfflineOwner("user:2", true);
+  setOfflineOwner("user:2");
   expect(ids()).toEqual(["8"]);
-  setOfflineOwner("", true);
+  setOfflineOwner("");
   expect(ids()).toEqual([]);
-  // this browser's own copy of an old answer isn't the server's word
-  setOfflineOwner("user:1", false);
+  setOfflineOwner("user:1");
   expect(ids()).toEqual(["7"]);
-  expect(told).toEqual(["user:1", "user:2", ""]);
+
+  // details asked for as user 1 that arrive once user 2 is signed in aren't saved for either
+  const open = vi.fn();
+  vi.stubGlobal("caches", { open });
+  setOfflineOwner("user:2");
+  await saveChapter({ id: 9, seriesId: 1, seriesTitle: "", number: "9", pages: [] } as unknown as Parameters<typeof saveChapter>[0], "kept", 720, "user:1");
+  expect(ids()).toEqual(["8"]);
+  expect(open).not.toHaveBeenCalled();
 });

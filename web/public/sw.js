@@ -59,6 +59,15 @@ async function setOwner(next) {
   queued = true; // progress this account left behind earlier can go now
   await Promise.all([REMEMBERED, COVERS, SOUNDS].map((name) => caches.delete(name)));
   await (await caches.open(OWNER)).put(OWNER_KEY, new Response(next));
+  // every open tab, also one that signed in as someone else earlier
+  if (typeof self !== "undefined" && self.clients) (await self.clients.matchAll()).forEach((c) => c.postMessage({ type: "mangarr:owner", owner: next }));
+}
+
+/** askOwner asks the server who is signed in, for a page that asked before this worker answered for it. */
+async function askOwner(scope) {
+  const r = await fetch(new URL("api/v1/auth/status", scope).href, { credentials: "same-origin", cache: "no-store" });
+  const status = r.ok ? await r.json() : null;
+  if (status && typeof status.authenticated === "boolean") await setOwner(ownerOf(status));
 }
 
 /** route sorts a request path (below the app's base) into what answers it. */
@@ -296,8 +305,14 @@ function flush() {
     const cache = await caches.open(OUTBOX);
     const who = (await owner()) ?? "";
     for (const item of await outboxItems()) {
-      // kept by a version that didn't note whose it was (null): sent as it would have been
-      if (item.owner !== null && item.owner !== who) continue;
+      // kept by a version that didn't note whose it was. That one sent what it
+      // could as soon as the server answered, so what is left waited for a
+      // sign-in and may be anyone's: it isn't sent as this account's
+      if (item.owner === null) {
+        await cache.delete(item.key);
+        continue;
+      }
+      if (item.owner !== who) continue;
       if (((await owner()) ?? "") !== who) return;
       let r;
       try {
@@ -471,9 +486,9 @@ if (typeof self !== "undefined" && typeof self.registration !== "undefined") {
       })(),
     );
   });
-  // a page that asked who is signed in before this worker answered for it (its first visit)
+  // a page only says that it's there: who is signed in is the server's to say
   self.addEventListener("message", (event) => {
-    if (event.data?.type === "mangarr:owner" && typeof event.data.owner === "string") event.waitUntil(setOwner(event.data.owner));
+    if (event.data?.type === "mangarr:ask-owner") event.waitUntil(askOwner(self.registration.scope).catch(() => undefined));
   });
   self.addEventListener("fetch", (event) => {
     const r = handle(event.request, self.registration.scope);

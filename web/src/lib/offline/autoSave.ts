@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { apiUrl, type S } from "../../api/client";
-import { deviceWidth, offlineReady, removeChapter, roomAhead, saveChapter, savedChapters } from "./store";
+import { deviceWidth, offlineOwner, offlineReady, removeChapter, roomAhead, saveChapter, savedChapters } from "./store";
 import { readSince } from "./plan";
 
 /**
@@ -71,11 +71,14 @@ export async function autoSave(now = false) {
   const count = autoSaveCount();
   if (!count || running || !offlineReady() || metered()) return;
   if (!now && Date.now() - last < EVERY_MS) return;
+  const who = offlineOwner();
+  if (!who) return;
   running = true;
   last = Date.now();
   try {
     const shelf = await getJSON<S["Shelf"]>("api/v1/reading/shelf", { limit: TITLES });
     for (const item of shelf?.items ?? []) {
+      if (offlineOwner() !== who) return;
       // read since (here or on another device): no longer needed
       for (const id of readSince(savedChapters(), item.seriesId, item.next.number)) await removeChapter(id);
       let id = item.next.available ? item.next.chapterId : 0;
@@ -85,7 +88,7 @@ export async function autoSave(now = false) {
         if (!ch || !ch.downloaded) break;
         // the storage limit is reached: wait until some are read
         if (!roomAhead(ch.id)) return;
-        await saveChapter(ch, "ahead", deviceWidth());
+        await saveChapter(ch, "ahead", deviceWidth(), who);
         id = ch.next?.id ?? 0;
       }
     }

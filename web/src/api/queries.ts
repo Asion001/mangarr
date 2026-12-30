@@ -24,12 +24,12 @@ export const useAuthStatus = () =>
         const status = await fetchAuthStatus();
         if (status.authenticated) saveCopy("auth", "", status);
         else forgetCopy("auth");
-        setOfflineOwner(status.authenticated ? accountKey(status.account) : "", true);
+        setOfflineOwner(status.authenticated ? accountKey(status.account) : "");
         return status;
       } catch (err) {
         const kept = unreachable(err) ? readCopy<Awaited<ReturnType<typeof fetchAuthStatus>>>("auth", "") : undefined;
         if (kept) {
-          setOfflineOwner(accountKey(kept.account), false);
+          setOfflineOwner(accountKey(kept.account));
           return kept;
         }
         throw err;

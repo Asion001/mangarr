@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { S } from "../../api/client";
-import { offlineReady, readKept, removeChapter, removeRead, roomAhead, saveChapter, savedChapters, staleAhead } from "../../lib/offline/store";
+import { offlineOwner, offlineReady, readKept, removeChapter, removeRead, roomAhead, saveChapter, savedChapters, staleAhead } from "../../lib/offline/store";
 import { readSince } from "../../lib/offline/plan";
 import { autoSaveCount } from "../../lib/offline/autoSave";
 import { chapterQuery } from "./query";
@@ -27,13 +27,14 @@ export function useSaveAhead(ch: S["ReadChapter"] | null | undefined, setting: n
     }
     const stop = new AbortController();
     const signal = stop.signal;
+    const who = offlineOwner();
     void (async () => {
       const keep = new Set([ch.id]);
       if (!roomAhead(ch.id)) for (const id of readSince(savedChapters(), ch.seriesId, ch.number)) await removeChapter(id);
       if (!roomAhead(ch.id)) return;
-      await saveChapter(ch, "ahead", width, signal);
+      await saveChapter(ch, "ahead", width, who, signal);
       let next = ch.next;
-      for (let i = 0; i < count && next && !signal.aborted; i++) {
+      for (let i = 0; i < count && next && !signal.aborted && offlineOwner() === who; i++) {
         const nc = await qc.fetchQuery(chapterQuery(next.id));
         keep.add(nc.id);
         if (!roomAhead(nc.id)) {
@@ -41,11 +42,11 @@ export function useSaveAhead(ch: S["ReadChapter"] | null | undefined, setting: n
           for (const id of readSince(savedChapters(), ch.seriesId, ch.number)) await removeChapter(id);
           if (!roomAhead(nc.id)) return;
         }
-        await saveChapter(nc, "ahead", width, signal);
+        await saveChapter(nc, "ahead", width, who, signal);
         next = nc.next;
       }
       // only once everything ahead is saved: offline, nothing is removed
-      if (signal.aborted) return;
+      if (signal.aborted || offlineOwner() !== who) return;
       for (const id of staleAhead(savedChapters(), ch.seriesId, keep)) await removeChapter(id);
     })().catch(() => undefined);
     return () => stop.abort();
