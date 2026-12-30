@@ -1,9 +1,10 @@
 import { t } from "../../lib/i18n/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { checkServer, isServerDown, onServerBack, useServerDown } from "../../lib/connection";
 import { Spinner } from "../../components/ui";
 import { isSaved, pageWidths } from "../../lib/offline/store";
+import { useDrawn } from "./drawn";
 
 /** Dims are a page's size and the box inside its borders (source pixels). */
 export type Dims = { width: number; height: number; x: number; y: number; w: number; h: number; measured?: boolean };
@@ -179,6 +180,7 @@ export function PageImage({
   onNatural,
   onPlaceholderNatural,
   eager = false,
+  drawn = false,
   placeholder,
 }: {
   src: string;
@@ -191,15 +193,21 @@ export function PageImage({
   onNatural?: (w: number, h: number) => void;
   onPlaceholderNatural?: (w: number, h: number) => void;
   eager?: boolean;
+  /** Hold the page fully drawn, ready to scroll in (see drawn.ts). */
+  drawn?: boolean;
   /** placeholder is a small copy shown until the page itself is decoded. */
   placeholder?: string;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
   // after a retry the page fades in over its placeholder instead of popping in
   const [retried, setRetried] = useState(false);
   const box = boxOf(dims, crop, sidesOnly, half);
   const down = useServerDown();
+  // drawn as wide as the whole image shows, in real pixels, and no wider than it is
+  const drawWidth = drawn && loaded && !failed && size.w ? Math.min(size.w, Math.round((box && dims && crop ? (width * dims.width) / box.w : width) * (window.devicePixelRatio || 1))) : 0;
+  const canvases = useDrawn(src, drawWidth, drawWidth && Math.round((drawWidth * size.h) / size.w));
   // A page that didn't come (mangarr restarting, a dropped connection) is
   // asked for again: as soon as the server answers, and a few times on its
   // own; after that the button below is the way.
@@ -221,6 +229,7 @@ export function PageImage({
   }, [failed]);
   const load = (e: React.SyntheticEvent<HTMLImageElement>) => {
     setLoaded(true);
+    setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
     tries.current = 0;
     onNatural?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
   };
@@ -275,6 +284,7 @@ export function PageImage({
       onLoad={(e) => onPlaceholderNatural?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
     />
   );
+  const over = canvases && <Drawn canvases={canvases} style={transformed ?? { position: "absolute", inset: 0 }} />;
   if (!box || !dims || (!crop && !half)) {
     if (!blur) return <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", ...fade }} className="select-none" />;
     return (
@@ -282,6 +292,7 @@ export function PageImage({
       <div style={{ width, height, overflow: "hidden", position: "relative", transition: "height 0.3s ease" }}>
         {blur}
         <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", position: "relative", ...fade }} className="select-none" />
+        {over}
       </div>
     );
   }
@@ -293,8 +304,20 @@ export function PageImage({
         className="select-none"
         style={{ ...transformed, ...fade }}
       />
+      {over}
     </div>
   );
+}
+
+/** Drawn lays a page's canvases over its image. */
+function Drawn({ canvases, style }: { canvases: HTMLCanvasElement[]; style: React.CSSProperties }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    el?.replaceChildren(...canvases);
+    return () => el?.replaceChildren();
+  }, [canvases]);
+  return <div ref={box} aria-hidden data-drawn className="pointer-events-none" style={style} />;
 }
 
 /** useViewport is the window's size, kept up to date. */
