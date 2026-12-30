@@ -2,10 +2,13 @@ import { t } from "../../lib/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
+import { Check, Search, X } from "lucide-react";
 import { api, unwrap, type Catalog, type S } from "../../api/client";
 import { followCommand, useCatalogs } from "../../api/queries";
+import { DataList } from "../../components/list/DataList";
 import { Badge, Button, ErrorBox, Input, Modal, Progress } from "../../components/ui";
 import { languageMatches, languageName } from "../../lib/format";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
 import { SourceSearchModal } from "./SourceSearch";
 
@@ -126,6 +129,25 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
   const willApply = results.filter((r) => checked.has(r.seriesId) && rowState(r) !== "skipped");
   const verb = { add: t("will be added"), replace: t("will be replaced"), remove: t("will be removed"), enable: t("will be turned on"), disable: t("will be turned off") }[action];
 
+  const included = (r: Result) => checked.has(r.seriesId) && rowState(r) !== "skipped";
+  const include = (r: Result) => setChecked((cur) => { const n = new Set(cur); if (!n.delete(r.seriesId)) n.add(r.seriesId); return n; });
+  const matched = (r: Result) => (rowState(r) === "skipped" ? r.reason ?? "" : picks.get(r.seriesId)?.title ?? r.match ?? "");
+  const columns: Column<Result>[] = [
+    { id: "title", label: t("Title"), text: (r) => r.title, sort: (r) => r.title.toLowerCase() },
+    {
+      id: "match", label: t("Match"), text: matched, sort: (r) => matched(r).toLowerCase(),
+      cell: (r) => rowState(r) === "skipped" ? <span className="text-muted">{r.reason}</span> : <>{matched(r)}{r.current && <span className="block text-xs text-muted">{t("instead of “{title}”", { title: r.current })}</span>}</>,
+    },
+    {
+      id: "score", label: t("Score"), badge: true, desc: true, sort: (r) => r.score,
+      text: (r) => (rowState(r) === "picked" ? t("picked") : r.score ? `${Math.round(r.score * 100)}%` : ""),
+      cell: (r) => rowState(r) === "picked" ? <Badge tone="info">{t("picked")}</Badge> : r.score ? <Badge tone={r.score >= sure ? "ok" : r.score >= 0.7 ? "warn" : "err"}>{Math.round(r.score * 100)}%</Badge> : null,
+    },
+    { id: "included", label: t("Include"), text: (r) => (rowState(r) === "skipped" ? "" : included(r) ? t("included") : t("left out")), sort: (r) => (included(r) ? 0 : 1) },
+  ];
+  const view = useListView({ id: "bulk-sources", param: "", columns, shown: ["match", "score"], phoneShown: ["included", "match", "score"] });
+  const source = useLocalList(view, { rows: results, rowKey: (r) => String(r.seriesId) });
+
   const apply = async () => {
     const [moduleId, sourceId] = target.split(/:(.*)/s);
     const [fromModuleId, fromSourceId] = from.split(/:(.*)/s);
@@ -203,49 +225,24 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
               <span className="ml-auto text-xs text-muted">{t("Checked {done} of {total}", { done: results.length, total: ids.length })}</span>
             </div>
             {checking && <Progress value={(100 * results.length) / Math.max(1, ids.length)} />}
-            <div className="max-h-80 overflow-y-auto rounded-md border border-border">
-              <table className="w-full text-sm">
-                <tbody>
-                  {results.map((r) => {
-                    const st = rowState(r);
-                    const p = picks.get(r.seriesId);
-                    return (
-                      <tr key={r.seriesId} className={clsx("border-b border-border last:border-0", st === "skipped" && "opacity-70")}>
-                        <td className="w-8 px-3 py-2">
-                          <input
-                            type="checkbox"
-                            aria-label={t("Include {title}", { title: r.title })}
-                            disabled={st === "skipped"}
-                            checked={checked.has(r.seriesId) && st !== "skipped"}
-                            onChange={() => setChecked((cur) => { const n = new Set(cur); if (n.has(r.seriesId)) n.delete(r.seriesId); else n.add(r.seriesId); return n; })}
-                          />
-                        </td>
-                        <td className="px-2 py-2 font-medium">{r.title}</td>
-                        <td className="px-2 py-2">
-                          {st === "skipped" ? (
-                            <span className="text-muted">{r.reason}</span>
-                          ) : (
-                            <span className="flex flex-col">
-                              <span>{p?.title ?? r.match}</span>
-                              {r.current && <span className="text-xs text-muted">{t("instead of “{title}”", { title: r.current })}</span>}
-                            </span>
-                          )}
-                        </td>
-                        <td className="w-20 px-2 py-2">
-                          {st === "picked" ? <Badge tone="info">{t("picked")}</Badge> : r.score ? <Badge tone={r.score >= sure ? "ok" : r.score >= 0.7 ? "warn" : "err"}>{Math.round(r.score * 100)}%</Badge> : null}
-                        </td>
-                        <td className="w-24 px-3 py-2 text-right">
-                          {needsTo && toCatalog && (st === "skipped" ? /no confident match/.test(r.reason ?? "") : true) && (
-                            <Button size="sm" onClick={() => setSearchFor(r)}>{st === "skipped" ? t("Search…") : t("Change…")}</Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {results.length === 0 && checking && <p className="p-3 text-sm text-muted">{t("Looking up each series…")}</p>}
-            </div>
+            {results.length === 0 && checking ? <p className="p-3 text-sm text-muted">{t("Looking up each series…")}</p> : (
+              <DataList
+                view={view}
+                source={source}
+                rowKey={(r) => String(r.seriesId)}
+                label={t("Review")}
+                count={(n) => t("{count} series", { count: n })}
+                search={false}
+                fill={false}
+                coverOf={(r) => r.seriesId}
+                lead={{ label: t("Include"), cell: (r) => <input type="checkbox" className="block size-4 accent-(--color-accent)" aria-label={t("Include {title}", { title: r.title })} disabled={rowState(r) === "skipped"} checked={included(r)} onChange={() => include(r)} /> }}
+                actions={(r) => [
+                  ...(view.phone && rowState(r) !== "skipped" ? [{ label: included(r) ? t("Leave out") : t("Include"), icon: included(r) ? <X /> : <Check />, run: () => include(r) }] : []),
+                  ...(needsTo && toCatalog && (rowState(r) !== "skipped" || /no confident match/.test(r.reason ?? "")) ? [{ label: rowState(r) === "skipped" ? t("Search…") : t("Change…"), icon: <Search />, main: true, run: () => setSearchFor(r) }] : []),
+                ]}
+                empty={null}
+              />
+            )}
           </section>
         )}
       </div>

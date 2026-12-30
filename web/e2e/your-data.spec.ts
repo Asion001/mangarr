@@ -60,6 +60,24 @@ test('imports your data after a review of what matches here',async({page})=>{
   expect(sent.body.data.user).toBe('anna');
 });
 
+test('a phone changes a match in the row\'s sheet',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await mockAccount(page);
+  await page.goto('/account');
+  const card=page.locator('section',{has:page.getByRole('heading',{name:'Your data',exact:true})});
+  await card.locator('input[type=file]').first().setInputFiles({name:'data.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+  const dialog=page.getByRole('dialog',{name:'Import your data'});
+  const row=dialog.locator('[data-row]').filter({hasText:'Kaguya-sama'});
+  await page.screenshot({path:info.outputPath('review.png')});
+  await row.click();
+  const sheet=page.getByRole('dialog',{name:'Kaguya-sama'});
+  await sheet.getByRole('button',{name:'Change'}).click();
+  await page.screenshot({path:info.outputPath('sheet.png')});
+  await sheet.getByRole('combobox',{name:'Series on this server'}).selectOption('0');
+  await sheet.getByRole('button',{name:'Close'}).click();
+  await expect(row).toContainText('Not imported');
+});
+
 test('says so when the file is not an export',async({page})=>{
   await mockAccount(page);
   await page.goto('/account');

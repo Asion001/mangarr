@@ -668,7 +668,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
         </div>
       )}
       <div className="mb-3 flex items-center gap-2">
-        {p.bar || <span className="min-w-0 flex-1">{section && <><h2 className="font-semibold">{section.title}</h2>{section.note && <span className="text-sm text-muted">{section.note}</span>}</>}</span>}
+        {p.bar || <span className="min-w-0 flex-1">{section && <h2 className="font-semibold">{section.title}</h2>}{(section ? section.note : p.intro ?? count(source.found)) && <span className="text-sm text-muted">{section ? section.note : p.intro ?? count(source.found)}</span>}</span>}
         {bulk && !selecting && source.found > 0 && <button type="button" className={phoneButton} onClick={() => p.setSelecting(true)}>{t("Select")}</button>}
         {dots}
       </div>

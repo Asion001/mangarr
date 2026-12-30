@@ -81,7 +81,7 @@ export function Popover({ anchor, onClose, children, className, label, role = "d
     };
   }, [anchor, role]);
   return createPortal(
-    <div ref={box} role={role} aria-label={label} tabIndex={-1} style={at ?? { top: 0, right: 0, visibility: "hidden" }} className={clsx("fixed z-40 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-panel shadow-2xl outline-none", className)}>
+    <div ref={box} role={role} aria-label={label} tabIndex={-1} style={at ?? { top: 0, right: 0, visibility: "hidden" }} className={clsx("fixed z-[60] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-panel shadow-2xl outline-none", className)}>
       {children}
     </div>,
     document.body,

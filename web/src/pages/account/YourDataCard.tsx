@@ -6,13 +6,16 @@ import { FileUp, Upload } from "lucide-react";
 import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
+import { DataList } from "../../components/list/DataList";
 import { Badge, Button, Card, DownloadLink, ErrorBox, Field, Input, Modal, SecretInput, Select } from "../../components/ui";
 import { useAccount } from "../../lib/account";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
 import { readingStatusName, type ReadingStatus } from "../../lib/readingLists";
 
 type Export = components["schemas"]["Export"];
 type Options = components["schemas"]["DataImportOptions"];
+type Match = components["schemas"]["DataTitleMatch"];
 
 const n = (v: number) => v.toLocaleString();
 
@@ -184,6 +187,56 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
   const canAsk = !!from && account?.kind === "user" && can(["requests.create"]);
   const ask = canAsk ? matches.filter((m) => !m.seriesId && !(m.index in picked) && !noAsk[m.index]).map((m) => m.index) : [];
   const shown = matches.filter((m) => (filter === "title" ? m.by === "title" : filter === "missing" ? !m.seriesId : true));
+  const readText = (m: Match) => (m.reached && m.reached.chapter >= 0 ? t("ch. {n}", { n: m.reached.chapter }) + (m.reached.page ? ", " + t("p. {n}", { n: m.reached.page }) : "") : m.reached ? t("started") : n(m.read));
+  const kept = (m: Match) => [m.status && readingStatusName(m.status as ReadingStatus), m.favorite && t("Favorites"), ...(m.lists ?? [])].filter(Boolean).join(", ");
+  // the title here a row goes to, and changing it
+  const here = (m: Match) => (
+    <>
+                      {changing === m.index ? (
+                        <Select
+                          aria-label={t("Series on this server")}
+                          value={String(m.seriesId)}
+                          onChange={(e) => {
+                            setPicked({ ...picked, [m.index]: Number(e.target.value) });
+                            setChanging(null);
+                          }}
+                        >
+                          <option value="0">{t("Don't import")}</option>
+                          {(series.data ?? []).map((s) => (
+                            <option key={s.id} value={s.id}>{s.title}</option>
+                          ))}
+                        </Select>
+                      ) : m.seriesId ? (
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {m.seriesTitle}
+                          <Badge tone={m.by === "title" ? "default" : m.by === "id" ? "info" : "ok"}>
+                            {m.by === "source" ? t("source") : m.by === "id" ? t("id") : m.by === "picked" ? t("picked") : t("title")}
+                          </Badge>
+                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Change")}</button>
+                        </span>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-1.5 text-warn">
+                          {m.index in picked ? t("Not imported") : t("Not on this server")}
+                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Pick")}</button>
+                          {canAsk && !(m.index in picked) ? (
+                            <label className="flex items-center gap-1 text-xs text-fg">
+                              <input type="checkbox" className="size-3.5 accent-primary" checked={!noAsk[m.index]} onChange={(e) => setNoAsk({ ...noAsk, [m.index]: !e.target.checked })} />
+                              {t("Ask for it")}
+                            </label>
+                          ) : can(["requests.create", "requests.manage"]) && (
+                            <Link to="/requests" className="text-xs text-accent-2 hover:underline">{t("Request it")}</Link>
+                          )}
+                        </span>
+                      )}
+    </>
+  );
+  const columns: Column<Match>[] = [
+    { id: "title", label: t("In the file"), text: (m) => m.title, sort: (m) => m.title.toLowerCase(), cell: (m) => <>{m.title}{kept(m) && <span className="block text-xs font-normal text-muted">{kept(m)}</span>}</> },
+    { id: "here", label: t("On this server"), text: (m) => m.seriesTitle || (m.index in picked ? t("Not imported") : t("Not on this server")), sort: (m) => m.seriesTitle?.toLowerCase(), cell: here, tone: (m) => (m.seriesId ? undefined : "text-warn") },
+    { id: "read", label: t("Read"), text: (m) => (m.reached ? readText(m) : m.read === 1 ? t("1 chapter") : t("{count} chapters", { count: n(m.read) })), cell: readText, sort: (m) => Math.max(m.read, m.reached?.chapter ?? 0), desc: true, right: true, className: "whitespace-nowrap" },
+  ];
+  const view = useListView({ id: "data-import", param: "", columns, shown: ["here", "read"] });
+  const source = useLocalList(view, { rows: shown, rowKey: (m) => String(m.index), loading: preview.isLoading });
   const run = async () => {
     setImporting(true);
     try {
@@ -239,8 +292,8 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
           {tile(count("title"), t("same title"))}
           {tile(missing, t("not on this server"), missing > 0)}
         </div>
-        <div className="overflow-hidden rounded-md border border-border">
-          <div role="tablist" aria-label={t("Show")} className="flex gap-1 border-b border-border bg-panel-2 p-1.5">
+        <div>
+          <div role="tablist" aria-label={t("Show")} className="mb-2 flex flex-wrap gap-1">
             {(
               [
                 ["all", t("All {count}", { count: n(matches.length) })],
@@ -253,72 +306,17 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
               </button>
             ))}
           </div>
-          <div className="max-h-72 overflow-y-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="px-3 py-1.5 font-medium">{t("In the file")}</th>
-                  <th className="px-3 py-1.5 font-medium">{t("On this server")}</th>
-                  <th className="px-3 py-1.5 text-right font-medium">{t("Read")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((m) => (
-                  <tr key={m.index} className="border-t border-border">
-                    <td className="px-3 py-2">
-                      {m.title}
-                      {(m.status || m.favorite || (m.lists ?? []).length > 0) && (
-                        <div className="text-xs text-muted">
-                          {[m.status && readingStatusName(m.status as ReadingStatus), m.favorite && t("Favorites"), ...(m.lists ?? [])].filter(Boolean).join(", ")}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {changing === m.index ? (
-                        <Select
-                          aria-label={t("Series on this server")}
-                          value={String(m.seriesId)}
-                          onChange={(e) => {
-                            setPicked({ ...picked, [m.index]: Number(e.target.value) });
-                            setChanging(null);
-                          }}
-                        >
-                          <option value="0">{t("Don't import")}</option>
-                          {(series.data ?? []).map((s) => (
-                            <option key={s.id} value={s.id}>{s.title}</option>
-                          ))}
-                        </Select>
-                      ) : m.seriesId ? (
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          {m.seriesTitle}
-                          <Badge tone={m.by === "title" ? "default" : m.by === "id" ? "info" : "ok"}>
-                            {m.by === "source" ? t("source") : m.by === "id" ? t("id") : m.by === "picked" ? t("picked") : t("title")}
-                          </Badge>
-                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Change")}</button>
-                        </span>
-                      ) : (
-                        <span className="flex flex-wrap items-center gap-1.5 text-warn">
-                          {m.index in picked ? t("Not imported") : t("Not on this server")}
-                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Pick")}</button>
-                          {canAsk && !(m.index in picked) ? (
-                            <label className="flex items-center gap-1 text-xs text-fg">
-                              <input type="checkbox" className="size-3.5 accent-primary" checked={!noAsk[m.index]} onChange={(e) => setNoAsk({ ...noAsk, [m.index]: !e.target.checked })} />
-                              {t("Ask for it")}
-                            </label>
-                          ) : can(["requests.create", "requests.manage"]) && (
-                            <Link to="/requests" className="text-xs text-accent-2 hover:underline">{t("Request it")}</Link>
-                          )}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {m.reached && m.reached.chapter >= 0 ? t("ch. {n}", { n: m.reached.chapter }) + (m.reached.page ? ", " + t("p. {n}", { n: m.reached.page }) : "") : m.reached ? t("started") : n(m.read)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataList
+            view={view}
+            source={source}
+            rowKey={(m) => String(m.index)}
+            label={t("In the file")}
+            count={(c) => t("{count} titles", { count: n(c) })}
+            search={false}
+            fill={false}
+            rowSheet={(m) => <div className="p-4 text-base">{here(m)}</div>}
+            empty={null}
+          />
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="pb-1.5 font-medium">{t("Import")}</legend>
