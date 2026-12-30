@@ -16166,5 +16166,17 @@
   "Drag to change the width, double-click to fit": {
     "ru": "Потяните, чтобы изменить ширину; двойной щелчок — по содержимому",
     "uk": "Потягніть, щоб змінити ширину; подвійний клік — за вмістом"
+  },
+  "Chapters {from} to {to}": {
+    "ru": "Главы {from}–{to}",
+    "uk": "Розділи {from}–{to}"
+  },
+  "Chapters of {title}": {
+    "ru": "Главы: {title}",
+    "uk": "Розділи: {title}"
+  },
+  "Show {count} more": {
+    "ru": "Показать ещё {count}",
+    "uk": "Показати ще {count}"
   }
 }

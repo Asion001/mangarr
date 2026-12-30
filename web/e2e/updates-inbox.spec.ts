@@ -72,7 +72,7 @@ test('a long list scrolls in one place, not in the page behind it as well',async
  await page.route('**/api/v1/**',async route=>{
   const p=new URL(route.request().url()).pathname;
   if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,account:{kind:'user',id:2,username:'reader',permissions:[]}}});
-  if(p.endsWith('/updates'))return route.fulfill({json:{items:Array.from({length:50},(_,i)=>item(50-i,false,'2026-10-20T10:00:00Z',`Title ${i}`)),total:50,page:1,pageSize:50,unseen:50}});
+  if(p.endsWith('/updates'))return route.fulfill({json:{items:Array.from({length:50},(_,i)=>({...item(50-i,false,'2026-10-20T10:00:00Z',`Title ${i}`),seriesId:i+1})),total:50,page:1,pageSize:50,unseen:50}});
   return route.fulfill({json:[]});
  });
  await page.goto('/updates');
@@ -80,4 +80,42 @@ test('a long list scrolls in one place, not in the page behind it as well',async
  expect(await page.locator('main').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
  // hidden labels for screen readers used to stretch the page itself
  expect(await page.evaluate(()=>document.documentElement.scrollHeight-window.innerHeight)).toBeLessThanOrEqual(0);
+});
+
+test('a day puts the chapters of one title together, and can list them one by one',async({page},info)=>{
+ const seen:{items:{id:number}[]}[]=[];
+ await page.route('**/api/v1/**',async route=>{
+  const p=new URL(route.request().url()).pathname;
+  if(p.endsWith('/auth/status'))return route.fulfill({json:{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:[]}}});
+  if(p.endsWith('/updates/seen')){seen.push(route.request().postDataJSON());return route.fulfill({json:{count:0}});}
+  if(p.endsWith('/updates'))return route.fulfill({json:{items:[
+   item(16,false,'2026-10-20T10:00:00Z'),
+   {...item(40,true,'2026-10-20T09:30:00Z','Night Ferry'),seriesId:2},
+   ...[15,14,13,12,11].map(n=>item(n,n<13,'2026-10-20T09:00:00Z')),
+  ],total:7,page:1,pageSize:50,unseen:4}});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/updates');
+ const title=page.getByRole('region',{name:'Tin Rivers'});
+ await expect(title).toContainText('6 chapters · Chapters 11 to 16');
+ await expect(title.getByRole('link',{name:'Read'})).toHaveCount(3);
+ await expect(page.getByRole('region',{name:'Night Ferry'})).toHaveCount(0);
+ await page.screenshot({path:info.outputPath('updates-titles.png')});
+ await title.getByRole('button',{name:'Show 3 more'}).click();
+ await expect(title.getByRole('link',{name:'Read'})).toHaveCount(6);
+ await title.getByRole('button',{name:'Chapters of Tin Rivers'}).click();
+ await expect(title.getByRole('link',{name:'Read'})).toHaveCount(0);
+ await title.getByRole('button',{name:'Mark Tin Rivers seen'}).click();
+ await expect.poll(()=>seen.at(-1)?.items.map(i=>i.id)).toEqual([16,15,14,13]);
+ // the grouping can be turned off, and stays off
+ await page.getByRole('button',{name:'Group by'}).click();
+ await page.getByRole('button',{name:'No grouping'}).click();
+ await expect(page.getByRole('link',{name:'Read'})).toHaveCount(7);
+ await page.reload();
+ await expect(page.getByRole('link',{name:'Read'})).toHaveCount(7);
+ await page.evaluate(()=>localStorage.removeItem('mangarr:ui:anonymous:0'));
+ await page.setViewportSize({width:390,height:844});
+ await page.reload();
+ await expect(title.getByRole('link',{name:'Read'})).toHaveCount(3);
+ await page.screenshot({path:info.outputPath('updates-titles-phone.png')});
 });

@@ -2,10 +2,11 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import clsx from "clsx";
-import { BookOpen, BookPlus, CheckCheck, Eye, Settings, SlidersHorizontal, Sparkles } from "lucide-react";
+import { BookOpen, BookPlus, CheckCheck, ChevronRight, Eye, Layers, Settings, SlidersHorizontal, Sparkles } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useSeriesList } from "../../api/queries";
 import { Cover } from "../../components/Cover";
+import { GroupSheet, HeaderMenus } from "../../components/list/settings";
 import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, ButtonLink, Card, Checkbox, EmptyState, ErrorBox, Loading, Modal, PageHeader, Segmented, Select, TextButton } from "../../components/ui";
 import { languageName, relative } from "../../lib/format";
@@ -13,6 +14,7 @@ import { useLiveUpdateStatus } from "../../lib/events";
 import { t } from "../../lib/i18n/core";
 import { useAccount } from "../../lib/account";
 import { requesterName } from "../../lib/requester";
+import { useListView } from "../../lib/listView";
 import { useListParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 
@@ -43,6 +45,16 @@ export function UpdatesPage() {
   const [cursor, setCursor] = useState("");
   const [cursorHistory, setCursorHistory] = useState<string[]>([]);
   const [sheet, setSheet] = useState(false);
+  const [groupSheet, setGroupSheet] = useState(false);
+  const view = useListView<Update>({
+    id: "updates",
+    param: "",
+    columns: [{ id: "title", label: t("Title"), text: (u) => u.seriesTitle }],
+    shown: [],
+    groupings: [{ id: "title", label: t("Title"), key: (u) => String(u.seriesId), head: (u) => u.seriesTitle }],
+    group: ["title"],
+  });
+  const byTitle = view.groups.length > 0;
   const page = cursorHistory.length + 1;
   const pageSize = 50;
   const liveStatus = useLiveUpdateStatus();
@@ -72,7 +84,7 @@ export function UpdatesPage() {
     }
   };
   const markAll = () => markSeen({ all: true, days, ...filters, kind: kind === "all" ? undefined : kind });
-  const markOne = (item: Update) => markSeen({ items: [ref(item)] });
+  const markSome = (some: Update[]) => markSeen({ items: some.map(ref) });
   const set = (fn: () => void) => () => (fn(), resetPage());
 
   const items = data?.items ?? [];
@@ -137,6 +149,9 @@ export function UpdatesPage() {
         <Button size="sm" className="sm:hidden" icon={<SlidersHorizontal className="size-4" />} onClick={() => setSheet(true)}>
           {activeFilters ? t("Filters · {n}", { n: activeFilters }) : t("Filters")}
         </Button>
+        {view.phone
+          ? <Button size="sm" className="ml-auto" icon={<Layers className="size-4" />} aria-haspopup="dialog" onClick={() => setGroupSheet(true)}>{t("Group by")}</Button>
+          : <HeaderMenus view={view} className="ml-auto [&>button]:size-9 [&>button]:rounded-md" />}
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted">
         {activeFilters > 0 ? (
@@ -151,6 +166,7 @@ export function UpdatesPage() {
       <Modal guard={false} open={sheet} onClose={() => setSheet(false)} title={t("Filters")} footer={<Button variant="primary" onClick={() => setSheet(false)}>{t("Done")}</Button>}>
         <div className="flex flex-col items-stretch gap-3">{controls}</div>
       </Modal>
+      {groupSheet && <GroupSheet view={view} onClose={() => setGroupSheet(false)} />}
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
       {!isLoading && !error && items.length === 0 && (unseenOnly ? (
@@ -167,7 +183,7 @@ export function UpdatesPage() {
         </EmptyState>
       ))}
       <div className="flex flex-col gap-6">
-        <Days groups={before} onSeen={markOne} />
+        <Days groups={before} byTitle={byTitle} onSeen={markSome} />
         {after.length > 0 && (
           <>
             <div role="separator" className="flex items-center gap-3 text-xs text-muted">
@@ -175,7 +191,7 @@ export function UpdatesPage() {
               {data?.seenThrough ? t("Seen up to here on {when}", { when: new Date(data.seenThrough).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) }) : t("Seen")}
               <span className="h-px flex-1 bg-border" />
             </div>
-            <Days groups={after} onSeen={markOne} />
+            <Days groups={after} byTitle={byTitle} onSeen={markSome} />
           </>
         )}
       </div>
@@ -245,14 +261,27 @@ function FilterControls(p: {
   );
 }
 
-function Days({ groups, onSeen }: { groups: [string, Update[]][]; onSeen: (item: Update) => void }) {
+/** titlesOf puts a day's updates of one title together, where its newest one stands. */
+function titlesOf(items: Update[]): Update[][] {
+  const titles = new Map<number, Update[]>();
+  for (const item of items) titles.set(item.seriesId, [...(titles.get(item.seriesId) ?? []), item]);
+  return [...titles.values()];
+}
+
+const keyOf = (item: Update) => `${item.kind}-${item.chapterId || item.seriesId}`;
+
+function Days({ groups, byTitle, onSeen }: { groups: [string, Update[]][]; byTitle: boolean; onSeen: (items: Update[]) => void }) {
   return (
     <>
       {groups.map(([day, items]) => (
         <section key={day}>
           <h2 className="mb-2 text-sm font-semibold text-muted">{day}</h2>
           <div className="divide-y divide-border rounded-lg border border-border bg-panel">
-            {items.map((item) => <UpdateRow key={`${item.kind}-${item.chapterId || item.seriesId}`} item={item} onSeen={() => onSeen(item)} />)}
+            {(byTitle ? titlesOf(items) : items.map((item) => [item])).map((some) =>
+              some.length > 1
+                ? <TitleUpdates key={`title-${some[0].seriesId}`} items={some} onSeen={onSeen} />
+                : <UpdateRow key={keyOf(some[0])} item={some[0]} onSeen={() => onSeen(some)} />,
+            )}
           </div>
         </section>
       ))}
@@ -260,7 +289,60 @@ function Days({ groups, onSeen }: { groups: [string, Update[]][]; onSeen: (item:
   );
 }
 
-function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
+/** few is how many of a title's updates show before the rest is asked for. */
+const few = 3;
+
+/** chapterRange says which chapters came: "Chapters 12 to 16". */
+function chapterRange(chapters: Update[]) {
+  const numbers = chapters.map((c) => c.number ?? "").filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return numbers.length > 1 ? t("Chapters {from} to {to}", { from: numbers[0], to: numbers.at(-1)! }) : "";
+}
+
+/** TitleUpdates is one title's updates of a day: the title once, its chapters under it. */
+function TitleUpdates({ items, onSeen }: { items: Update[]; onSeen: (items: Update[]) => void }) {
+  const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
+  const [first] = items;
+  const fresh = items.filter(isNew);
+  const chapters = items.filter((i) => i.kind === "chapter");
+  const added = items.some((i) => i.kind === "series");
+  const said = [added && t("New title"), chapters.length === 1 ? t("Chapter {number}", { number: chapters[0].number ?? "" }) : t("{count} chapters", { count: chapters.length }), chapterRange(chapters), first.language && languageName(first.language)].filter(Boolean).join(" · ");
+  // one more than a few is shown rather than hidden behind a button
+  const shown = all || items.length <= few + 1 ? items : items.slice(0, few);
+  return (
+    <section aria-label={first.seriesTitle}>
+      <div className="flex items-center gap-3 p-3 sm:p-4">
+        <span aria-hidden="true" className={clsx("size-2 shrink-0 rounded-full", fresh.length ? "bg-accent" : "bg-transparent")} />
+        <Link to={`/series/${first.seriesId}`} className="shrink-0">
+          <Cover src={apiUrl(first.coverUrl)} alt={first.seriesTitle} className={clsx("aspect-[2/3] w-12 sm:w-14", !fresh.length && first.seen && "opacity-70")} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h3><Link to={`/series/${first.seriesId}`} className={clsx("line-clamp-2 hover:text-accent-2", fresh.length ? "font-semibold" : "font-medium", !fresh.length && first.seen && "text-muted")}>{first.seriesTitle}</Link></h3>
+          <p className="text-sm text-muted">{said}</p>
+        </div>
+        {fresh.length > 0 && (
+          <button type="button" onClick={() => onSeen(fresh)} title={t("Mark seen")} aria-label={t("Mark {title} seen", { title: first.seriesTitle })} className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-border hover:text-fg sm:size-9 sm:border sm:border-border sm:bg-panel-2">
+            <Eye className="size-4" />
+          </button>
+        )}
+        <button type="button" aria-expanded={open} aria-label={t("Chapters of {title}", { title: first.seriesTitle })} onClick={() => setOpen(!open)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg sm:size-9">
+          <ChevronRight className={clsx("size-4 transition-transform", open && "rotate-90")} />
+        </button>
+      </div>
+      {open && (
+        <div className="divide-y divide-border/60 border-t border-border/60 bg-bg/40 sm:pl-10">
+          {shown.map((item) => <UpdateRow key={keyOf(item)} item={item} under onSeen={() => onSeen([item])} />)}
+          {shown.length < items.length && (
+            <button type="button" onClick={() => setAll(true)} className="flex min-h-11 w-full items-center px-3 text-sm font-medium text-accent-2 hover:bg-panel-2 sm:px-4">{t("Show {count} more", { count: items.length - shown.length })}</button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** UpdateRow is one update; under its title's heading it leaves the title and cover out. */
+function UpdateRow({ item, under, onSeen }: { item: Update; under?: boolean; onSeen: () => void }) {
   const chapter = item.kind === "chapter";
   const fresh = isNew(item);
   // on a phone a swipe to the left marks the update seen
@@ -307,6 +389,18 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
     </>
   );
   const people = chapter ? "" : titlePeople(item);
+  if (under) return (
+    <div className="flex min-h-13 items-center gap-3 px-3 py-2 sm:px-4" {...swipe}>
+      <span aria-hidden="true" className={clsx("size-2 shrink-0 rounded-full", fresh ? "bg-accent" : "bg-transparent")} />
+      <div className="min-w-0 flex-1">
+        {fresh && <span className="sr-only">{t("New")}</span>}
+        <p className={clsx("truncate text-sm", fresh ? "font-medium" : "text-muted")}>{chapter ? <>{t("Chapter") + " "}{item.number}{item.title ? ` · ${item.title}` : ""}</> : [t("New title"), people].filter(Boolean).join(" · ")}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">{state}<span className="text-xs text-muted">{relative(item.at)}</span></div>
+      </div>
+      {fresh && seenButton("inline-flex size-11 sm:size-9")}
+      {action("sm")}
+    </div>
+  );
   return (
     <div className="flex items-start gap-3 p-3 sm:items-center sm:p-4" {...swipe}>
       <span aria-hidden="true" className={clsx("mt-1.5 size-2 shrink-0 rounded-full sm:mt-0", fresh ? "bg-accent" : "bg-transparent")} />
