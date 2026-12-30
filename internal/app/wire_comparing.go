@@ -94,7 +94,9 @@ func (a *App) compareModel(ctx context.Context, c comparing.Comparison, name, di
 		out.Seconds = d.Seconds() // without waiting for a worker
 	}
 	for i, p := range res.Pages {
-		if i < len(pages) && p.Path == pages[i].Path {
+		// a machine hands back a page its GPU and CPU both broke as it came
+		// in: not a result to compare
+		if i < len(pages) && (p.Path == pages[i].Path || p.Width <= pages[i].Width) {
 			return out, errNotUpscaled(name)
 		}
 		out.Pages = append(out.Pages, comparing.ComparedPicture{Width: p.Width, Height: p.Height, File: p.Path})
