@@ -213,6 +213,22 @@ describe("service worker", () => {
     expect(stored["mangarr-outbox-v1"].size).toBe(0);
   });
 
+  test("a late answer about who is signed in doesn't undo a newer one", async () => {
+    const stored: Record<string, Entry> = {};
+    const answers: ((id: number) => void)[] = [];
+    const { handle } = load(() => new Promise((r) => answers.push((id) => r(Response.json({ authenticated: true, account: { kind: "user", id } })))), stored);
+    const ask = () => handle(new Request(`${scope}api/v1/auth/status`), scope)!;
+    const [older, newer] = [ask(), ask()];
+    await new Promise((r) => setTimeout(r));
+    answers[1](2);
+    await newer;
+    answers[0](1);
+    await older;
+    expect(await stored["mangarr-owner-v1"].get(`${scope}__owner`)!.clone().text()).toBe("user:2");
+    await new Promise((r) => setTimeout(r));
+    expect((await stored["mangarr-api-v1"].get(`${scope}api/v1/auth/status`)!.clone().json()).account.id).toBe(2);
+  });
+
   test("an answer that arrives after someone else signed in isn't kept", async () => {
     const stored: Record<string, Entry> = {};
     let release = () => {};

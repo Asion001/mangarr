@@ -50,9 +50,22 @@ async function owner() {
 /** ownerOf names the account in a sign-in status. Must match accountKey in src/api/persist.ts. */
 const ownerOf = (status) => (status.authenticated ? `${status.account?.kind ?? "guest"}:${status.account?.id ?? 0}` : "");
 
-/** setOwner notes who is signed in and, when that changed, drops what was kept for the one before. */
-async function setOwner(next) {
-  if ((await owner()) === next) return;
+/** Sign-in questions are numbered as they are asked, so an answer that comes in after a newer one is ignored. */
+let asked = 0;
+let settled = 0;
+let settling = Promise.resolve();
+
+/** setOwner notes who is signed in, as the server answered question number `turn`; one change at a time. */
+function setOwner(next, turn) {
+  return (settling = settling.catch(() => undefined).then(async () => {
+    if (turn < settled) return;
+    settled = turn;
+    if ((await owner()) !== next) await changeOwner(next);
+  }));
+}
+
+/** changeOwner drops what was kept for the account before. */
+async function changeOwner(next) {
   ownerNow = next;
   sources.clear();
   checkedCovers.clear();
@@ -60,14 +73,16 @@ async function setOwner(next) {
   await Promise.all([REMEMBERED, COVERS, SOUNDS].map((name) => caches.delete(name)));
   await (await caches.open(OWNER)).put(OWNER_KEY, new Response(next));
   // every open tab, also one that signed in as someone else earlier
-  if (typeof self !== "undefined" && self.clients) (await self.clients.matchAll()).forEach((c) => c.postMessage({ type: "mangarr:owner", owner: next }));
+  if (typeof self !== "undefined" && self.clients) (await self.clients.matchAll({ includeUncontrolled: true })).forEach((c) => c.postMessage({ type: "mangarr:owner", owner: next }));
 }
 
 /** askOwner asks the server who is signed in, for a page that asked before this worker answered for it. */
 async function askOwner(scope) {
+  const turn = ++asked;
   const r = await fetch(new URL("api/v1/auth/status", scope).href, { credentials: "same-origin", cache: "no-store" });
   const status = r.ok ? await r.json() : null;
-  if (status && typeof status.authenticated === "boolean") await setOwner(ownerOf(status));
+  if (status && typeof status.authenticated === "boolean") await setOwner(ownerOf(status), turn);
+  return owner();
 }
 
 /** route sorts a request path (below the app's base) into what answers it. */
@@ -237,17 +252,17 @@ function keep(r) {
 /**
  * fresh asks the server and keeps a good answer in the cache called `name`,
  * falling back to the kept one while the server is away or slow. `first`
- * sees the server's answer before it is kept or handed on.
+ * sees the server's answer before it is handed on, and says whether to keep it.
  */
 async function fresh(request, name, { key = request, first } = {}) {
   const who = await owner();
   const hit = caches.open(name).then((cache) => cache.match(key));
   const net = fetch(request).then(
     async (r) => {
-      if (first) await first(r.clone());
+      const current = first ? await first(r.clone()) : name === SHELL || who === (await owner());
       heard(answered(r));
       // an answer that comes in after someone else signed in isn't theirs
-      if (keep(r) && (first || name === SHELL || who === (await owner()))) {
+      if (keep(r) && current) {
         const copy = r.clone();
         void caches.open(name).then((cache) => cache.put(key, copy)).catch(() => undefined);
       }
@@ -275,11 +290,14 @@ async function remember(request) {
   if (!new URL(request.url).pathname.endsWith("/auth/status")) return fresh(request, REMEMBERED);
   // who is signed in: known before the page gets the answer, so nothing it
   // asks for next can come from another account's copies
+  const turn = ++asked;
   return fresh(request, REMEMBERED, {
     first: async (r) => {
-      if (r.status !== 200) return;
+      if (r.status !== 200) return false;
       const status = await r.json().catch(() => null);
-      if (status && typeof status.authenticated === "boolean") await setOwner(ownerOf(status));
+      if (!status || typeof status.authenticated !== "boolean") return false;
+      await setOwner(ownerOf(status), turn);
+      return ownerOf(status) === (await owner());
     },
   });
 }
@@ -488,7 +506,11 @@ if (typeof self !== "undefined" && typeof self.registration !== "undefined") {
   });
   // a page only says that it's there: who is signed in is the server's to say
   self.addEventListener("message", (event) => {
-    if (event.data?.type === "mangarr:ask-owner") event.waitUntil(askOwner(self.registration.scope).catch(() => undefined));
+    if (event.data?.type === "mangarr:ask-owner") {
+      // answered also when nothing changed: the page waits for it
+      const reply = (who) => who !== undefined && event.source?.postMessage({ type: "mangarr:owner", owner: who });
+      event.waitUntil(askOwner(self.registration.scope).then(reply, () => undefined));
+    }
   });
   self.addEventListener("fetch", (event) => {
     const r = handle(event.request, self.registration.scope);

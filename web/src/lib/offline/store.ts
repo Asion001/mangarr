@@ -357,22 +357,35 @@ if (typeof window !== "undefined") {
   // the service worker saw another account sign in, maybe in another tab
   navigator.serviceWorker?.addEventListener("message", (e: MessageEvent) => {
     const d = e.data as { type?: string; owner?: string } | undefined;
-    if (d?.type === "mangarr:owner" && typeof d.owner === "string") setOfflineOwner(d.owner);
+    if (d?.type === "mangarr:owner" && typeof d.owner === "string") {
+      setOfflineOwner(d.owner);
+      void adopt().then(drain);
+    }
   });
   navigator.serviceWorker?.addEventListener("controllerchange", () => {
-    // it wasn't there when this page asked who is signed in
+    // it wasn't there when this page asked who is signed in; its answer (above) starts the saving
     navigator.serviceWorker.controller?.postMessage({ type: "mangarr:ask-owner" });
-    void adopt().then(drain);
   });
   setTimeout(() => void drain(), 2000);
 }
 
+/** The last account this page was opened for or signed in to. */
+let shownFor = "";
+
 /**
  * setOfflineOwner says which account is signed in (accountKey, "" for none),
- * and shows that account's saved chapters.
+ * and shows that account's saved chapters. When it is another account than
+ * the one this page was showing, the page loads again: what it holds in
+ * memory is still the first one's.
  */
 export function setOfflineOwner(next: string) {
   if (next === owner) return;
+  if (next && shownFor && next !== shownFor) {
+    owner = ""; // nothing is saved on the way out
+    location.reload();
+    return;
+  }
+  if (next) shownFor = next;
   owner = next;
   index = readIndex();
   queue = readQueue();
