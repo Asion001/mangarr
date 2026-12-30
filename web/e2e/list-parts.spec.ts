@@ -7,7 +7,7 @@ const rows = Array.from({ length: 120 }, (_, i) => ({
   reason: i === 0 ? "too few pages" : "The source answered 503", createdAt: new Date(Date.now() - i * 3_600_000).toISOString(),
 }));
 
-async function open(page: Page) {
+async function open(page: Page, list = rows) {
   const removed: number[] = [];
   await page.addInitScript(() => localStorage.setItem("mangarr:ui:anonymous:0", localStorage.getItem("mangarr:ui:anonymous:0") ?? JSON.stringify({ locale: "en", mode: "editing" })));
   await page.route("**/api/v1/**", async (route) => {
@@ -17,7 +17,7 @@ async function open(page: Page) {
       removed.push(Number(path.split("/").at(-1)));
       return route.fulfill({ status: 204 });
     }
-    if (path.endsWith("/blocklist")) return route.fulfill({ json: rows.filter((r) => !removed.includes(r.id)) });
+    if (path.endsWith("/blocklist")) return route.fulfill({ json: list.filter((r) => !removed.includes(r.id)) });
     if (path.endsWith("/health")) return route.fulfill({ json: { checks: [] } });
     return route.fulfill({ json: [] });
   });
@@ -97,4 +97,19 @@ test("a phone's row has one control, and a range fills in", async ({ page }, inf
   await page.screenshot({ path: info.outputPath("filters.png") });
   await page.getByRole("dialog").getByRole("button", { name: /^Show \d+ releases/ }).click();
   await expect(main(page).getByRole("status")).toContainText("releases");
+});
+
+test("a filter with many choices has a search of its own", async ({ page }) => {
+  await open(page, rows.map((r, i) => ({ ...r, sourceName: `Source ${String(i % 60).padStart(2, "0")}` })));
+  await search(page).fill('source="Source 59"');
+  await expect(main(page).getByRole("status")).toHaveText("2 of 120 releases");
+  await main(page).getByRole("button", { name: "Filters" }).click();
+  const panel = page.getByRole("complementary", { name: "Filters" });
+  await expect(panel.getByRole("button", { name: /^Source \d\d$/ })).toHaveCount(21);
+  await expect(panel.getByRole("button", { name: "Source 59", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByText("39 more, search to find them")).toBeVisible();
+  await panel.getByRole("searchbox", { name: "Find in Source" }).fill("44");
+  await panel.getByRole("button", { name: "Source 44", exact: true }).click();
+  await expect(search(page)).toHaveValue('source="Source 59","Source 44"');
+  await expect(main(page).getByRole("status")).toHaveText("4 of 120 releases");
 });

@@ -15974,5 +15974,13 @@
   "{count} entries": {
     "ru": "Записей: {count}",
     "uk": "Записів: {count}"
+  },
+  "Find in {name}": {
+    "ru": "Найти: {name}",
+    "uk": "Знайти: {name}"
+  },
+  "{count} more, search to find them": {
+    "ru": "Ещё {count}, найдите их поиском",
+    "uk": "Ще {count}, знайдіть їх пошуком"
   }
 }

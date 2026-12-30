@@ -138,7 +138,7 @@ function useRaisedToasts() {
 }
 
 /** Sentinel asks for more rows shortly before the end of the list comes into view. */
-function Sentinel({ more, rows }: { more: () => void; rows: number }) {
+export function Sentinel({ more, rows }: { more: () => void; rows: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(more);
   useEffect(() => {

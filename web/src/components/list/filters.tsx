@@ -22,6 +22,9 @@ function said(f: Field, rules: Rule[]): string {
   return rules.map((r) => (r.op === "!=" ? t("not {value}", { value: r.any.map((g) => g.map(label).join(" + ")).join(", ") }) : r.any.map((g) => g.map(label).join(" + ")).join(", "))).join(", ");
 }
 
+/** manyOptions is how many choices a filter shows before it gets a search of its own. */
+const manyOptions = 20;
+
 /** FilterFields is every filter of a list, each opening in place. */
 function FilterFields({ fields, common, text, setText, large }: { fields: Field[]; common: number; text: string; setText: (s: string) => void; large?: boolean }) {
   const { rules } = parseQuery(text, fields);
@@ -42,6 +45,12 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
         const write = (values: string[], every: boolean) => setText(setRules(text, f.key, joinValues(values, every)));
         const now = showNumbers(mine);
         const draft = typed[f.key] ?? "";
+        // a long list of choices shows the picked ones and the first others found
+        const long = (f.options?.length ?? 0) > manyOptions;
+        const chosen = (value: string) => picked.some((v) => v.toLowerCase() === value.toLowerCase());
+        const find = draft.trim().toLowerCase();
+        const others = long ? f.options!.filter((o) => !chosen(o.value) && (!find || o.label.toLowerCase().includes(find) || o.value.toLowerCase().includes(find))) : [];
+        const choices = long ? [...f.options!.filter((o) => chosen(o.value)), ...others.slice(0, manyOptions)] : f.options ?? [];
         const type = (value: string) => {
           setTyped({ ...typed, [f.key]: value });
           setText(setRules(text, f.key, isNumeric(f) ? readNumbers(value) : value.trim() ? joinValues([value.trim()], false) : []));
@@ -64,11 +73,13 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
                         ))}
                       </div>
                     )}
+                    {long && <Input type="search" aria-label={t("Find in {name}", { name: f.label })} placeholder={t("Search")} value={draft} onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })} className={clsx("mb-1", large && "h-12 text-base")} />}
                     <button type="button" aria-pressed={!mine.length} className={pill(!mine.length)} onClick={() => write([], false)}>{t("Any")}</button>
-                    {f.options.map((o) => {
-                      const on = picked.some((v) => v.toLowerCase() === o.value.toLowerCase());
+                    {choices.map((o) => {
+                      const on = chosen(o.value);
                       return <button key={o.value} type="button" aria-pressed={on} className={pill(on)} onClick={() => write(on ? picked.filter((v) => v.toLowerCase() !== o.value.toLowerCase()) : [...picked, o.value], together)}>{o.label}</button>;
                     })}
+                    {others.length > manyOptions && <span className="w-full pt-1 text-xs text-muted">{t("{count} more, search to find them", { count: others.length - manyOptions })}</span>}
                   </>
                 ) : (
                   <Input
