@@ -106,6 +106,18 @@ export function SmallCover({ id, className = "w-7" }: { id?: number | string | n
   return <Cover src={typeof id === "string" ? id : id ? seriesCover(id) : undefined} alt="" className={clsx("aspect-[2/3] shrink-0 rounded-sm", className)} />;
 }
 
+/** TitleLink opens a title's page; a removed title, or a picture that is no title's, is only text. */
+export function TitleLink({ id, className, children }: { id?: number | string | null; className?: string; children: ReactNode }) {
+  if (typeof id !== "number" || !id) return <span className={className}>{children}</span>;
+  return <Link to={`/series/${id}`} className={clsx(className, "hover:text-accent-2")}>{children}</Link>;
+}
+
+/** foldLabel names the arrow that folds a group, apart from the link beside it. */
+function foldLabel<T>(g: Grouping<T>, row: T) {
+  const head = g.head(row);
+  return typeof head === "string" ? `${g.label}: ${head}` : g.label;
+}
+
 /** useFill is how tall a box may be to end at the bottom of the window. */
 function useFill(on: boolean) {
   const ref = useRef<HTMLDivElement>(null);
@@ -387,18 +399,30 @@ export function DataList<T>(props: DataListProps<T>) {
             const cover = e.group.coverOf?.(e.row);
             const item = e.group.id === "title" && e.depth === 0 ? titles?.items.find((i) => i.id === of(e.row)) : undefined;
             const n = item ? perTitle.get(item.id) ?? 0 : 0;
+            const arrow = <ChevronRight className={clsx("size-3.5 shrink-0 text-muted transition-transform", !shut && "rotate-90")} />;
+            const says = <span className="min-w-0"><span className="block truncate">{e.group.head(e.row)}</span>{item?.note && <span className="block truncate text-xs font-normal text-muted">{item.note}</span>}</span>;
+            const howMany = (item || e.whole) && <span className="shrink-0 text-xs font-normal text-muted">{count(item?.count ?? e.rows.length)}</span>;
             return (
               <tr key={e.path}>
                 <td colSpan={span} className="border-b border-border bg-panel/60 py-1.5 pr-3" style={{ paddingLeft: 12 + e.depth * 20 }}>
                   <span className="flex items-center gap-2.5">
                     {selectable && item && <Tick label={t("Select {name}", { name: item.title })} on={n >= item.count} some={n > 0} onChange={() => void pickTitle(item.id, n < item.count)} />}
                     {selectable && !item && e.whole && <Tick label={t("Select {name}", { name: e.group.key(e.row) })} on={mine.every((k) => selected.has(k))} some={mine.some((k) => selected.has(k))} onChange={() => change(e.rows.map((r) => ({ key: rowKey(r), of: of(r) })), !mine.every((k) => selected.has(k)))} />}
-                    <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(e.path)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold">
-                      <ChevronRight className={clsx("size-3.5 shrink-0 text-muted transition-transform", !shut && "rotate-90")} />
-                      {cover !== undefined && <SmallCover id={cover} />}
-                      <span className="min-w-0"><span className="block truncate">{e.group.head(e.row)}</span>{item?.note && <span className="block truncate text-xs font-normal text-muted">{item.note}</span>}</span>
-                      {(item || e.whole) && <span className="shrink-0 text-xs font-normal text-muted">{count(item?.count ?? e.rows.length)}</span>}
-                    </button>
+                    {cover ? (
+                      // a title's heading opens the title; the arrow folds the group
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold">
+                        <button type="button" aria-label={foldLabel(e.group, e.row)} aria-expanded={!shut} onClick={() => toggleGroup(e.path)} className="-ml-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-panel-2 hover:text-fg">{arrow}</button>
+                        <TitleLink id={cover} className="flex min-w-0 items-center gap-2.5"><SmallCover id={cover} />{says}</TitleLink>
+                        {howMany}
+                      </span>
+                    ) : (
+                      <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(e.path)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold">
+                        {arrow}
+                        {cover !== undefined && <SmallCover id={cover} />}
+                        {says}
+                        {howMany}
+                      </button>
+                    )}
                     {item && titles?.actions && <MoreMenu items={titles.actions(item)} />}
                   </span>
                 </td>
@@ -416,7 +440,7 @@ export function DataList<T>(props: DataListProps<T>) {
               {lead && <td className={clsx(td, "w-14 px-3")}>{lead.cell(e.row)}</td>}
               {view.drawn.map((c, i) => (
                 <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
-                  {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0 flex-1">{seriesName && <span className="block truncate">{seriesName(e.row)}</span>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
+                  {i === 0 && coverOf ? <span className="flex items-center gap-2.5">{seriesName ? <TitleLink id={coverOf(e.row)} className="shrink-0"><SmallCover id={coverOf(e.row)} /></TitleLink> : <SmallCover id={coverOf(e.row)} />}<span className="min-w-0 flex-1">{seriesName && <TitleLink id={coverOf(e.row)} className="block truncate">{seriesName(e.row)}</TitleLink>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
                 </td>
               ))}
               <td className={clsx(td, "sticky right-0 z-[1] whitespace-nowrap px-2 text-right")}>{actions && <RowActions actions={actions(e.row)} />}</td>
@@ -567,13 +591,16 @@ function TitleRail({ titles, selected, onSelect }: { titles: TitleList; selected
   );
 }
 
+/** opens is a title's name with an arrow that says pressing it goes somewhere. */
+const opens = (item: TitleItem) => <><span className="truncate">{item.title}</span>{!!item.seriesId && <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />}</>;
+
 function TitleHead({ titles, item }: { titles: TitleList; item: TitleItem }) {
   const actions = titles.actions?.(item) ?? [];
   return (
     <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
-      <SmallCover id={item.seriesId} className="w-9 rounded" />
+      <TitleLink id={item.seriesId} className="shrink-0"><SmallCover id={item.seriesId} className="w-9 rounded" /></TitleLink>
       <div className="min-w-0 flex-1">
-        <h2 className="truncate font-semibold">{item.seriesId ? <Link to={`/series/${item.seriesId}`} className="hover:text-accent-2">{item.title}</Link> : item.title}</h2>
+        <h2 className="font-semibold"><TitleLink id={item.seriesId} className="flex max-w-full items-center gap-1">{opens(item)}</TitleLink></h2>
         <p className="truncate text-xs text-muted">{titles.sub?.(item)}</p>
       </div>
       {actions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} />)}
@@ -714,10 +741,11 @@ function PhoneList<T>(p: PhoneProps<T>) {
       {left && current && (
         <div className="mb-3">
           <button type="button" onClick={() => titles.choose("")} className="-ml-2 inline-flex h-11 items-center gap-1.5 px-2 text-sm font-medium text-muted"><ArrowLeft className="size-5" />{t("All titles")}</button>
-          <div className="flex items-center gap-3">
+          <TitleLink id={current.seriesId} className="flex items-center gap-3 active:opacity-70">
             <SmallCover id={current.seriesId} className="w-14 rounded" />
             <div className="min-w-0 flex-1"><h2 className="text-lg font-semibold leading-6">{current.title}</h2><p className="text-sm text-muted">{titles.sub?.(current)}</p></div>
-          </div>
+            {!!current.seriesId && <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />}
+          </TitleLink>
         </div>
       )}
       <div className="mb-3 flex items-center gap-2">
@@ -740,12 +768,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
           {blocks.map((b, i) => (
             <Fragment key={b.head?.path ?? i}>
               {b.head && (
-                <button type="button" aria-expanded={!p.closed.has(b.head.path)} onClick={() => p.toggleGroup(b.head!.path)} style={{ paddingLeft: b.head.depth * 12 }} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-muted">
-                  {b.head.group.coverOf && <SmallCover id={b.head.group.coverOf(b.head.row)} className="w-6" />}
-                  <span className="min-w-0 flex-1 truncate">{b.head.group.head(b.head.row)}</span>
-                  {b.head.whole && <span className="font-normal">{count(b.head.rows.length)}</span>}
-                  <ChevronRight className={clsx("size-4 transition-transform", !p.closed.has(b.head.path) && "rotate-90")} />
-                </button>
+                <PhoneHead head={b.head} shut={p.closed.has(b.head.path)} toggle={() => p.toggleGroup(b.head!.path)} count={count} link={!selecting} />
               )}
               {b.rows.length > 0 && <div className={clsx(card, "mb-3")}>{b.rows.map(line)}</div>}
             </Fragment>
@@ -769,6 +792,21 @@ function PhoneList<T>(p: PhoneProps<T>) {
         </Sheet>
       )}
       {sheets}
+    </div>
+  );
+}
+
+/** PhoneHead is a group's heading on a phone. Pressing it folds the group; a title's opens the title, and its arrow folds. */
+function PhoneHead<T>({ head: h, shut, toggle, count, link }: { head: Extract<Entry<T>, { path: string }>; shut: boolean; toggle: () => void; count: (n: number) => string; /** link is off while selecting, when leaving would lose the ticks */ link: boolean }) {
+  const cover = h.group.coverOf?.(h.row);
+  const says = <>{h.group.coverOf && <SmallCover id={cover} className="w-6" />}<span className="min-w-0 flex-1 truncate">{h.group.head(h.row)}</span></>;
+  const fold = <>{h.whole && <span className="font-normal">{count(h.rows.length)}</span>}<ChevronRight className={clsx("size-4 transition-transform", !shut && "rotate-90")} /></>;
+  const cls = "flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-muted";
+  if (!link || !cover) return <button type="button" aria-expanded={!shut} onClick={toggle} style={{ paddingLeft: h.depth * 12 }} className={cls}>{says}{fold}</button>;
+  return (
+    <div style={{ paddingLeft: h.depth * 12 }} className={cls}>
+      <TitleLink id={cover} className="flex min-h-11 min-w-0 flex-1 items-center gap-2">{says}</TitleLink>
+      <button type="button" aria-label={foldLabel(h.group, h.row)} aria-expanded={!shut} onClick={toggle} className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-end gap-2 pr-2">{fold}</button>
     </div>
   );
 }

@@ -185,3 +185,29 @@ test("on a phone titles come first, then their chapters", async ({ page }, info)
   await page.goBack();
   await expect(main.getByRole("heading", { name: "Up next" })).toBeVisible();
 });
+
+test("the open title's cover and name lead to its page", async ({ page }) => {
+  await fixture(page);
+  const head = page.getByRole("heading", { name: "Steel Lantern" });
+  await expect(head).toBeVisible();
+  await head.getByRole("link", { name: "Steel Lantern" }).click();
+  await expect(page).toHaveURL(/\/series\/1$/);
+  await page.goBack();
+  // titles as headings in the table: the name opens the title, the arrow folds
+  await page.getByRole("button", { name: "Group by" }).click();
+  await page.getByRole("dialog", { name: "Group by" }).getByRole("checkbox", { name: /left/ }).click();
+  await page.keyboard.press("Escape");
+  const fold = page.getByRole("button", { name: "Title: Steel Lantern" });
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("table").getByRole("link", { name: "Steel Lantern" }).click();
+  await expect(page).toHaveURL(/\/series\/1$/);
+});
+
+test("on a phone the title above its chapters leads to its page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page);
+  await page.getByRole("button", { name: /Steel Lantern/ }).click();
+  await page.getByRole("link", { name: /Steel Lantern/ }).click();
+  await expect(page).toHaveURL(/\/series\/1$/);
+});

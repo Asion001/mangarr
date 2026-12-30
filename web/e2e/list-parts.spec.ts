@@ -73,7 +73,8 @@ test("titles sort, columns and grouping are kept", async ({ page }, info) => {
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByRole("columnheader")).toHaveText(["", "Title", "Reason", "Source", "Date", ""]);
-  await expect(page.getByRole("button", { name: /Glass Garden 40 releases/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Title: Glass Garden" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Glass Garden 40 releases/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath("grouped.png") });
 });
 

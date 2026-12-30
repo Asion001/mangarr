@@ -2,7 +2,7 @@ import { BookOpen, Footprints } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap, type History } from "../../api/client";
 import { useSeriesList } from "../../api/queries";
-import { DataList } from "../../components/list/DataList";
+import { DataList, TitleLink } from "../../components/list/DataList";
 import { Badge, EmptyState } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, dateTime } from "../../lib/format";
@@ -133,7 +133,7 @@ export function HistoryPage() {
   const columns: Column<History>[] = [
     { id: "time", label: t("Time"), text: (h) => clock(h.createdAt), cell: (h) => <time dateTime={h.createdAt} title={dateTime(h.createdAt)} className="whitespace-nowrap font-normal text-muted">{byDay ? clock(h.createdAt) : dateTime(h.createdAt)}</time>, sort: "server", desc: true },
     { id: "event", label: t("What happened"), text: (h) => eventOf(h).name, cell: (h) => <Badge tone={eventOf(h).tone}>{eventOf(h).name}</Badge>, sort: "server", badge: true, className: "whitespace-nowrap" },
-    { id: "title", label: t("Title"), text: seriesName, sort: "server", className: "max-w-xs truncate" },
+    { id: "title", label: t("Title"), text: seriesName, cell: (h) => <TitleLink id={h.seriesId}>{seriesName(h)}</TitleLink>, sort: "server", className: "max-w-xs truncate" },
     { id: "chapter", label: t("Chapter"), text: chapter, sort: "server", className: "text-fg" },
     { id: "details", label: t("Details"), text: details, cell: (h) => <span className="line-clamp-2 max-w-md break-words" title={details(h)}>{details(h)}</span>, tone: (h) => (h.eventType === "failed" ? "text-err" : undefined) },
     { id: "by", label: t("Requested by"), text: (h) => requesterName(h.requestedBy), cell: (h) => <><Requester by={h.requestedBy} />{how(h.requestedBy) && <span className="block text-xs text-muted">{how(h.requestedBy)}</span>}</>, sort: "server", className: "whitespace-nowrap" },
