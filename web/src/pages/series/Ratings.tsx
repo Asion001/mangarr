@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { Star, X } from "lucide-react";
+import { Star } from "lucide-react";
 import type { S, Series } from "../../api/client";
-import { IconButton } from "../../components/ui";
+import { Panel } from "../../components/Panel";
 import { getLocale, t } from "../../lib/i18n/core";
 import { languageName } from "../../lib/format";
 
@@ -200,33 +200,6 @@ export function RatingPanel({ series: s, className }: { series: Series; classNam
 export function RatingChip({ series: s, sites = false, className }: { series: Series; sites?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
-  const titleId = useId();
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!open || !el || window.matchMedia("(max-width: 639px)").matches) return setShift(0);
-    const over = el.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-    setShift(over > 0 ? -over : 0);
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-      }
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
 
   const md = s.metadata;
   const providers = providerRows(md);
@@ -250,26 +223,9 @@ export function RatingChip({ series: s, sites = false, className }: { series: Se
         {sites && counted(md.ratings).length > 0 && <span className="ml-1.5 text-xs text-muted">{sitesText(counted(md.ratings).length)}</span>}
       </button>
       {open && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/50 sm:hidden" aria-hidden onClick={() => setOpen(false)} />
-          <div
-            ref={panel}
-            role="dialog"
-            aria-labelledby={titleId}
-            style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-            className={clsx(
-              "z-50 flex flex-col gap-0.5 border border-border bg-panel p-2 text-sm text-fg shadow-2xl",
-              "fixed inset-x-0 bottom-0 max-h-[75vh] overflow-y-auto rounded-t-2xl pb-6",
-              "sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[60vh] sm:w-72 sm:rounded-xl sm:pb-2",
-            )}
-          >
-            <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden />
-            <div className="flex items-center justify-between px-2.5 pb-1">
-              <h2 id={titleId} className="text-xs font-normal text-muted">{t("Ratings")}</h2>
-              <IconButton title={t("Close")} className="sm:hidden" onClick={() => setOpen(false)}>
-                <X className="size-4" />
-              </IconButton>
-            </div>
+        <Panel title={t("Ratings")} anchor={ref} align="left" onClose={() => setOpen(false)} className="w-72 p-2">
+          <div className="flex flex-col gap-0.5 text-sm max-sm:-mx-2.5">
+            <h2 className="px-2.5 pb-1 text-xs text-muted max-sm:hidden">{t("Ratings")}</h2>
             {providers.map((r) => <RatingRow key={r.key} row={r} />)}
             {sources.length > 0 && (
               <>
@@ -279,7 +235,7 @@ export function RatingChip({ series: s, sites = false, className }: { series: Se
             )}
             <p className="mt-1 border-t border-border px-2.5 pt-2 text-xs text-muted">{t("Each row opens the title on that site.")}</p>
           </div>
-        </>
+        </Panel>
       )}
     </div>
   );

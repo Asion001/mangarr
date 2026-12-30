@@ -1,9 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import clsx from "clsx";
-import { ExternalLink, Play, X } from "lucide-react";
+import { ExternalLink, Play } from "lucide-react";
 import type { S } from "../../api/client";
 import { Cover } from "../../components/Cover";
-import { IconButton } from "../../components/ui";
+import { Panel } from "../../components/Panel";
 import { t } from "../../lib/i18n/core";
 
 type Adaptation = S["AdaptationResource"];
@@ -45,34 +45,6 @@ function chipLabel(list: Adaptation[]) {
 export function AdaptationsChip({ adaptations }: { adaptations: Adaptation[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
-  const titleId = useId();
-  // keep the popover on screen when the chip sits near the right edge
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!open || !el || window.matchMedia("(max-width: 639px)").matches) return setShift(0);
-    const over = el.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-    setShift(over > 0 ? -over : 0);
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-      }
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
   if (adaptations.length === 0) return null;
   const watchable = adaptations.some((a) => a.watchLinks.length > 0);
   return (
@@ -91,31 +63,14 @@ export function AdaptationsChip({ adaptations }: { adaptations: Adaptation[] }) 
         {chipLabel(adaptations)}
       </button>
       {open && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/50 sm:hidden" aria-hidden onClick={() => setOpen(false)} />
-          <div
-            ref={panel}
-            role="dialog"
-            aria-labelledby={titleId}
-            style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-            className={clsx(
-              "z-50 flex flex-col gap-0.5 border border-border bg-panel p-2 shadow-2xl",
-              "fixed inset-x-0 bottom-0 max-h-[75vh] overflow-y-auto rounded-t-2xl pb-6",
-              "sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[60vh] sm:w-[28rem] sm:rounded-xl sm:pb-2",
-            )}
-          >
-            <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden />
-            <div className="flex items-center justify-between px-2.5 pb-1.5">
-              <h2 id={titleId} className="text-xs font-normal text-muted">{t("Adaptations · from AniList")}</h2>
-              <IconButton title={t("Close")} className="sm:hidden" onClick={() => setOpen(false)}>
-                <X className="size-4" />
-              </IconButton>
-            </div>
+        <Panel title={t("Adaptations · from AniList")} anchor={ref} align="left" onClose={() => setOpen(false)} className="w-[28rem] p-2">
+          <div className="flex flex-col gap-0.5 max-sm:-mx-2.5">
+            <h2 className="px-2.5 pb-1.5 text-xs text-muted max-sm:hidden">{t("Adaptations · from AniList")}</h2>
             {adaptations.map((a, i) => (
               <AdaptationRow key={a.externalIds?.anilist ?? i} adaptation={a} />
             ))}
           </div>
-        </>
+        </Panel>
       )}
     </div>
   );

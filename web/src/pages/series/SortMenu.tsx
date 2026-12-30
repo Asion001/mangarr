@@ -1,9 +1,10 @@
 import { getLocale, t } from "../../lib/i18n/core";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
-import { IconButton } from "../../components/ui";
-import { ChoiceChip } from "./ChoiceChip";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { Panel } from "../../components/Panel";
+import { Chip } from "../../components/ui";
+import { useDevice } from "../../lib/listView";
 import { sortLabel, sorts, type Order, type Sort } from "./librarySort";
 import { providerName } from "./Ratings";
 
@@ -34,33 +35,7 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-  // under its button the menu stays inside the page, clear of the sidebar
-  const menu = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    if (!open || !menu.current || !window.matchMedia("(min-width: 1024px)").matches) return setShift(0);
-    const page = ref.current?.closest("main")?.getBoundingClientRect().left ?? 0;
-    setShift(Math.max(0, page + 8 - menu.current.getBoundingClientRect().left));
-  }, [open]);
+  const phone = useDevice() === "phone";
   const offered = sorts.filter((s) => s !== "requested" || requests);
   const named = [...new Set([...providers, ...(score !== "average" && score !== "off" && score ? [score] : [])])];
   const text = sort === "rating" && picked && picked !== "average" ? `${sortLabel(sort)}: ${providerName(picked)}` : sortLabel(sort);
@@ -70,7 +45,6 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
   return (
     <div ref={ref} className="relative flex min-w-0">
       <button
-        ref={button}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -84,49 +58,27 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
         <span className="truncate max-md:hidden">{text}</span>
       </button>
       {open && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" aria-hidden onClick={() => setOpen(false)} />
-          <div
-            ref={menu}
-            style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-            role="dialog"
-            aria-labelledby={titleId}
-            className={clsx(
-              "z-50 border border-border bg-panel-2 text-fg shadow-xl",
-              "fixed inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2",
-              "lg:absolute lg:inset-x-auto lg:bottom-auto lg:right-0 lg:top-full lg:mt-2 lg:flex lg:w-140 lg:max-w-[calc(100vw-2rem)] lg:rounded-xl lg:p-2",
-            )}
-          >
-            <div className="flex items-center justify-between lg:hidden">
-              <h2 id={titleId} className="text-lg font-semibold">{t("Sort and rating")}</h2>
-              <IconButton title={t("Close")} className="size-11" onClick={() => setOpen(false)}><X className="size-5" /></IconButton>
+        <Panel title={t("Sort and rating")} anchor={ref} onClose={() => setOpen(false)} className="w-140 p-2">
+          <div className={clsx("flex", phone && "flex-col")}>
+            <div role="group" aria-label={t("Sort by")} className={clsx("flex", phone ? "flex-wrap gap-1.5 pb-4" : "w-48 shrink-0 flex-col")}>
+              {offered.map((s) => {
+                const on = s === sort;
+                const pick = () => onSort(s, !on ? "" : order === "desc" ? "asc" : "desc");
+                const says = <>{sortLabel(s)}{on && <Arrow role="img" aria-label={direction} className="size-4 text-accent-2" />}</>;
+                return phone
+                  ? <Chip key={s} on={on} onClick={pick}><span className="inline-flex items-center gap-1.5">{says}</span></Chip>
+                  : <button key={s} type="button" aria-pressed={on} onClick={pick} className={clsx("inline-flex h-8.5 items-center justify-between rounded-md px-2.5 text-sm hover:bg-panel-2", on && "bg-panel-2")}>{says}</button>;
+              })}
+              <p className="w-full pt-2 text-xs text-muted sm:px-2.5">{t("Press the chosen one again to turn it around.")}</p>
             </div>
-            <div role="group" aria-label={t("Sort by")} className="flex flex-wrap gap-1.5 max-lg:pb-4 lg:w-48 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:gap-0">
-              {offered.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={s === sort}
-                  onClick={() => onSort(s, s !== sort ? "" : order === "desc" ? "asc" : "desc")}
-                  className={clsx(
-                    "inline-flex items-center text-sm max-lg:min-h-11 max-lg:rounded-full max-lg:border max-lg:px-3.5 lg:h-8.5 lg:justify-between lg:rounded-md lg:px-2.5",
-                    s === sort ? "max-lg:border-accent max-lg:bg-accent/15 max-lg:text-accent-2 lg:bg-border" : "max-lg:border-border max-lg:bg-bg lg:hover:bg-border",
-                  )}
-                >
-                  {sortLabel(s)}
-                  {s === sort && <Arrow role="img" aria-label={direction} className="size-4 text-accent-2 max-lg:ml-1.5" />}
-                </button>
-              ))}
-              <p className="w-full px-2.5 pt-2 text-xs text-muted">{t("Press the chosen one again to turn it around.")}</p>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-4 lg:border-l lg:border-border lg:py-2 lg:pl-4 lg:pr-2">
+            <div className={clsx("flex min-w-0 flex-1 flex-col gap-4", !phone && "border-l border-border py-2 pl-4 pr-2")}>
               {named.length > 0 && (
                 <section className="flex flex-col gap-2">
                   <h3 className={heading}>{t("Rating from")}</h3>
                   <div role="group" aria-label={t("Rating from")} className="flex flex-wrap gap-1.5">
                     {["average", ...named].map((p) => (
                       // a second click on your own pick goes back to the server's
-                      <ChoiceChip key={p} on={p === score} onClick={() => onScore(p === picked ? "" : p)}>{p === "average" ? t("Average") : providerName(p)}</ChoiceChip>
+                      <Chip key={p} on={p === score} onClick={() => onScore(p === picked ? "" : p)}>{p === "average" ? t("Average") : providerName(p)}</Chip>
                     ))}
                   </div>
                   {picked && picked !== "average" && <p className="text-xs text-muted">{t("Titles without a score on {name} come last.", { name: providerName(picked) })}</p>}
@@ -135,13 +87,13 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
               <section className="flex flex-col gap-2">
                 <h3 className={heading}>{t("Minimum votes")}</h3>
                 <div role="group" aria-label={t("Minimum votes")} className="flex flex-wrap gap-1.5">
-                  {voteChoices.map((v) => <ChoiceChip key={v} on={v === minVotes} onClick={() => onMinVotes(v)}>{v ? votesNumber(v) : t("Off")}</ChoiceChip>)}
+                  {voteChoices.map((v) => <Chip key={v} on={v === minVotes} onClick={() => onMinVotes(v)}>{v ? votesNumber(v) : t("Off")}</Chip>)}
                 </div>
                 <p className="text-xs text-muted">{minVotes ? t("Hidden for too few votes: {count}", { count: hidden }) : t("Hides titles only a few people have rated.")}</p>
               </section>
             </div>
           </div>
-        </>
+        </Panel>
       )}
     </div>
   );
