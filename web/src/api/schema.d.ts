@@ -400,7 +400,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How many series use each catalog, how many of those links are failing, and when it last worked */
+        /** How many series use each catalog, how many of those links are failing, when it last worked, and how it answered in the last 24 hours */
         get: operations["catalogs-health"];
         put?: never;
         post?: never;
@@ -5527,6 +5527,11 @@ export interface components {
             reason?: string;
             /** Format: int64 */
             requests: number;
+            /**
+             * Format: int64
+             * @description Titles that use the source; with none, nothing waits for it
+             */
+            series: number;
             /** @description moduleId:sourceId */
             source: string;
         };
@@ -5793,6 +5798,8 @@ export interface components {
         CatalogHealth: {
             /** Format: int64 */
             failing: number;
+            /** Format: int64 */
+            failures: number;
             /** Format: date-time */
             lastCheckedAt?: string;
             /** Format: date-time */
@@ -5802,8 +5809,11 @@ export interface components {
             /** Format: int64 */
             needAccount: number;
             /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
             series: number;
             sourceId: string;
+            unreliable: boolean;
         };
         CatalogList: {
             errors: string[];

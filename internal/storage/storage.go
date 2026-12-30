@@ -195,11 +195,33 @@ func inputOf(st *model.Storage) Input {
 		Bucket: st.Bucket, Prefix: st.Prefix, AccessKey: st.AccessKey, PathStyle: st.PathStyle}
 }
 
-// try checks that a storage can be used: its folder written, or its
-// bucket listed, written and read.
-func (s *Service) try(ctx context.Context, in Input) error {
+// localWritable checks that a local storage can be written: in the library
+// folders kept on it (id, 0 for a new storage), or in its own folder when it
+// has none. The whole disk (/) is only where paths start: nothing is written
+// there, and in a container nobody can.
+func (s *Service) localWritable(ctx context.Context, id int64, root string) error {
+	var folders []string
+	if id != 0 {
+		if err := s.db.NewSelect().Model((*model.RootFolder)(nil)).Column("path").Where("storage_id = ?", id).Order("path").Scan(ctx, &folders); err != nil {
+			return err
+		}
+	}
+	for _, dir := range folders {
+		if err := fsutil.Writable(dir); err != nil {
+			return err
+		}
+	}
+	if len(folders) > 0 || root == "/" {
+		return nil
+	}
+	return fsutil.Writable(root)
+}
+
+// try checks that a storage (id, 0 for a new one) can be used: its folders
+// written, or its bucket listed, written and read.
+func (s *Service) try(ctx context.Context, id int64, in Input) error {
 	if in.Kind == model.StorageLocal {
-		return fsutil.Writable(in.Root)
+		return s.localWritable(ctx, id, in.Root)
 	}
 	if in.SecretKey == "" {
 		return errors.New("a storage needs a secret key")
@@ -222,7 +244,7 @@ func (s *Service) Test(ctx context.Context, id int64, in Input) error {
 			return err
 		}
 	}
-	return s.try(ctx, in)
+	return s.try(ctx, id, in)
 }
 
 func probe(ctx context.Context, cfg libfs.S3Config) error {
@@ -242,7 +264,7 @@ func (s *Service) Check(ctx context.Context, id int64) error {
 		return err
 	}
 	if st.Kind == model.StorageLocal {
-		return fsutil.Writable(st.Root)
+		return s.localWritable(ctx, id, st.Root)
 	}
 	fs, err := s.backend(ctx, id)
 	if err != nil {
@@ -266,7 +288,7 @@ func (s *Service) create(ctx context.Context, in Input, root, managedBy string) 
 	if err := in.clean(); err != nil {
 		return nil, err
 	}
-	if err := s.try(ctx, in); err != nil {
+	if err := s.try(ctx, 0, in); err != nil {
 		return nil, fmt.Errorf("can't use the storage: %w", err)
 	}
 	sealed := ""
@@ -357,7 +379,7 @@ func (s *Service) update(ctx context.Context, st *model.Storage, in Input) (*mod
 			return nil, err
 		}
 	}
-	if err := s.try(ctx, in); err != nil {
+	if err := s.try(ctx, st.ID, in); err != nil {
 		return nil, fmt.Errorf("can't use the storage: %w", err)
 	}
 	fill(st, in, sealed, time.Now().UTC())

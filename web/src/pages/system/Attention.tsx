@@ -38,11 +38,12 @@ export function attentionTiles(a: S["Attention"]): Tile[] {
                 ? t("{source} cooling down until {time}", { source: s.name, time: time(s.cooldownUntil) })
                 : t("{source} failing {pct}%", { source: s.name, pct: Math.round((s.failures / Math.max(1, s.requests)) * 100) }),
             )
+            .concat(bad.some((s) => s.series > 0) ? [] : [t("no title uses them")])
             .join(" · ")
         : t("Every source answers"),
       to: bad.length ? `/sources/reliability?source=${encodeURIComponent(bad[0].source)}` : "/sources/reliability",
       cta: t("Open reliability"),
-      level: bad.length ? "act" : "ok",
+      level: bad.some((s) => s.series > 0) ? "act" : bad.length ? "check" : "ok",
     },
     {
       label: t("Backups"),
@@ -84,9 +85,13 @@ export function attentionTiles(a: S["Attention"]): Tile[] {
 
 const levelLabel = (l: Level) => ({ act: t("Action"), check: t("Check"), ok: t("OK") })[l];
 
+export function useAttention() {
+  return useQuery({ queryKey: ["system-attention"], queryFn: () => unwrap(api.GET("/api/v1/system/attention")), refetchInterval: 60_000 });
+}
+
 /** NeedsAttention is the row of tiles at the top of System → Status. */
 export function NeedsAttention() {
-  const { data } = useQuery({ queryKey: ["system-attention"], queryFn: () => unwrap(api.GET("/api/v1/system/attention")), refetchInterval: 60_000 });
+  const { data } = useAttention();
   if (!data?.failedDownloads) return null; // not loaded (or an older server)
   const tiles = attentionTiles(data);
   const open = tiles.filter((x) => x.level !== "ok").length;

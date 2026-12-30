@@ -668,6 +668,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "series": {
+            "description": "Titles that use the source; with none, nothing waits for it",
+            "format": "int64",
+            "type": "integer"
+          },
           "source": {
             "description": "moduleId:sourceId",
             "type": "string"
@@ -677,7 +682,8 @@
           "source",
           "name",
           "requests",
-          "failures"
+          "failures",
+          "series"
         ],
         "type": "object"
       },
@@ -1545,6 +1551,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "failures": {
+            "format": "int64",
+            "type": "integer"
+          },
           "lastCheckedAt": {
             "format": "date-time",
             "type": "string"
@@ -1561,12 +1571,19 @@
             "format": "int64",
             "type": "integer"
           },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
           "series": {
             "format": "int64",
             "type": "integer"
           },
           "sourceId": {
             "type": "string"
+          },
+          "unreliable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1574,7 +1591,10 @@
           "sourceId",
           "series",
           "failing",
-          "needAccount"
+          "needAccount",
+          "requests",
+          "failures",
+          "unreliable"
         ],
         "type": "object"
       },
@@ -18803,7 +18823,7 @@
             "description": "Error"
           }
         },
-        "summary": "How many series use each catalog, how many of those links are failing, and when it last worked",
+        "summary": "How many series use each catalog, how many of those links are failing, when it last worked, and how it answered in the last 24 hours",
         "tags": [
           "Catalogs"
         ]

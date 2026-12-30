@@ -34,6 +34,7 @@ type AttentionSource struct {
 	Reason        string     `json:"reason,omitempty"`
 	Requests      int        `json:"requests"`
 	Failures      int        `json:"failures"`
+	Series        int        `json:"series" doc:"Titles that use the source; with none, nothing waits for it"`
 }
 
 // AttentionWorker is a worker that stopped asking for work.
@@ -141,8 +142,10 @@ func (s *Server) attention(ctx context.Context) (Attention, error) {
 			continue
 		}
 		a.Sources.Unhealthy = append(a.Sources.Unhealthy, AttentionSource{Source: catalogs.Key(r.ModuleID, r.SourceID), Name: r.Name,
-			CooldownUntil: r.CooldownUntil, Reason: r.CooldownReason, Requests: r.Requests, Failures: r.Failures})
+			CooldownUntil: r.CooldownUntil, Reason: r.CooldownReason, Requests: r.Requests, Failures: r.Failures, Series: r.Series})
 	}
+	// the ones titles depend on first
+	sort.SliceStable(a.Sources.Unhealthy, func(i, j int) bool { return a.Sources.Unhealthy[i].Series > 0 && a.Sources.Unhealthy[j].Series == 0 })
 
 	if list, err := s.app.Backups.List(); err == nil {
 		for _, b := range list {

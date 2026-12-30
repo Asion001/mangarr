@@ -97,3 +97,46 @@ func TestSavedStorages(t *testing.T) {
 		t.Fatalf("removing a storage in use: %d", code)
 	}
 }
+
+// TestDiskStorageCheck: the server's disk (/) is tried in the library
+// folders kept on it, not in / itself, which a container can't write.
+func TestDiskStorageCheck(t *testing.T) {
+	srv, a := newServer(t, true)
+	c := caller{t, http.DefaultClient, srv.URL}
+	disk := func() api.StorageResource {
+		var list []api.StorageResource
+		if code := c.do("GET", "/api/v1/storages", "", &list); code != 200 || len(list) != 1 || list[0].Root != "/" {
+			t.Fatalf("list: %d %+v", code, list)
+		}
+		return list[0]
+	}
+	check := func() api.StorageTest {
+		var test api.StorageTest
+		if code := c.do("POST", fmt.Sprintf("/api/v1/storages/%d/test", disk().ID), "", &test); code != 200 {
+			t.Fatalf("check: %d", code)
+		}
+		return test
+	}
+	if _, err := a.DB.NewDelete().Model((*model.RootFolder)(nil)).Where("1 = 1").Exec(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := check(); !got.OK {
+		t.Fatalf("no folder yet: %+v", got)
+	}
+	dir := filepath.Join(t.TempDir(), "manga")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := c.do("POST", "/api/v1/rootfolders", fmt.Sprintf(`{"path":%q,"storageId":%d}`, dir, disk().ID), nil); code != 200 {
+		t.Fatalf("root folder: %d", code)
+	}
+	if got := check(); !got.OK {
+		t.Fatalf("a writable folder: %+v", got)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := check(); got.OK || got.Error == "" {
+		t.Fatalf("a missing folder: %+v", got)
+	}
+}

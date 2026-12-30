@@ -17,6 +17,9 @@ export function useSourceAccounts() {
   return new Map((Array.isArray(data) ? data : []).map((a) => [`${a.moduleId}:${a.sourceId}`, a]));
 }
 
+/** requestsFailing says how badly a source answers lately. */
+export const requestsFailing = (h: { requests: number; failures: number }) => t("{pct}% of requests failed in the last 24 hours", { pct: Math.round((h.failures / Math.max(1, h.requests)) * 100) });
+
 /** needAccountText says how many series a site shows to signed-in accounts only. */
 export const needAccountText = (n: number) => (n === 1 ? t("1 series needs an account") : t("{n} series need an account", { n }));
 

@@ -116,6 +116,32 @@ func TestAttentionAndSourceFilter(t *testing.T) {
 				t.Fatalf("reliability %+v", rel)
 			}
 
+			// two sources fail: one a title uses, one only searched
+			for _, src := range []string{"ck", "zz"} {
+				st := &model.SourceStat{ModuleID: mod.ID, SourceID: src, Hour: now.Truncate(time.Hour), Requests: 24, Failures: 24}
+				if src == "zz" {
+					st.Requests, st.Failures = 90, 90
+				}
+				if _, err := a.DB.NewInsert().Model(st).Exec(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := c.do("GET", "/api/v1/system/attention", "", &att); code != http.StatusOK {
+				t.Fatalf("attention: %d", code)
+			}
+			if u := att.Sources.Unhealthy; len(u) != 2 || u[0].Series != 1 || u[0].Failures != 24 || u[1].Series != 0 {
+				t.Fatalf("unhealthy sources, the used one first: %+v", u)
+			}
+			var health []api.CatalogHealth
+			if code := c.do("GET", "/api/v1/catalogs/health", "", &health); code != http.StatusOK || len(health) != 3 {
+				t.Fatalf("catalog health: %d %+v", code, health)
+			}
+			for _, h := range health {
+				if h.Unreliable != (h.SourceID != "md") {
+					t.Fatalf("catalog health disagrees with the status page: %+v", h)
+				}
+			}
+
 			found := false
 			for _, ch := range a.Health.Run(ctx) {
 				if ch.Source == "Downloads" {

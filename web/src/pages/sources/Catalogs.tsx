@@ -10,7 +10,7 @@ import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Menu, Modal, Selec
 import { languageMatches, languageName, relative, sortLanguages } from "../../lib/format";
 import { LanguageMenu, useSearchLanguages } from "../../components/LanguageChooser";
 import { useToast } from "../../lib/toast";
-import { needAccountText, useSourceAccounts } from "./SourceAccount";
+import { needAccountText, requestsFailing, useSourceAccounts } from "./SourceAccount";
 import { SourceSettings } from "./SourceSettings";
 
 type Patch = { enabled?: boolean; priority?: number; throttle?: S["ThrottleConfig"]; clearCooldown?: boolean };
@@ -153,13 +153,14 @@ export function Catalogs({ module }: { module: ModuleResource }) {
         tone: "warn" as const,
         text: t("Paused until {time}", { time: new Date(c.cooldownUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) + (c.cooldownReason ? ` · ${c.cooldownReason}` : ""),
       };
-    if (!h || !h.series) return { tone: "muted" as const, text: t("Not used yet") };
-    if (h.failing)
+    if (h?.failing)
       return {
         tone: "err" as const,
         text: t("{failing} of {n} links failing", { failing: h.failing, n: h.series }) + (h.needAccount ? ` · ${needAccountText(h.needAccount)}` : "") + (h.lastSuccessAt ? ` · ${t("last success {when}", { when: relative(h.lastSuccessAt) })}` : ""),
       };
-    if (h.needAccount) return { tone: "warn" as const, text: needAccountText(h.needAccount) };
+    if (h?.needAccount) return { tone: "warn" as const, text: needAccountText(h.needAccount) };
+    if (h?.unreliable) return { tone: "err" as const, text: requestsFailing(h) };
+    if (!h?.series) return { tone: "muted" as const, text: t("Not used yet") };
     return { tone: "ok" as const, text: t("All links fine") + (h.lastCheckedAt ? ` · ${t("checked {when}", { when: relative(h.lastCheckedAt) })}` : "") };
   };
 

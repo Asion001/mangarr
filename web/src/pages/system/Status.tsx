@@ -11,11 +11,13 @@ import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHe
 import { bytes, dateTime, duration, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { describe, eta, useLiveProgress } from "../../lib/liveProgress";
-import { NeedsAttention } from "./Attention";
+import { attentionTiles, NeedsAttention, useAttention } from "./Attention";
 
 export function StatusPage() {
   const qc = useQueryClient();
   const { data: health, isLoading } = useHealth();
+  const attention = useAttention().data;
+  const needsAttention = !!attention?.failedDownloads && attentionTiles(attention).some((x) => x.level !== "ok");
   const { data: status } = useQuery({ queryKey: ["system-status"], queryFn: () => unwrap(api.GET("/api/v1/system/status")) });
   const { data: commands } = useCommands();
   const run = async () => {
@@ -44,7 +46,7 @@ export function StatusPage() {
         {isLoading && <Loading />}
         {health && health.checks.length === 0 && (
           <p className="flex items-center gap-2 text-sm text-ok">
-            <CheckCircle2 className="size-4" />{" " + t("Everything looks good.")}</p>
+            <CheckCircle2 className="size-4" />{" " + (needsAttention ? t("No other problems found.") : t("Everything looks good."))}</p>
         )}
         <div className="flex flex-col gap-2">
           {health?.checks.map((c, i) => (

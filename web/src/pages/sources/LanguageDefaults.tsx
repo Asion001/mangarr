@@ -8,6 +8,7 @@ import { useCatalogs, useProfiles, useRootFolders } from "../../api/queries";
 import { ErrorBox, Field, Loading, SaveBar, Select } from "../../components/ui";
 import { LanguageMenu } from "../../components/LanguageChooser";
 import { languageName, sortLanguages } from "../../lib/format";
+import { requestsFailing } from "./SourceAccount";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
 
 type Sources = S["Sources"];
@@ -63,6 +64,7 @@ export function LanguageDefaults() {
               if (!c) return { tone: "err", text: t("Not installed") };
               if (c.cooldownUntil) return { tone: "warn", text: t("Paused for now") };
               if (h?.failing) return { tone: "err", text: t("{failing} of {n} links failing", { failing: h.failing, n: h.series }) };
+              if (h?.unreliable) return { tone: "err", text: requestsFailing(h) };
               return { tone: h?.series ? "ok" : "muted", text: h?.series ? t("All links fine") : t("Not used yet") };
             }}
             onChange={(p) => patch(index, p)}

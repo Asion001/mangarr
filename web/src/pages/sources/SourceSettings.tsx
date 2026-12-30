@@ -42,9 +42,9 @@ export function SourceSettings({ moduleId, sourceId, title, signIn, onClose }: {
             <div key={p.position} className="flex flex-col gap-1">
               <div className="text-sm font-medium">{p.title}</div>
               {p.summary && <div className="text-xs text-muted">{p.summary}</div>}
-              {(p.type === "switch" || p.type === "checkbox") && <Switch checked={Boolean(p.value ?? p.defaultValue)} onChange={(v) => set(p.position, p.type, v)} />}
+              {(p.type === "switch" || p.type === "checkbox") && <Switch checked={Boolean(p.value ?? p.defaultValue)} onChange={(v) => set(p.position, p.type, v)} label={<span className="sr-only">{p.title}</span>} />}
               {p.type === "list" && (
-                <Select value={String(p.value ?? p.defaultValue ?? "")} onChange={(e) => set(p.position, p.type, e.target.value)}>
+                <Select aria-label={p.title} value={String(p.value ?? p.defaultValue ?? "")} onChange={(e) => set(p.position, p.type, e.target.value)}>
                   {p.entries?.map((label, i) => (
                     <option key={i} value={p.entryValues?.[i]}>
                       {label}
@@ -52,7 +52,7 @@ export function SourceSettings({ moduleId, sourceId, title, signIn, onClose }: {
                   ))}
                 </Select>
               )}
-              {p.type === "edittext" && <Input defaultValue={String(p.value ?? "")} onBlur={(e) => set(p.position, p.type, e.target.value)} />}
+              {p.type === "edittext" && <Input aria-label={p.title} defaultValue={String(p.value ?? "")} onBlur={(e) => set(p.position, p.type, e.target.value)} />}
               {p.type === "multiselect" && (
                 <div className="flex flex-wrap gap-2">
                   {p.entries?.map((label, i) => {

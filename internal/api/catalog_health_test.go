@@ -15,7 +15,7 @@ func TestCatalogHealth(t *testing.T) {
 		{SeriesID: 3, ModuleID: 1, SourceID: "wc", Enabled: false, ConsecutiveFailures: 9}, // off: not "failing"
 		{SeriesID: 1, ModuleID: 2, SourceID: "md", Enabled: true},
 	}
-	got := catalogHealth(links)
+	got := catalogHealth(links, nil)
 	if len(got) != 2 {
 		t.Fatalf("%+v", got)
 	}
