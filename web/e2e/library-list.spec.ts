@@ -186,3 +186,22 @@ test("a phone returns to the same place with Back", async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole("link", { name: /Title 90/ })).toBeInViewport();
 });
+
+test("the search bar completes filters while typing", async ({ page }, info) => {
+  const seen: URLSearchParams[] = [];
+  await mock(page, seen);
+  await page.goto("/");
+  await search(page).click();
+  const offered = page.getByRole("listbox", { name: "Suggestions" }).getByRole("option");
+  await expect(offered.first()).toBeVisible();
+  await search(page).pressSequentially("compl");
+  await expect(offered.first()).toContainText("status=completed");
+  await page.screenshot({ path: info.outputPath("suggest.png") });
+  await search(page).press("Tab");
+  await expect(search(page)).toHaveValue("status=completed ");
+  await search(page).pressSequentially("chapters");
+  await expect(offered.first()).toContainText("chapters>");
+  await search(page).press("Tab");
+  await search(page).pressSequentially("5");
+  await expect.poll(last(seen, "q")).toBe("status=completed chapters>5");
+});

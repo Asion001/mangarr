@@ -42,4 +42,16 @@ describe("suggest", () => {
     expect(next("status=failed,")).toEqual(["status=failed,queued "]);
     expect(next("status=failed")).toEqual([]);
   });
+  it("finds values by a plain word, or by their middle after the sign", () => {
+    expect(next("steel que")).toEqual(["steel status=queued "]);
+    expect(next("status=ue")).toEqual(["status=queued "]);
+    expect(next("lantern")).toEqual([]);
+  });
+  it("offers the signs of a number field", () => {
+    expect(next("chapter")).toEqual(["chapter>", "chapter<", "chapter="]);
+  });
+  it("offers every field, not only the first few", () => {
+    const many = Array.from({ length: 20 }, (_, i): FilterField<never> => ({ key: `f${i}`, label: `F${i}`, kind: "text" }));
+    expect(suggest("", many, () => "")).toHaveLength(20);
+  });
 });

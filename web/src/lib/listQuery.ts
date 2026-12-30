@@ -3,6 +3,8 @@
 // lists read the same text (internal/listquery), so keep the two in step:
 // both run the cases in listQuery.cases.json.
 
+import { t } from "./i18n/core";
+
 export type FilterOption = { value: string; label: string; /** send is what the server is asked for, when that is not the value */ send?: string };
 
 export type FilterField<T = unknown> = {
@@ -140,17 +142,33 @@ export function serverQuery(text: string, fields: readonly FilterField<never>[])
 
 export type Suggestion = { show: string; note?: string; next: string };
 
-/** suggest offers field names, then values, for the word being typed at the end. */
+const starts = (text: string, part: string) => text.toLowerCase().startsWith(part);
+const startsWord = (text: string, part: string) => text.toLowerCase().split(/[\s-]+/).some((_, i, all) => all.slice(i).join(" ").startsWith(part));
+/** bestFirst puts what starts with part before what only contains it. */
+const bestFirst = <T>(items: T[], part: string, texts: (item: T) => string[]) =>
+  [...items].sort((x, y) => Number(texts(y).some((s) => starts(s, part))) - Number(texts(x).some((s) => starts(s, part))));
+
+/**
+ * suggest completes the word being typed at the end: field names, the values
+ * a plain word could mean (romance: genre=Romance), the signs of a number
+ * field, and after a sign the field's values.
+ */
 export function suggest(text: string, fields: readonly FilterField<never>[], sampleOf: (f: FilterField<never>) => string): Suggestion[] {
   const word = text.match(/(?:[^\s"]|"[^"]*"?)*$/)?.[0] ?? "";
   const before = text.slice(0, text.length - word.length);
   const m = word.match(/^([^<>=!]+)(<=|>=|!=|=|<|>)(.*)$/);
   if (!m) {
     const w = word.toLowerCase();
-    return fields
-      .filter((f) => !w || f.key.startsWith(w) || f.label.toLowerCase().startsWith(w))
-      .slice(0, 8)
+    const numeric = fields.find((f) => f.key === w && isNumeric(f));
+    const signs = numeric ? ([[">", t("more than")], ["<", t("less than")], ["=", t("exactly")]] as const).map(([op, note]) => ({ show: w + op, note, next: before + w + op })) : [];
+    const names = bestFirst(fields.filter((f) => f !== numeric && (!w || starts(f.key, w) || starts(f.label, w) || (w.length > 1 && (f.key.includes(w) || f.label.toLowerCase().includes(w))))), w, (f) => [f.key, f.label])
       .map((f) => ({ show: f.key + (isNumeric(f) ? " <  >  =" : "="), note: sampleOf(f), next: before + f.key + (isNumeric(f) ? "" : "=") }));
+    const values = w.length < 2 ? [] : fields.flatMap((f) =>
+      (f.options ?? [])
+        .filter((o) => o.value !== "yes" && o.value !== "no" && (startsWord(o.value, w) || startsWord(o.label, w)))
+        .slice(0, 5)
+        .map((o) => ({ show: `${f.key}=${quote(o.value)}`, note: `${f.label}: ${o.label}`, next: `${before}${f.key}=${quote(o.value)} ` })));
+    return [...signs, ...names, ...values.slice(0, 10)];
   }
   const field = fields.find((f) => f.key === m[1].toLowerCase());
   if (!field?.options) return [];
@@ -158,9 +176,9 @@ export function suggest(text: string, fields: readonly FilterField<never>[], sam
   const kept = m[3].slice(0, cut);
   const had = splitValues(kept).flat().map((v) => v.toLowerCase());
   const part = m[3].slice(cut).replace(/"/g, "").toLowerCase();
-  const found = field.options.filter((o) => !had.includes(o.value.toLowerCase()) && (o.value.toLowerCase().startsWith(part) || o.label.toLowerCase().startsWith(part)));
+  const found = field.options.filter((o) => !had.includes(o.value.toLowerCase()) && (o.value.toLowerCase().includes(part) || o.label.toLowerCase().includes(part)));
   if (found.length === 1 && found[0].value.toLowerCase() === part) return [];
-  return found.slice(0, 10).map((o) => {
+  return bestFirst(found, part, (o) => [o.value, o.label]).slice(0, 100).map((o) => {
     const expr = field.key + m[2] + kept + quote(o.value);
     return { show: expr, note: o.label.toLowerCase() === o.value.toLowerCase() ? undefined : o.label, next: `${before}${expr} ` };
   });

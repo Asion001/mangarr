@@ -195,9 +195,13 @@ export function SearchBar({ fields, text, setText, placeholder, phone, found, op
               if (!list.length) return;
               e.preventDefault();
               setAt((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + list.length + (i < 0 && e.key === "ArrowUp" ? 1 : 0)) % list.length);
-            } else if (e.key === "Enter" || (e.key === "Tab" && at >= 0)) {
+            } else if (e.key === "Tab" && !e.shiftKey && list.length > 0 && (at >= 0 || /\S$/.test(draft))) {
+              // Tab finishes the word with the first suggestion, or the chosen one
+              e.preventDefault();
+              take(list[Math.max(at, 0)].next);
+            } else if (e.key === "Enter") {
               if (at >= 0 && at < list.length) { e.preventDefault(); take(list[at].next); }
-              else if (e.key === "Enter" && phone) input.current?.blur();
+              else if (phone) input.current?.blur();
             } else if (e.key === "Escape" && (at >= 0 || draft)) {
               e.preventDefault();
               if (at >= 0) setAt(-1);
@@ -219,7 +223,7 @@ export function SearchBar({ fields, text, setText, placeholder, phone, found, op
         <div onMouseDown={(e) => e.preventDefault()} className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-border bg-panel shadow-2xl">
           <ul id={`${id}list`} role="listbox" aria-label={t("Suggestions")} className="max-h-80 overflow-y-auto p-1">
             {list.map((s, i) => (
-              <li key={s.show} id={`${id}${i}`} role="option" aria-selected={i === at} onClick={() => take(s.next)} className={clsx("flex cursor-pointer items-center gap-3 rounded-md px-2.5 text-sm hover:bg-panel-2", phone ? "min-h-11" : "min-h-8", i === at && "bg-panel-2")}>
+              <li key={s.show} id={`${id}${i}`} role="option" aria-selected={i === at} ref={i === at ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onClick={() => take(s.next)} className={clsx("flex cursor-pointer items-center gap-3 rounded-md px-2.5 text-sm hover:bg-panel-2", phone ? "min-h-11" : "min-h-8", i === at && "bg-panel-2")}>
                 <span className="shrink-0 font-medium">{s.show}</span>
                 {s.note && <span className="truncate text-muted">{s.note}</span>}
               </li>
