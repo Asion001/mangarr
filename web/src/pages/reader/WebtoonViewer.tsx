@@ -64,6 +64,7 @@ export function WebtoonViewer({
   const [pageScroll] = useState(pageScrolls);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const observer = useRef<IntersectionObserver | null>(null);
+  const decoder = useRef<IntersectionObserver | null>(null);
   // the chapters after the first, added as the reader gets near them
   const [more, setMore] = useState<Chapter[]>([]);
   const [nextFailed, setNextFailed] = useState(false);
@@ -110,9 +111,34 @@ export function WebtoonViewer({
       observer.current = null;
     };
   }, [ahead, first, s.aheadScreens, pageScroll]);
+
+  // Loading a page doesn't decode it, and Safari starts on that so late that
+  // a fast scroll gets there first. Pages a screen or two away are decoded
+  // early, off the main thread; only those, as a decoded page takes tens of
+  // megabytes.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) e.target.querySelector<HTMLImageElement>("img:not([aria-hidden])")?.decode().catch(() => undefined);
+        }
+      },
+      { root: pageScroll ? null : root, rootMargin: "200% 0px" },
+    );
+    decoder.current = io;
+    items.current.forEach((el) => el && io.observe(el));
+    return () => {
+      io.disconnect();
+      decoder.current = null;
+    };
+  }, [first, pageScroll]);
   const register = useCallback((k: number, el: HTMLDivElement | null) => {
     items.current[k - 1] = el;
-    if (el) observer.current?.observe(el);
+    if (!el) return;
+    observer.current?.observe(el);
+    decoder.current?.observe(el);
   }, []);
 
   // a chapter added at the end joins the window if it's close enough

@@ -260,8 +260,11 @@ export function PageImage({
     left: `${(-box.x / box.w) * 100}%`,
     top: `${(-box.y / box.h) * 100}%`,
   } : undefined;
-  // kept under a page fading in, so nothing flashes between them
-  const blur = placeholder && (!loaded || retried) && (
+  // Kept under a page fading in, so nothing flashes between them. On a strip
+  // (eager) it stays for good: a loaded page isn't a drawn one. Safari
+  // decodes a big page only as it nears the screen, and drops it again once
+  // it has left, so without this a fast scroll meets a black gap.
+  const blur = placeholder && (eager || !loaded || retried) && (
     <img
       src={placeholder}
       alt=""
@@ -275,7 +278,8 @@ export function PageImage({
   if (!box || !dims || (!crop && !half)) {
     if (!blur) return <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", ...fade }} className="select-none" />;
     return (
-      <div style={{ width, height, position: "relative", transition: "height 0.3s ease" }}>
+      // clipped: the blur would spill over the edges of the pages around it
+      <div style={{ width, height, overflow: "hidden", position: "relative", transition: "height 0.3s ease" }}>
         {blur}
         <img {...common} style={{ width, height, maxWidth: "none", objectFit: "contain", position: "relative", ...fade }} className="select-none" />
       </div>

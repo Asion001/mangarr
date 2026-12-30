@@ -51,6 +51,11 @@ test("webtoon previews reserve each page's final height", async ({ page }) => {
   await expect.poll(() => first.locator('img:not([aria-hidden])').evaluate((node: HTMLImageElement) => node.complete && node.naturalHeight > 0)).toBe(true);
   const loadedFirst = await first.evaluate((node) => node.getBoundingClientRect().height);
   expect(loadedFirst).toBeCloseTo(previewFirst, 0);
+
+  // the preview stays under the loaded page, clipped to it: Safari may not
+  // have the page decoded yet when it scrolls in
+  await expect(first.locator("img[aria-hidden]")).toHaveCount(1);
+  expect(await first.locator("img[aria-hidden]").evaluate((node) => getComputedStyle(node.parentElement!).overflow)).toBe("hidden");
 });
 
 test("crop waits for measured bounds and replaces an earlier natural size", async ({ page }) => {
