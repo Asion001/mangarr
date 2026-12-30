@@ -26,12 +26,12 @@ function said(f: Field, rules: Rule[]): string {
 export function Fold({ label, value, set, open, onOpen, large, id, children }: { label: string; value: ReactNode; /** set: the value isn't the usual one */ set: boolean; open: boolean; onOpen: () => void; large?: boolean; id?: string; children: ReactNode }) {
   return (
     <div>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={onOpen} className={clsx("flex w-full items-center gap-2 text-left font-semibold", large ? "min-h-14 text-base" : "min-h-10.5 text-sm")}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onOpen} className={clsx("flex w-full items-center gap-2 text-left font-semibold", large ? "min-h-12 text-sm" : "min-h-10.5 text-sm")}>
         <span className="shrink-0">{label}</span>
         <span className={clsx("min-w-0 flex-1 truncate text-right font-normal", large ? "text-sm" : "text-xs", set ? "text-accent-2" : "text-muted")}>{value}</span>
         <ChevronRight className={clsx("size-4 shrink-0 text-muted transition-transform", open && "rotate-90")} />
       </button>
-      {open && <div id={id} className="flex flex-wrap gap-1.5 pb-4">{children}</div>}
+      {open && <div id={id} className={clsx("flex flex-wrap pb-4", large ? "gap-2" : "gap-1.5")}>{children}</div>}
     </div>
   );
 }
@@ -46,8 +46,8 @@ export function SortFold({ options, now, down, usual, pick }: { options: { id: s
   const turns = now !== "";
   return (
     <Fold large id={id} label={t("Sort by")} set={!usual} open={open} onOpen={() => setOpen(!open)} value={<>{options.find((o) => o.id === now)?.label}{turns && <> {arrow}</>}</>}>
-      {options.map((o) => <Chip key={o.id} size="lg" on={o.id === now} onClick={() => pick(o.id)}><span className="inline-flex items-center gap-1.5">{o.label}{o.id === now && turns && arrow}</span></Chip>)}
-      <p className="w-full pt-1 text-sm text-muted">{t("Tap the chosen one again to turn it around.")}</p>
+      {options.map((o) => <Chip key={o.id} size="sheet" on={o.id === now} onClick={() => pick(o.id)}><span className="inline-flex items-center gap-1.5">{o.label}{o.id === now && turns && arrow}</span></Chip>)}
+      <p className="w-full pt-1 text-xs text-muted">{t("Tap the chosen one again to turn it around.")}</p>
     </Fold>
   );
 }
@@ -64,7 +64,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
   const [more, setMore] = useState(false);
   const id = useId();
   const shown = more ? fields : fields.filter((f, i) => i < common || rules.some((r) => r.key === f.key));
-  const pill = (on: boolean) => clsx("shrink-0 rounded-full border font-medium", large ? "h-11 px-4 text-sm" : "h-7 px-3 text-xs", on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg");
+  const pill = (on: boolean) => clsx("shrink-0 rounded-full border font-medium", large ? "h-9 px-3 text-sm" : "h-7 px-3 text-xs", on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg");
   return (
     <div className="divide-y divide-border">
       {shown.map((f) => {
@@ -96,7 +96,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
                         ))}
                       </div>
                     )}
-                    {long && <Input type="search" aria-label={t("Find in {name}", { name: f.label })} placeholder={t("Search")} value={draft} onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })} className={clsx("mb-1", large && "h-12 text-base")} />}
+                    {long && <Input type="search" aria-label={t("Find in {name}", { name: f.label })} placeholder={t("Search")} value={draft} onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })} className={clsx("mb-1", large && "h-10 text-base")} />}
                     <button type="button" aria-pressed={!mine.length} className={pill(!mine.length)} onClick={() => write([], false)}>{t("Any")}</button>
                     {choices.map((o) => {
                       const on = chosen(o.value);
@@ -110,7 +110,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
                     value={isNumeric(f) ? (readNumbers(draft).join(" ") === now ? draft : now) : mine[0]?.any[0]?.[0] === draft.trim() ? draft : mine[0]?.any[0]?.[0] ?? ""}
                     placeholder={isNumeric(f) ? usualHint(f) : f.hint}
                     onChange={(e) => type(e.target.value)}
-                    className={large ? "h-12 text-base" : undefined}
+                    className={large ? "h-10 text-base" : undefined}
                   />
                 )}
           </Fold>
@@ -118,7 +118,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
       })}
       {fields.length > common && (
         <div className="py-2.5">
-          <button type="button" className={clsx("text-accent-2 hover:underline", large ? "min-h-11 text-base" : "text-xs")} onClick={() => setMore(!more)}>{more ? t("Fewer filters") : t("{count} more filters", { count: fields.length - shown.length })}</button>
+          <button type="button" className={clsx("text-accent-2 hover:underline", large ? "min-h-10 text-sm" : "text-xs")} onClick={() => setMore(!more)}>{more ? t("Fewer filters") : t("{count} more filters", { count: fields.length - shown.length })}</button>
         </div>
       )}
     </div>
@@ -132,7 +132,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
 export function FilterPanel({ device, onClose, found, sorting, ...rest }: { device: Device; /** sorting stands over the filters on a phone, which has no button for it */ sorting?: ReactNode; onClose: () => void; /** found says how many rows are left */ found: string; fields: Field[]; common: number; text: string; setText: (s: string) => void }) {
   if (device === "phone") {
     return (
-      <Sheet full title={sorting ? t("Sort and filter") : t("Filters")} onClose={onClose} footer={<><Button className="h-12! text-base!" onClick={() => rest.setText("")}>{t("Clear all")}</Button><Button className="h-12! text-base!" variant="primary" onClick={onClose}>{t("Show {what}", { what: found })}</Button></>}>
+      <Sheet full title={sorting ? t("Sort and filter") : t("Filters")} onClose={onClose} footer={<><Button className="h-10!" onClick={() => rest.setText("")}>{t("Clear all")}</Button><Button className="h-10!" variant="primary" onClick={onClose}>{t("Show {what}", { what: found })}</Button></>}>
         {sorting && <div className="divide-y divide-border border-b border-border">{sorting}</div>}
         <FilterFields {...rest} large />
       </Sheet>

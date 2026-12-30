@@ -94,7 +94,7 @@ export function TextButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButt
 }
 
 /** Chip is one value of a few to pick; as one of a set where only one counts, give it role="radio". */
-export function Chip({ on, count, size = "md", role, className, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "role"> & { on: boolean; count?: number; size?: "sm" | "md" | "lg"; role?: "radio" }) {
+export function Chip({ on, count, size = "md", role, className, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "role"> & { on: boolean; count?: number; size?: "sm" | "md" | "lg" | /** many together in a sheet */ "sheet"; role?: "radio" }) {
   return (
     <button
       type="button"
@@ -103,8 +103,9 @@ export function Chip({ on, count, size = "md", role, className, children, ...res
       aria-checked={role ? on : undefined}
       aria-pressed={role ? undefined : on}
       className={clsx(
-        "inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border text-left font-medium disabled:opacity-50 max-sm:min-h-11 max-sm:px-3.5",
-        size === "sm" ? "h-7 px-3 text-xs" : size === "lg" ? "h-11 px-4 text-sm" : "min-h-8 px-3 text-sm",
+        "inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border text-left font-medium disabled:opacity-50",
+        size !== "sheet" && "max-sm:min-h-11 max-sm:px-3.5",
+        size === "sm" ? "h-7 px-3 text-xs" : size === "lg" ? "h-11 px-4 text-sm" : size === "sheet" ? "h-9 px-3 text-sm" : "min-h-8 px-3 text-sm",
         on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg",
         className,
       )}

@@ -7,6 +7,7 @@ import { api, apiUrl, unwrap, type Series } from "../../api/client";
 import { useProfiles, usePushCommand, useRootFolders, useSeriesPages, useSeriesSearch } from "../../api/queries";
 import { ActionButton, SheetActions, type RowAction } from "../../components/list/actions";
 import { DataList, firstNames, SelectionBar, Sentinel } from "../../components/list/DataList";
+import { TopBarActions } from "../../components/TopBar";
 import { FilterPanel, SearchBar } from "../../components/list/filters";
 import { GroupSheet, HeaderMenus, PageChoices } from "../../components/list/settings";
 import { Popover } from "../../components/Popover";
@@ -423,7 +424,7 @@ export function SeriesIndex() {
           {searchBar}
           {sortMenu}
           {phone ? phoneMenu.length > 0 && (
-            <button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button>
+            <TopBarActions><button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button></TopBarActions>
           ) : (
             <>
               <HeaderMenus view={ofCards} className="[&>button]:size-10 [&>button]:rounded-lg" />

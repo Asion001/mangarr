@@ -1,3 +1,4 @@
+import { TopBarSlot } from "./TopBar";
 import { t, label } from "../lib/i18n/core";
 import { usePageTitle, useTitleBadge } from "../lib/documentTitle";
 import { parentOf, useBack } from "../lib/navigation";
@@ -348,6 +349,7 @@ export function Layout() {
           ? <button onClick={back} aria-label={t("Back")} title={t("Back")} className="rounded-md p-2 text-muted active:bg-panel-2"><ArrowLeft className="size-5"/></button>
           : <button onClick={()=>setOpen(true)} aria-label={t("Open navigation")} aria-expanded={open} className="rounded-md p-2 text-muted active:bg-panel-2"><Menu className="size-5"/></button>}
         <span className="min-w-0 flex-1 truncate px-1 font-semibold">{pageTitle||siteName}</span>
+        <TopBarSlot/>
         {parent&&<button onClick={()=>setOpen(true)} aria-label={t("Open navigation")} aria-expanded={open} className="rounded-md p-2 text-muted active:bg-panel-2"><Menu className="size-5"/></button>}
       </header>
       {/* relative: hidden labels (sr-only) are absolute, and would otherwise

@@ -10,6 +10,7 @@ import { useToast } from "../../lib/toast";
 import { Cover } from "../Cover";
 import { Button, ErrorBox, Loading, Sheet, sheetRow } from "../ui";
 import { ActionButton, MoreMenu, RowActions, SheetActions, type RowAction } from "./actions";
+import { TopBarActions } from "../TopBar";
 import { FilterPanel, SearchBar } from "./filters";
 import { ColumnSheet, GroupSheet, HeaderMenus, SortSheet, ViewSort } from "./settings";
 
@@ -411,7 +412,7 @@ export function DataList<T>(props: DataListProps<T>) {
 
   if (phone) {
     return (
-      <PhoneList {...props} {...{ coverOf, seriesName, entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys, sortsInFilters: !!bar || (search && fields.length > 0) }}
+      <PhoneList {...props} {...{ coverOf, seriesName, entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys, ownBar: !!bar, sortsInFilters: !!bar || (search && fields.length > 0) }}
         bar={bar ?? (search && <SearchBar phone fields={fields} text={view.text} setText={view.setText} placeholder={placeholder ?? t("Search")} open={panel} onOpen={() => setPanel(true)} />)}
         panel={filterPanel}
       />
@@ -696,6 +697,8 @@ type PhoneProps<T> = DataListProps<T> & {
   keys: string[];
   /** sortsInFilters: the filters hold the order, so the menu leaves it out */
   sortsInFilters: boolean;
+  /** ownBar: the page brought its search row, which then has the whole width; the menu is in the top bar */
+  ownBar: boolean;
 };
 
 const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-panel-2 px-3.5 text-sm font-medium active:bg-border disabled:opacity-50";
@@ -722,7 +725,8 @@ function PhoneList<T>(p: PhoneProps<T>) {
       {p.panel}
     </>
   );
-  const dots = <button type="button" aria-label={t("More actions")} aria-haspopup="dialog" onClick={() => p.setSheet("menu")} className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg active:bg-panel-2"><MoreHorizontal className="size-5" /></button>;
+  const menu = <button type="button" aria-label={t("More actions")} aria-haspopup="dialog" onClick={() => p.setSheet("menu")} className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg active:bg-panel-2"><MoreHorizontal className="size-5" /></button>;
+  const dots = p.ownBar ? <TopBarActions>{menu}</TopBarActions> : menu;
 
   if (left && !current) {
     return (

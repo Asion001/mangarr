@@ -43,13 +43,13 @@ export function SortFolds({ sort, order, onSort, requests, score, picked, provid
       <SortFold options={offeredSorts(requests).map((s) => ({ id: s, label: sortLabel(s) }))} now={sort} down={order === "desc"} usual={sort === "title" && order === "asc"} pick={(s) => onSort(s as Sort, s !== sort ? "" : order === "desc" ? "asc" : "desc")} />
       {named.length > 0 && (
         <Fold {...row("score")} label={t("Rating from")} set={!!picked} value={score === "average" ? t("Average") : providerName(score)}>
-          {["average", ...named].map((p) => <Chip key={p} size="lg" on={p === score} onClick={() => onScore(p === picked ? "" : p)}>{p === "average" ? t("Average") : providerName(p)}</Chip>)}
-          {picked && picked !== "average" && <p className="w-full pt-1 text-sm text-muted">{t("Titles without a score on {name} come last.", { name: providerName(picked) })}</p>}
+          {["average", ...named].map((p) => <Chip key={p} size="sheet" on={p === score} onClick={() => onScore(p === picked ? "" : p)}>{p === "average" ? t("Average") : providerName(p)}</Chip>)}
+          {picked && picked !== "average" && <p className="w-full pt-1 text-xs text-muted">{t("Titles without a score on {name} come last.", { name: providerName(picked) })}</p>}
         </Fold>
       )}
       <Fold {...row("votes")} label={t("Minimum votes")} set={!!minVotes} value={minVotes ? votesNumber(minVotes) : t("Off")}>
-        {voteChoices.map((v) => <Chip key={v} size="lg" on={v === minVotes} onClick={() => onMinVotes(v)}>{v ? votesNumber(v) : t("Off")}</Chip>)}
-        <p className="w-full pt-1 text-sm text-muted">{minVotes ? t("Hidden for too few votes: {count}", { count: hidden }) : t("Hides titles only a few people have rated.")}</p>
+        {voteChoices.map((v) => <Chip key={v} size="sheet" on={v === minVotes} onClick={() => onMinVotes(v)}>{v ? votesNumber(v) : t("Off")}</Chip>)}
+        <p className="w-full pt-1 text-xs text-muted">{minVotes ? t("Hidden for too few votes: {count}", { count: hidden }) : t("Hides titles only a few people have rated.")}</p>
       </Fold>
     </>
   );
