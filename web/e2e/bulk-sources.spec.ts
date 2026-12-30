@@ -31,7 +31,6 @@ for (const width of [1280, 390]) {
       return json([]);
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "Filters" }).click();
     await page.getByRole("button", { name: "Select", exact: true }).click();
     for (const title of titles) await page.getByRole("checkbox", { name: new RegExp(title) }).click();
     await page.getByRole("button", { name: "Sources…" }).click();

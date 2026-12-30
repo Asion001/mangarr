@@ -140,7 +140,7 @@ export function Layout() {
     let seen = false;
     try { seen = sessionStorage.getItem("mangarr:started") === "1"; sessionStorage.setItem("mangarr:started", "1"); } catch { /* private mode */ }
     const start = preferences.options?.startPage || status?.appearance?.startPage || "series";
-    const to = { series: "", discover: "/discover", updates: "/updates", continue: "/?filter=reading&sort=read" }[start] ?? "";
+    const to = { series: "", discover: "/discover", updates: "/updates", continue: "/?q=reading%3Dreading&sort=read" }[start] ?? "";
     if (!seen && to && loc.pathname === "/" && !loc.search) navigate(to, { replace: true });
   }, [ready]);
   const drawer = useRef<HTMLElement>(null);

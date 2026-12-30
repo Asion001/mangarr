@@ -71,13 +71,14 @@ test("a title goes in one status and any lists, and the library filters by them"
   await menu.getByRole("menuitemradio", { name: "Reading" }).click();
   await page.goto("/");
   await page.getByRole("button", { name: "Filters" }).click();
-  const panel = page.locator("#library-filters");
+  const panel = page.getByRole("complementary", { name: "Filters" });
   await panel.getByRole("button", { name: /^List/ }).click();
-  await expect(panel.getByRole("group", { name: "Whose lists" })).toHaveCount(0);
-  await panel.getByRole("group", { name: "List", exact: true }).getByRole("button", { name: /Reading/ }).click();
-  await expect.poll(() => searches.some((s) => s.includes("list=reading") && !s.includes("listUser"))).toBe(true);
-  await page.getByRole("button", { name: "Filters: 1" }).click();
-  await expect(page.getByRole("button", { name: "Remove filter List: Reading" })).toBeVisible();
+  await panel.getByRole("button", { name: "Reading", exact: true }).last().click();
+  await expect(page.getByRole("combobox", { name: "Search" })).toHaveValue("list=reading");
+  await expect.poll(() => searches.some((s) => s.includes("list%3Dreading") && !s.includes("listUser"))).toBe(true);
+  // only people who manage the library can ask for someone else's
+  await panel.getByRole("button", { name: /more filters/ }).click();
+  await expect(panel.getByRole("button", { name: /^Whose lists/ })).toHaveCount(0);
 });
 
 test("people who manage the library filter by someone else's lists", async ({ page }) => {
@@ -85,11 +86,12 @@ test("people who manage the library filter by someone else's lists", async ({ pa
   await mock(page, ["library.manage"], [], searches);
   await page.goto("/");
   await page.getByRole("button", { name: "Filters" }).click();
-  const panel = page.locator("#library-filters");
+  const panel = page.getByRole("complementary", { name: "Filters" });
+  await panel.getByRole("button", { name: /more filters/ }).click();
+  await panel.getByRole("button", { name: /^Whose lists/ }).click();
+  await panel.getByRole("button", { name: "Bob" }).click();
   await panel.getByRole("button", { name: /^List/ }).click();
-  await panel.getByRole("group", { name: "Whose lists" }).getByRole("button", { name: "Bob" }).click();
-  await panel.getByRole("group", { name: "List", exact: true }).getByRole("button", { name: /Planned/ }).click();
-  await expect.poll(() => searches.some((s) => s.includes("list=planned") && s.includes("listUser=7"))).toBe(true);
-  await page.getByRole("button", { name: "Filters: 1" }).click();
-  await expect(page.getByRole("button", { name: "Remove filter Bob: Planned" })).toBeVisible();
+  await panel.getByRole("button", { name: "Planned" }).click();
+  await expect(page.getByRole("combobox", { name: "Search" })).toHaveValue("owner=Bob list=planned");
+  await expect.poll(() => searches.some((s) => s.includes("list%3Dplanned") && !s.includes("owner") && s.includes("listUser=7"))).toBe(true);
 });

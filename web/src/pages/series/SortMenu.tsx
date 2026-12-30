@@ -1,7 +1,7 @@
 import { getLocale, t } from "../../lib/i18n/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Check, ChevronDown, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
 import { IconButton } from "../../components/ui";
 import { ChoiceChip } from "./ChoiceChip";
 import { sortLabel, sorts, type Order, type Sort } from "./LibraryTable";
@@ -65,6 +65,7 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
   const named = [...new Set([...providers, ...(score !== "average" && score !== "off" && score ? [score] : [])])];
   const text = sort === "rating" && picked && picked !== "average" ? `${sortLabel(sort)}: ${providerName(picked)}` : sortLabel(sort);
   const direction = order === "desc" ? t("Descending") : t("Ascending");
+  const Arrow = order === "desc" ? ArrowDown : ArrowUp;
   const heading = "text-xs font-semibold text-muted";
   return (
     <div ref={ref} className="relative flex min-w-0">
@@ -73,22 +74,14 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${t("Sort")}: ${text}`}
+        aria-label={`${t("Sort")}: ${text}, ${direction}`}
+        title={t("Sort")}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-l-md border border-r-0 border-border bg-panel px-3 text-sm font-medium hover:bg-panel-2 max-sm:h-11"
+        className="inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-panel-2 px-3 text-sm font-medium hover:bg-border max-md:size-11 max-md:border-transparent max-md:bg-transparent max-md:px-0"
       >
-        <span className="text-muted max-sm:hidden">{t("Sort")}</span>
-        <span className="truncate">{text}</span>
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
-      </button>
-      <button
-        type="button"
-        aria-label={`${t("Sort direction")}: ${direction}`}
-        title={direction}
-        onClick={() => onSort(sort, order === "desc" ? "asc" : "desc")}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-r-md border border-border bg-panel hover:bg-panel-2 max-sm:size-11"
-      >
-        {order === "desc" ? <ArrowDown className="size-4" /> : <ArrowUp className="size-4" />}
+        <Arrow aria-hidden className="size-4 shrink-0 max-md:hidden" />
+        <ArrowUpDown aria-hidden className="size-5 md:hidden" />
+        <span className="truncate max-md:hidden">{text}</span>
       </button>
       {open && (
         <>
@@ -114,16 +107,17 @@ export function SortMenu({ sort, order, onSort, requests, score, picked, provide
                   key={s}
                   type="button"
                   aria-pressed={s === sort}
-                  onClick={() => s !== sort && onSort(s, "")}
+                  onClick={() => onSort(s, s !== sort ? "" : order === "desc" ? "asc" : "desc")}
                   className={clsx(
                     "inline-flex items-center text-sm max-lg:min-h-11 max-lg:rounded-full max-lg:border max-lg:px-3.5 lg:h-8.5 lg:justify-between lg:rounded-md lg:px-2.5",
                     s === sort ? "max-lg:border-accent max-lg:bg-accent/15 max-lg:text-accent-2 lg:bg-border" : "max-lg:border-border max-lg:bg-bg lg:hover:bg-border",
                   )}
                 >
                   {sortLabel(s)}
-                  {s === sort && <Check aria-hidden className="size-4 text-accent-2 max-lg:hidden" />}
+                  {s === sort && <Arrow role="img" aria-label={direction} className="size-4 text-accent-2 max-lg:ml-1.5" />}
                 </button>
               ))}
+              <p className="w-full px-2.5 pt-2 text-xs text-muted">{t("Press the chosen one again to turn it around.")}</p>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-4 lg:border-l lg:border-border lg:py-2 lg:pl-4 lg:pr-2">
               {named.length > 0 && (

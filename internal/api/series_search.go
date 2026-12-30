@@ -50,10 +50,11 @@ type SeriesRequester struct {
 }
 
 type SeriesSearchQuery struct {
-	Query        string   `query:"q" maxLength:"200"`
+	Query        string   `query:"q" maxLength:"2000" doc:"Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)"`
 	Filter       string   `query:"filter" enum:"all,following,monitored,missing,ongoing,completed,unread,reading" default:"all"`
 	Sort         string   `query:"sort" enum:"title,added,latest,missing,size,read,progress,chapters,year,status,requested,rating" default:"title"`
 	Order        string   `query:"order,omitempty" enum:"asc,desc" doc:"Sort direction; each sort has its own default"`
+	Group        string   `query:"group,omitempty" maxLength:"100" doc:"What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored"`
 	Monitored    string   `query:"monitored,omitempty" enum:"yes,no"`
 	Status       string   `query:"status,omitempty" enum:"ongoing,completed,hiatus,cancelled"`
 	Downloads    string   `query:"downloads,omitempty" enum:"missing,complete,none" doc:"missing: monitored chapters without a file; complete: none missing; none: no files yet"`
@@ -325,6 +326,10 @@ func (s *Server) registerSeriesSearch() {
 			if err != nil {
 				return nil, err
 			}
+			rules, words, err := s.libraryRules(ctx, in.Query, in.ListUser)
+			if err != nil {
+				return nil, err
+			}
 			principal := access.From(ctx)
 			languages := map[string]bool{}
 			genreCount := map[string]int{}
@@ -358,9 +363,12 @@ func (s *Server) registerSeriesSearch() {
 				if listed != nil && !listed[readstate.TitleID(&series)] {
 					continue
 				}
+				if !rules.keepsEdition(&series, readstate.TitleID(&series)) {
+					continue
+				}
 				visible = append(visible, series)
 			}
-			needle := strings.ToLower(strings.TrimSpace(in.Query))
+			needle := strings.ToLower(words)
 			rawMatches := map[int64]bool{}
 			for _, series := range visible {
 				matched := titleMatches(series.Title, needle)
@@ -401,10 +409,10 @@ func (s *Server) registerSeriesSearch() {
 				if key == 0 {
 					key = -item.ID
 				}
-				if needle != "" && !rawMatches[key] && !matchesSeriesQuery(item, SeriesSearchQuery{Query: in.Query}) {
+				if needle != "" && !rawMatches[key] && !matchesSeriesQuery(item, SeriesSearchQuery{Query: words}) {
 					continue
 				}
-				if matchesSeriesQuery(item, filters) {
+				if matchesSeriesQuery(item, filters) && keepsTitle(rules.title, &item) {
 					items = append(items, item)
 				}
 			}
@@ -413,7 +421,11 @@ func (s *Server) registerSeriesSearch() {
 			if in.Sort == "rating" {
 				scores.addRanks(items, list)
 			}
+			items = slices.DeleteFunc(items, func(item SeriesResource) bool { return !keepsTitle(rules.score, &item) })
 			sortSeriesSearch(items, in.Sort, in.Order)
+			if err := s.groupSeries(ctx, items, in.Group); err != nil {
+				return nil, toHTTPError(err)
+			}
 			total := len(items)
 			var totalSize int64
 			for _, item := range items {

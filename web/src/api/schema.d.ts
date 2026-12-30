@@ -18228,11 +18228,14 @@ export interface operations {
     "series-query": {
         parameters: {
             query?: {
+                /** @description Words, and typed filters like status=ongoing genre=action;drama chapters>50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read) */
                 q?: string;
                 filter?: "all" | "following" | "monitored" | "missing" | "ongoing" | "completed" | "unread" | "reading";
                 sort?: "title" | "added" | "latest" | "missing" | "size" | "read" | "progress" | "chapters" | "year" | "status" | "requested" | "rating";
                 /** @description Sort direction; each sort has its own default */
                 order?: "asc" | "desc";
+                /** @description What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored */
+                group?: string;
                 monitored?: "yes" | "no";
                 status?: "ongoing" | "completed" | "hiatus" | "cancelled";
                 /** @description missing: monitored chapters without a file; complete: none missing; none: no files yet */

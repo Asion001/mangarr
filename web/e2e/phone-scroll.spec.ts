@@ -45,8 +45,11 @@ test("in a phone's browser tab the page itself scrolls and the tab bar floats at
   // a page taller than the screen
   await page.locator("main").evaluate((el) => el.insertAdjacentHTML("beforeend", '<div style="height:3000px"></div>'));
   await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true);
-  await page.evaluate(() => window.scrollTo(0, 400));
-  await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(300);
+  // again until it holds: the library is still loading, and moves the page when it arrives
+  await expect.poll(() => page.evaluate(() => {
+    window.scrollTo(0, 400);
+    return document.scrollingElement!.scrollTop;
+  })).toBeGreaterThan(300);
   const box = await tabs.boundingBox();
   // a pill floating just above the bottom edge, with the page showing through it
   expect(box!.y + box!.height).toBeGreaterThan(812 - 16);

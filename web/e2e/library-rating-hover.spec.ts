@@ -45,7 +45,7 @@ test('hovering a cover score shows each provider, and its rows open the site, no
 });
 
 test('the table shows the same window on its Rating column',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('mangarr:library:columns',JSON.stringify(['status','rating'])));await page.addInitScript(()=>localStorage.setItem('seriesView','table'));
+  await page.addInitScript(()=>localStorage.setItem('mangarr:ui:anonymous:0',JSON.stringify({locale:'en',options:{libraryColumns:['status','rating']}})));await page.addInitScript(()=>localStorage.setItem('seriesView','table'));
   await library(page);
   await page.goto('/');
   await page.getByText('8.4',{exact:true}).hover();

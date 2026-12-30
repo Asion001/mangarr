@@ -28436,11 +28436,13 @@
         "operationId": "series-query",
         "parameters": [
           {
+            "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "maxLength": 200,
+              "description": "Words, and typed filters like status=ongoing genre=action;drama chapters\u003e50 (list, library, language, reading, downloads, monitored, following, by, score, year, missing, size, added, read)",
+              "maxLength": 2000,
               "type": "string"
             }
           },
@@ -28497,6 +28499,17 @@
                 "asc",
                 "desc"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored",
+            "explode": false,
+            "in": "query",
+            "name": "group",
+            "schema": {
+              "description": "What to put titles together by before sorting, the outside one first: status, reading, downloads, library, year, monitored",
+              "maxLength": 100,
               "type": "string"
             }
           },

@@ -64,6 +64,7 @@ const columns: Column[] = [
   { id: "monitored", label: "Monitored", className: "w-10" },
   { id: "status", label: "Status", sort: "status" },
   { id: "chapters", label: "Chapters", sort: "progress", className: "w-48" },
+  { id: "count", label: "Number of chapters", sort: "chapters" },
   { id: "missing", label: "Missing", sort: "missing" },
   { id: "read", label: "Read" },
   { id: "latest", label: "Latest", sort: "latest" },
@@ -212,6 +213,8 @@ function cell(id: string, s: Series, edit: boolean, roots: Map<number, string>):
         </div>
       );
     }
+    case "count":
+      return s.stats.chapterCount;
     case "missing":
       return s.stats.missingCount > 0 ? <Badge tone="warn">{s.stats.missingCount}</Badge> : <span className="text-muted">0</span>;
     case "read":

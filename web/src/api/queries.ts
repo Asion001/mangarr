@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "./client";
 import type { paths } from "./schema";
 import { accountKey, forgetCopy, readCopy, saveCopy } from "./persist";
@@ -67,7 +67,7 @@ export type SeriesSearchQuery = NonNullable<paths["/api/v1/series/search"]["get"
 const fetchSeriesPage = (query: SeriesSearchQuery) => unwrap(api.GET("/api/v1/series/search", { params: { query } }));
 
 /** useSeriesSearch is a page of the library; the last page this browser saw for the same filters shows first. */
-export const useSeriesSearch = (query: SeriesSearchQuery) => {
+export const useSeriesSearch = (query: SeriesSearchQuery, enabled = true) => {
   const { data: auth } = useAuthStatus();
   const name = auth ? `series-search:${accountKey(auth.account)}` : "";
   const match = JSON.stringify(query);
@@ -81,6 +81,31 @@ export const useSeriesSearch = (query: SeriesSearchQuery) => {
     initialData: () => (name ? readCopy<Awaited<ReturnType<typeof fetchSeriesPage>>>(name, match) : undefined),
     initialDataUpdatedAt: 0,
     placeholderData: (previous) => previous,
+    enabled,
+  });
+};
+
+/** useSeriesPages is the same, loading more on scrolling. */
+export const useSeriesPages = (query: SeriesSearchQuery, enabled: boolean) => {
+  const { data: auth } = useAuthStatus();
+  const name = auth ? `series-search:${accountKey(auth.account)}` : "";
+  const match = JSON.stringify({ ...query, page: 1 });
+  return useInfiniteQuery({
+    queryKey: ["series", "search", "endless", query],
+    queryFn: async ({ pageParam }) => {
+      const page = await fetchSeriesPage({ ...query, page: pageParam });
+      if (name && pageParam === 1) saveCopy(name, match, page);
+      return page;
+    },
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total && last.items.length > 0 ? last.page + 1 : undefined),
+    initialData: () => {
+      const page = name ? readCopy<Awaited<ReturnType<typeof fetchSeriesPage>>>(name, match) : undefined;
+      return page && { pages: [page], pageParams: [1] };
+    },
+    initialDataUpdatedAt: 0,
+    placeholderData: (previous) => previous,
+    enabled,
   });
 };
 
