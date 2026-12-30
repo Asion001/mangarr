@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
 import { Check, PlusCircle } from "lucide-react";
 import { api, apiUrl, unwrap, type LookupResult, type S } from "../../api/client";
 import { Cover } from "../../components/Cover";
-import { Badge, Button } from "../../components/ui";
+import { Badge, Button, Segmented } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { genreName } from "../../lib/genres";
 import { edgeRow } from "../../lib/scroll";
@@ -97,22 +96,7 @@ export function Recommendations({ seriesId, language }: { seriesId: number; lang
           <div className="mb-3 flex flex-wrap items-center gap-3">
             <h2 id={similarId} className="text-lg font-semibold">{t("More like this")}</h2>
             {inLibrary > 0 && notAdded > 0 && (
-              <div role="group" aria-label={t("Filter recommendations")} className="flex gap-0.5 rounded-lg border border-border bg-panel p-0.5">
-                {filters.map((f) => (
-                  <button
-                    key={f.value}
-                    type="button"
-                    aria-pressed={filter === f.value}
-                    onClick={() => setFilter(f.value)}
-                    className={clsx(
-                      "h-8 rounded-md px-3 text-sm sm:h-7",
-                      filter === f.value ? "bg-panel-2 font-semibold text-fg" : "text-muted hover:text-fg",
-                    )}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <Segmented label={t("Filter recommendations")} value={filter} options={filters} onChange={setFilter} />
             )}
           </div>
           <div className={`${edgeRow} gap-4 pb-2`}>

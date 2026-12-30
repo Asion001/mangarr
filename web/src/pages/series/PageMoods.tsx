@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useSeries } from "../../api/queries";
-import { Button, EmptyState, ErrorBox, Loading, Modal, PageHeader } from "../../components/ui";
+import { Button, EmptyState, ErrorBox, IconButton, Loading, Modal, PageHeader } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import type { Mood } from "../../lib/soundtrack/core";
 import { moodName } from "../../lib/soundtrack/moods";
@@ -151,9 +151,9 @@ export function PageMoodsPage() {
       {header}
 
       <div className="flex items-center gap-1 rounded-lg border border-border bg-panel p-0.5">
-        <button type="button" className="press flex size-11 items-center justify-center rounded disabled:opacity-40" disabled={at <= 0} onClick={() => go(chapters[at - 1].number)} aria-label={t("Previous chapter")}>
+        <IconButton className="size-11" title={t("Previous chapter")} disabled={at <= 0} onClick={() => go(chapters[at - 1].number)}>
           <ChevronLeft className="size-5" />
-        </button>
+        </IconButton>
         <div className="min-w-0 flex-1 text-center">
           <div className="truncate text-sm font-semibold">{t("Ch.") + " " + label(detail.number)}</div>
           <div className="truncate text-[11px] text-muted">
@@ -162,9 +162,9 @@ export function PageMoodsPage() {
               : [t("{count} pages", { count: pages }), t("{count} found cues", { count: found.length }), carry ? t("starts {mood}", { mood: moodName(carry) }) : ""].filter(Boolean).join(" · ")}
           </div>
         </div>
-        <button type="button" className="press flex size-11 items-center justify-center rounded disabled:opacity-40" disabled={at < 0 || at >= chapters.length - 1} onClick={() => go(chapters[at + 1].number)} aria-label={t("Next chapter")}>
+        <IconButton className="size-11" title={t("Next chapter")} disabled={at < 0 || at >= chapters.length - 1} onClick={() => go(chapters[at + 1].number)}>
           <ChevronRight className="size-5" />
-        </button>
+        </IconButton>
       </div>
 
       {detail.scored && (

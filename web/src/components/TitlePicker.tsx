@@ -5,6 +5,8 @@ import { ChevronDown, Search, X } from "lucide-react";
 import { apiUrl, type Series } from "../api/client";
 import { useSeriesList } from "../api/queries";
 import { Cover } from "./Cover";
+import { Popover } from "./Popover";
+import { IconButton } from "./ui";
 
 /** fold lowercases a name and drops accents and punctuation, so "Kaguya-sama" finds "kaguya sama". */
 export function fold(s: string): string {
@@ -188,14 +190,6 @@ export function TitlePicker({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const chosen = value ? (library ?? []).find((s) => s.id === value || s.editions?.some((e) => e.id === value)) : undefined;
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
   return (
     <div ref={ref} className={clsx("relative", className ?? "w-full sm:w-56")}>
       <div className="flex h-10 w-full items-center rounded-md border border-border bg-bg text-sm">
@@ -211,13 +205,13 @@ export function TitlePicker({
           {!value && <ChevronDown className="ml-auto size-3.5 shrink-0 text-muted" />}
         </button>
         {value > 0 && (
-          <button type="button" aria-label={t("Clear")} onClick={() => onChange(0)} className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-panel-2 hover:text-fg">
+          <IconButton title={t("Clear")} onClick={() => onChange(0)} className="mr-1 size-7 shrink-0">
             <X className="size-3.5" />
-          </button>
+          </IconButton>
         )}
       </div>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-border bg-panel-2 p-2 shadow-xl">
+        <Popover anchor={ref} label={t("Titles")} onClose={() => setOpen(false)} className="w-96 p-2">
           <TitleSearch
             autoFocus
             value={value}
@@ -227,7 +221,7 @@ export function TitlePicker({
               setOpen(false);
             }}
           />
-        </div>
+        </Popover>
       )}
     </div>
   );

@@ -4,17 +4,7 @@ import { ChevronUp, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
 import { useProfiles, useRootFolders, useTags } from "../../api/queries";
-import {
-  Button,
-  ErrorBox,
-  Field,
-  Input,
-  Loading,
-  Menu,
-  Modal,
-  Select,
-  Switch,
-} from "../../components/ui";
+import { Button, ErrorBox, Field, IconButton, Input, Loading, Menu, Modal, Select, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
 import { BulkSourcesModal } from "./BulkSources";
@@ -261,9 +251,9 @@ export function MassEditBar({
                 {[...selected].map(([id, title]) => (
                   <li key={id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-border">
                     <span className="min-w-0 flex-1 truncate">{title || `#${id}`}</span>
-                    <button type="button" aria-label={t("Remove {title} from the selection", { title })} className="text-muted hover:text-fg" onClick={() => onRemove(id)}>
+                    <IconButton title={t("Remove {title} from the selection", { title })} className="-my-1 size-7" onClick={() => onRemove(id)}>
                       <X className="size-3.5" />
-                    </button>
+                    </IconButton>
                   </li>
                 ))}
               </ul>

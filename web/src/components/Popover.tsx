@@ -28,7 +28,7 @@ export function Popover({ anchor, onClose, children, className, label, role = "d
   useEffect(() => {
     const el = box.current;
     const opener = anchor.current;
-    (el?.querySelector<HTMLElement>("[role=menuitem],input:not(:disabled),button:not(:disabled)") ?? el)?.focus({ preventScroll: true });
+    (el?.querySelector<HTMLElement>("[role^=menuitem],input:not(:disabled),button:not(:disabled)") ?? el)?.focus({ preventScroll: true });
     const down = (e: PointerEvent) => {
       if (!el?.contains(e.target as Node) && !opener?.contains(e.target as Node)) close.current();
     };
@@ -41,7 +41,7 @@ export function Popover({ anchor, onClose, children, className, label, role = "d
       }
       if (role !== "menu" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
       e.preventDefault();
-      const items = Array.from(el?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? []);
+      const items = Array.from(el?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? []);
       const i = items.indexOf(document.activeElement as HTMLElement);
       items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
     };

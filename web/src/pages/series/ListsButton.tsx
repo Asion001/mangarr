@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, BookmarkCheck, Check, Plus } from "lucide-react";
 import { api, unwrap } from "../../api/client";
+import { Popover } from "../../components/Popover";
 import { Button, Input } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useReadingLists, readingListName, readingStatusName, readingStatuses, type ReadingStatus } from "../../lib/readingLists";
@@ -24,21 +25,6 @@ export function ListsButton({ seriesId }: { seriesId: number }) {
   const { data: entry } = useQuery({ queryKey: key, queryFn: () => unwrap(api.GET("/api/v1/series/{id}/lists", { params: { path: { id: seriesId } } })) });
   const { data: mine } = useReadingLists();
 
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
   useEffect(() => {
     if (!open) setNaming(false);
   }, [open]);
@@ -72,7 +58,7 @@ export function ListsButton({ seriesId }: { seriesId: number }) {
   const favorite = mine?.lists?.find((l) => l.kind === "favorites");
   const inFavorites = !!favorite && lists.includes(favorite.id);
   const label = status ? readingStatusName(status) : inFavorites ? readingListName(favorite) : t("Add to list");
-  const row = "flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-border focus:bg-border focus:outline-none";
+  const row = "flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-panel-2 focus:bg-panel-2 focus:outline-none";
   const section = "px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted";
   return (
     <div ref={ref} className="relative inline-block">
@@ -88,7 +74,7 @@ export function ListsButton({ seriesId }: { seriesId: number }) {
         {label}
       </Button>
       {open && (
-        <div role="menu" aria-label={t("Lists")} className="absolute left-0 z-30 mt-1 max-h-[60vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border bg-panel-2 p-1 shadow-xl">
+        <Popover role="menu" anchor={ref} align="left" label={t("Lists")} onClose={() => setOpen(false)} className="w-64 p-1">
           <div role="presentation" className={section}>{t("Status (one at a time)")}</div>
           {readingStatuses.map((st) => (
             <button key={st} type="button" role="menuitemradio" aria-checked={status === st} className={clsx(row, status === st ? "text-accent-2" : "text-fg")}
@@ -123,7 +109,7 @@ export function ListsButton({ seriesId }: { seriesId: number }) {
               {t("New list…")}
             </button>
           )}
-        </div>
+        </Popover>
       )}
     </div>
   );

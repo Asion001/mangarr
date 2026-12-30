@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { api, apiUrl, unwrap, type AddEditionsRequest, type EditionOptions, type LookupResult, type S } from "../../api/client";
 import { useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ButtonLink, ErrorBox, Field, IconButton, Input, Loading, PageHeader, Radio, Select, Spinner, Switch } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBox, Field, IconButton, Input, Loading, PageHeader, Radio, Select, Spinner, Switch, TextButton } from "../../components/ui";
 import { sessionState, useQueryParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
@@ -454,10 +454,10 @@ export function AddReviewStep() {
                       </button>
                     );
                   })}
-                  <button type="button" onClick={() => setSearching({ mode: "add", lang: "" })} className="inline-flex items-center gap-1 text-accent-2 hover:underline">
+                  <TextButton onClick={() => setSearching({ mode: "add", lang: "" })} className="inline-flex items-center gap-1">
                     <Plus className="size-3" />
                     {t("Add a source")}
-                  </button>
+                  </TextButton>
                 </div>
               )}
               {groups.length > 1 && <p className="px-1 text-xs text-muted">{t("Each language becomes its own edition of this title, in that language's folder.")}</p>}

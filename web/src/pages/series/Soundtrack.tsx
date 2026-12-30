@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowLeft, Music, Upload, X } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
-import { AddTile, Badge, Button, ButtonLink, Card, Checkbox, DownloadLink, ErrorBox, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
+import { AddTile, Badge, Button, ButtonLink, Card, Checkbox, Chip, DownloadLink, ErrorBox, IconButton, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { tint, type Mood } from "../../lib/soundtrack/core";
@@ -167,16 +167,14 @@ function AddCue({ data, onPick, onClose, busy }: { data: View; onPick: (cue: Cue
           <span className="text-sm font-medium">{t("Starts at")}</span>
           <div role="radiogroup" aria-label={t("Chapter")} className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
             {[{ number: 0, label: t("Whole title") }, ...data.chapters.map((c) => ({ number: c.number, label: t("Ch.") + " " + c.label }))].map((c) => (
-              <button
+              <Chip
                 key={c.number}
-                type="button"
                 role="radio"
-                aria-checked={chapter === c.number}
+                on={chapter === c.number}
                 onClick={() => (setChapter(c.number), c.number === 0 && setPage(""))}
-                className={clsx("h-9 rounded-full border px-3 text-xs font-medium", chapter === c.number ? "border-accent bg-accent/20 text-accent-2" : "border-border text-fg/85 hover:border-muted/60")}
               >
                 {c.label}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>
@@ -348,15 +346,14 @@ export function SoundtrackPage() {
             )}
             {view === "mine" && own && <Badge tone="accent">{t("Mine")}</Badge>}
             {canEdit && (view === "shared" || own) && (
-              <button
-                type="button"
-                className="flex size-11 items-center justify-center rounded text-muted hover:bg-panel-2 hover:text-fg"
+              <IconButton
+                title={t("Remove the cue")}
+                className="size-11"
                 disabled={edits.busy}
                 onClick={() => void edits.setCue(view, { chapterNumber: cue.chapterNumber, page: cue.page })}
-                aria-label={t("Remove the cue")}
               >
                 <X className="size-4" />
-              </button>
+              </IconButton>
             )}
           </div>
         ))}

@@ -745,7 +745,7 @@ export function Segmented<T extends string | number>({
             aria-checked={on}
             disabled={disabled}
             onClick={() => !on && onChange(o.value)}
-            className={clsx("rounded px-3 py-1 text-xs font-medium", on ? "bg-panel-2 text-fg" : "text-muted hover:text-fg")}
+            className={clsx("rounded px-3 py-1 text-xs font-medium max-sm:min-h-10 max-sm:text-sm", on ? "bg-panel-2 text-fg" : "text-muted hover:text-fg")}
           >
             {o.label}
           </button>

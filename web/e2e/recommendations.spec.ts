@@ -51,10 +51,10 @@ test("a title page recommends related and similar titles", async ({ page }) => {
   // Paper Comet is the only one left to ask for
   await expect(like.getByRole("button", { name: "Request", exact: true })).toHaveCount(1);
 
-  await like.getByRole("button", { name: "In library 2" }).click();
+  await like.getByRole("radio", { name: "In library 2" }).click();
   await expect(like).not.toContainText("Paper Comet");
   await expect(like).toContainText("Rain Archive");
-  await like.getByRole("button", { name: "Not added 2" }).click();
+  await like.getByRole("radio", { name: "Not added 2" }).click();
   await expect(like).toContainText("Paper Comet");
   await expect(like).not.toContainText("Lantern Street");
 });

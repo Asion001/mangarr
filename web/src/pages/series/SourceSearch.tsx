@@ -7,7 +7,7 @@ import { Check, ChevronDown, ExternalLink, Search, SlidersHorizontal } from "luc
 import { api, apiUrl, unwrap, type Catalog, type S, type SearchGroup, type SourceManga } from "../../api/client";
 import { useCatalogs } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Checkbox, ErrorBox, Input, Modal, Spinner } from "../../components/ui";
+import { Badge, Button, Checkbox, Chip, ErrorBox, Input, Modal, Spinner, TextButton } from "../../components/ui";
 import { languageMatches, languageName, relative } from "../../lib/format";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
 
@@ -74,27 +74,25 @@ export function ScopeBar({
   const mine = settings?.defaultLanguages ?? [];
   const mineCount = (l: string) => selectCatalogs(items, settings, "active", l, []).length;
   const [picking, setPicking] = useState(false);
-  const chip = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-xs font-medium ${active ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg"}`;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       {mine.length ? (
         mine.map((l) => (
-          <button key={l} type="button" className={chip(scope === "active" && lang === l)} onClick={() => (setScope("active"), setLang(l))}>
+          <Chip key={l} size="sm" on={scope === "active" && lang === l} onClick={() => (setScope("active"), setLang(l))}>
             {t("{lang} defaults ({n})", { lang: languageName(l), n: mineCount(l) })}
-          </button>
+          </Chip>
         ))
       ) : (
-        <button type="button" className={chip(scope === "active" && !lang)} onClick={() => (setScope("active"), setLang(""))} title={t("Enabled catalogs in your default languages")}>
+        <Chip size="sm" on={scope === "active" && !lang} onClick={() => (setScope("active"), setLang(""))} title={t("Enabled catalogs in your default languages")}>
           {t("Your sources ({n})", { n: counts.active })}
-        </button>
+        </Chip>
       )}
-      <button type="button" className={chip(scope === "all")} onClick={() => setScope("all")}>{t("All sources (")}{counts.all})
-      </button>
-      <button type="button" className={chip(scope === "custom")} onClick={() => setPicking(true)}>
+      <Chip size="sm" on={scope === "all"} onClick={() => setScope("all")}>{t("All sources (")}{counts.all})
+      </Chip>
+      <Chip size="sm" on={scope === "custom"} onClick={() => setPicking(true)}>
         <SlidersHorizontal className="mr-1 inline size-3" />
         {scope === "custom" ? t("{count} picked", { count: keys.length }) : tr("Pick…")}
-      </button>
+      </Chip>
       <span className="ml-auto">
         <LanguageMenu
           align="right"
@@ -440,9 +438,9 @@ export function SourceSearch({
             linked={linkedKeys.has(pickKey({ group: { ...match }, manga: match.manga }))}
             onUse={() => onPick(match.manga, { moduleId: match.moduleId, sourceId: match.sourceId, sourceName: match.sourceName, lang: match.lang }, true)}
           />
-          <button type="button" className="mb-2 inline-flex items-center gap-1 text-sm text-accent-2 hover:underline" onClick={() => setMore(true)}>
+          <TextButton className="mb-2 inline-flex items-center gap-1 text-sm" onClick={() => setMore(true)}>
             <ChevronDown className="size-4" />{" " + t("Not it? Search other sources (")}{targets.length})
-          </button>
+          </TextButton>
           <p className="text-xs text-muted">{t("Searched") + " "}{quick.data?.searched.map((s) => s.sourceName).join(", ")}
             {quick.data?.remaining.length ? `; ${t("{count} more not searched yet", { count: quick.data.remaining.length })}` : ""}{t(". You can pick more sources as fallbacks.")}</p>
         </>

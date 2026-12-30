@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { ExternalLink, Search } from "lucide-react";
 import { api, unwrap, type LookupResult } from "../../api/client";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ErrorBox, Input, Loading } from "../../components/ui";
+import { Badge, Button, Chip, ErrorBox, Input, Loading } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { RatingPill } from "./Ratings";
 
@@ -79,16 +79,15 @@ export function MetadataSearch({
           {modules.map((m) => {
             const on = m.id === (moduleId ?? data?.moduleId);
             return (
-              <button
+              <Chip
                 key={m.id}
-                type="button"
-                aria-pressed={on}
+                size="sm"
+                on={on}
                 onClick={() => setPicked(m.id)}
-                className={clsx("rounded-full border px-3 py-1 text-xs", on ? "border-accent bg-panel-2 text-fg" : "border-border text-muted hover:text-fg")}
               >
                 {m.name}
                 {on && data ? <span className="text-muted"> · {data.results.length}</span> : null}
-              </button>
+              </Chip>
             );
           })}
         </div>
