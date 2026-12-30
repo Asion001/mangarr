@@ -245,8 +245,13 @@ func TestSSO(t *testing.T) {
 	}
 	st = nil
 	caller{t, client, srv.URL}.do("GET", "/api/v1/auth/status", "", &st)
-	if acc, _ := st["account"].(map[string]any); acc == nil || acc["username"] != "bob" || acc["group"] != "Kids" {
+	if acc, _ := st["account"].(map[string]any); acc == nil || acc["username"] != "bob" || acc["group"] != "Kids" || acc["ssoOnly"] != true {
 		t.Fatalf("account from the invite: %v", st)
+	}
+	st = nil
+	admin.do("GET", "/api/v1/auth/status", "", &st)
+	if acc, _ := st["account"].(map[string]any); acc == nil || acc["ssoOnly"] != nil {
+		t.Fatalf("an account with a password: %v", st)
 	}
 
 	// passwords off: only administrators may still use theirs

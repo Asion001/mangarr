@@ -24,6 +24,8 @@ type Account struct {
 	Permissions []string `json:"permissions"`
 	// Kind: user, apikey (the admin API key) or anonymous (logins disabled).
 	Kind string `json:"kind" enum:"user,apikey,anonymous"`
+	// SSOOnly: the account signs in with single sign-on and has no password to change.
+	SSOOnly bool `json:"ssoOnly,omitempty"`
 }
 
 type AuthStatus struct {
@@ -58,7 +60,7 @@ func accountOf(p *access.Principal) *Account {
 		return nil
 	}
 	return &Account{ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName, GroupID: p.GroupID, Group: p.GroupName,
-		Permissions: p.Permissions(), Kind: p.Kind}
+		Permissions: p.Permissions(), Kind: p.Kind, SSOOnly: p.SSOOnly}
 }
 
 type Credentials struct {

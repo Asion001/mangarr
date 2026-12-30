@@ -8,7 +8,7 @@ import { useOfflineReady } from "../../components/OnDevice";
 import { useSavedChapters } from "../../lib/offline/store";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { DynamicForm, defaultsOf } from "../../components/DynamicForm";
-import { Badge, Button, ButtonLink, Card, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch, Tabs } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Confirm, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch, Tabs } from "../../components/ui";
 import { appAddress, appTabs, DevicesCard, Guide, type App } from "../settings/ReadingApps";
 import { useAccount } from "../../lib/account";
 import { useAuthStatus } from "../../api/queries";
@@ -23,7 +23,6 @@ import { ReadingListsCard } from "./ReadingListsCard";
 import { ProgressSyncPanel } from "../settings/ProgressSync";
 
 const permLabel: Record<string, string> = {
-  admin: "Administrator",
   "library.manage": "Manage the library",
   "library.add": "Add titles",
   "library.edit": "Edit titles",
@@ -38,14 +37,15 @@ const permLabel: Record<string, string> = {
 
 /** browser names a session's device from its user agent. */
 function browser(ua: string) {
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  // every browser on an iPhone or iPad also says Safari
+  const b = /Edg(iOS|A)?\//.test(ua) ? "Edge" : /(Firefox|FxiOS)\//.test(ua) ? "Firefox" : /(Chrome|CriOS)\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
   const os = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
   return os ? `${b} on ${os}` : b;
 }
 
 /** AccountPage is My account; its sections are the tabs above it (see Layout). */
 export function AccountPage() {
-  const { account, name, can } = useAccount();
+  const { account, name, can, isAdmin } = useAccount();
   const { section = "" } = useParams();
   const { hash, search } = useLocation();
   const user = account?.kind === "user";
@@ -64,7 +64,7 @@ export function AccountPage() {
             {can("apps") && <ReadingAppsCard />}
           </>}
           {section === "security" && <>
-            <PasswordCard />
+            {!account?.ssoOnly && <PasswordCard username={account?.username ?? ""} />}
             <SessionsCard />
           </>}
         </div>
@@ -78,17 +78,19 @@ export function AccountPage() {
         } />
       <div className="flex flex-col gap-6">
         <InterfaceCard />
-        <Card title={name}>
+        {user && <Card title={name}>
           <div className="flex flex-col gap-2 text-sm">
             <div>{t("Group") + " "}<Badge tone="info">{account?.group || "—"}</Badge>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted">{t("You can:")}</span>{" " + t("read the library")}{(account?.permissions ?? []).map((p) => (
-                <Badge key={p}>{label(permLabel[p] ?? p)}</Badge>
-              ))}
+              <span className="text-muted">{t("You can:")}</span>
+              {/* an administrator has every permission: one badge says it */}
+              {isAdmin ? <Badge>{t("Everything")}</Badge> : <>
+                {t("read the library")}{(account?.permissions ?? []).map((p) => <Badge key={p}>{label(permLabel[p] ?? p)}</Badge>)}
+              </>}
             </div>
           </div>
-        </Card>
+        </Card>}
         <ReadingStatsCard />
         <ReadingListsCard />
         <YourDataCard />
@@ -114,11 +116,12 @@ function OnDeviceCard() {
 }
 
 function ReadingAppsCard() {
-  const { data: st } = useQuery({ queryKey: ["reading", "status"], queryFn: () => unwrap(api.GET("/api/v1/reading/status")) });
+  const { data: st, error } = useQuery({ queryKey: ["reading", "status"], queryFn: () => unwrap(api.GET("/api/v1/reading/status")) });
   const [app, setApp] = useState<App>("mihon");
   const [exporting, setExporting] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
+  if (error) return <Card title={t("Reading apps")}><ErrorBox error={error} /></Card>;
   if (!st) return null;
   if (!st.enabled) {
     return (
@@ -170,7 +173,7 @@ function ReadingAppsCard() {
         </div>
         {app === "mihon" && (
           <div className="mt-5 rounded-lg border border-border bg-panel-2 p-4">
-            <h3 className="font-medium">{t("Set up Mihon from a backup")}</h3>
+            <h3 className="text-sm font-medium">{t("Set up Mihon from a backup")}</h3>
             <p className="mt-1 text-sm text-muted">{t("Download your visible library and current progress with this server address already configured. The file contains a new device key; revoke that device below if the file is lost or replaced.")}</p>
             <Button className="mt-3" icon={<Download className="size-4" />} loading={exporting} onClick={exportMihon}>{t("Download Mihon setup backup")}</Button>
             <p className="mt-2 text-xs text-muted">{t("Install the Komga extension, then restore this file in Mihon under More → Backup and restore. Select library entries and source settings during restore.")}</p>
@@ -185,7 +188,8 @@ function ReadingAppsCard() {
   );
 }
 
-function PasswordCard() {
+function PasswordCard({ username }: { username: string }) {
+  const qc = useQueryClient();
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -203,6 +207,7 @@ function PasswordCard() {
     try {
       await unwrap(api.POST("/api/v1/auth/password", { body: { current, password } }));
       toast.success(tr("Password changed"), tr("Your other sessions were signed out"));
+      qc.invalidateQueries({ queryKey: ["me", "sessions"] });
       setCurrent("");
       setPassword("");
       setConfirm("");
@@ -215,6 +220,8 @@ function PasswordCard() {
   return (
     <Card title={t("Password")}>
       <form onSubmit={submit} className="grid max-w-xl gap-4 sm:grid-cols-2">
+        {/* tells a password manager whose password this is */}
+        <input type="text" autoComplete="username" value={username} readOnly hidden />
         <Field label={t("Current password")} className="sm:col-span-2">
           <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
         </Field>
@@ -241,6 +248,7 @@ function SessionsCard() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, error } = useQuery({ queryKey: ["me", "sessions"], queryFn: () => unwrap(api.GET("/api/v1/me/sessions")) });
+  const [everywhere, setEverywhere] = useState(false);
   const revoke = async (id: string) => {
     try {
       await unwrap(api.DELETE("/api/v1/me/sessions/{id}", { params: { path: { id } } }));
@@ -250,6 +258,7 @@ function SessionsCard() {
     }
   };
   const others = async () => {
+    setEverywhere(false);
     try {
       await unwrap(api.POST("/api/v1/me/sessions/revoke-others"));
       qc.invalidateQueries({ queryKey: ["me", "sessions"] });
@@ -263,7 +272,7 @@ function SessionsCard() {
       title={t("Where you're signed in")}
       actions={
         (data?.length ?? 0) > 1 && (
-          <Button size="sm" icon={<LogOut className="size-3.5" />} onClick={others}>{t("Sign out everywhere else")}</Button>
+          <Button size="sm" className="whitespace-nowrap" icon={<LogOut className="size-3.5" />} onClick={() => setEverywhere(true)}>{t("Sign out everywhere else")}</Button>
         )
       }
     >
@@ -271,13 +280,13 @@ function SessionsCard() {
       <div className="flex flex-col gap-2">
         {data?.map((s) => (
           <div key={s.id} className="flex items-center gap-3 rounded bg-panel-2 px-3 py-2 text-sm">
-            <Monitor className="size-4 shrink-0 text-muted" />
+            {/iPhone|iPad|Android/.test(s.userAgent) ? <Smartphone className="size-4 shrink-0 text-muted" /> : <Monitor className="size-4 shrink-0 text-muted" />}
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">
                 {browser(s.userAgent)} {s.current && <Badge tone="ok">{t("this browser")}</Badge>}
               </span>
-              <span className="truncate text-xs text-muted">
-                {s.ip || tr("unknown address")}{" " + t("· active") + " "}{relative(s.lastSeenAt)}{" " + t("· signed in") + " "}{relative(s.createdAt)}
+              <span className="text-xs text-muted">
+                {t("active {when}", { when: relative(s.lastSeenAt) })} · {t("signed in {when}", { when: relative(s.createdAt) })} · <span className="inline-block max-w-full break-all">{s.ip || tr("unknown address")}</span>
               </span>
             </div>
             {!s.current && (
@@ -288,6 +297,14 @@ function SessionsCard() {
           </div>
         ))}
       </div>
+      <Confirm
+        open={everywhere}
+        title={t("Sign out everywhere else?")}
+        message={t("Every other browser has to sign in again. Reading apps keep working with their own keys.")}
+        confirmLabel={t("Sign out")}
+        onConfirm={() => void others()}
+        onClose={() => setEverywhere(false)}
+      />
     </Card>
   );
 }
@@ -296,10 +313,12 @@ function SessionsCard() {
 function LibraryAccountsCard() {
   const qc = useQueryClient();
   const toast = useToast();
-  const { data: servers } = useQuery({ queryKey: ["me-library-accounts"], queryFn: () => unwrap(api.GET("/api/v1/me/library-accounts")) });
+  const { data: servers, error } = useQuery({ queryKey: ["me-library-accounts"], queryFn: () => unwrap(api.GET("/api/v1/me/library-accounts")) });
   const [linking, setLinking] = useState<number | null>(null);
   const [creds, setCreds] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
+  const [unlinking, setUnlinking] = useState<{ moduleId: number; name: string } | null>(null);
+  if (error) return <Card title={t("Library servers")}><ErrorBox error={error} /></Card>;
   if (!servers?.length) return null;
   const refresh = () => qc.invalidateQueries({ queryKey: ["me-library-accounts"] });
   const link = async (moduleId: number) => {
@@ -318,6 +337,7 @@ function LibraryAccountsCard() {
     }
   };
   const unlink = async (moduleId: number) => {
+    setUnlinking(null);
     try {
       await unwrap(api.DELETE("/api/v1/me/library-accounts/{moduleId}", { params: { path: { moduleId } } }));
       refresh();
@@ -352,7 +372,7 @@ function LibraryAccountsCard() {
                 {srv.linked?.lastError && <div className="text-xs text-err">{srv.linked.lastError}</div>}
               </div>
               {srv.linked ? (
-                <Button size="sm" icon={<Unlink className="size-4" />} onClick={() => unlink(srv.moduleId)}>{t("Unlink")}</Button>
+                <Button size="sm" icon={<Unlink className="size-4" />} onClick={() => setUnlinking(srv)}>{t("Unlink")}</Button>
               ) : (
                 linking !== srv.moduleId && (
                   <Button
@@ -367,17 +387,25 @@ function LibraryAccountsCard() {
               )}
             </div>
             {linking === srv.moduleId && (
-              <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
+              <form className="mt-3 flex flex-col gap-3 border-t border-border pt-3" onSubmit={(e) => { e.preventDefault(); void link(srv.moduleId); }}>
                 <DynamicForm fields={srv.fields} values={creds} onChange={setCreds} />
                 <div className="flex justify-end gap-2">
-                  <Button size="sm" onClick={() => setLinking(null)}>{t("Cancel")}</Button>
-                  <Button size="sm" variant="primary" loading={busy} onClick={() => link(srv.moduleId)}>{t("Link")}</Button>
+                  <Button size="sm" type="button" onClick={() => setLinking(null)}>{t("Cancel")}</Button>
+                  <Button size="sm" type="submit" variant="primary" loading={busy}>{t("Link")}</Button>
                 </div>
-              </div>
+              </form>
             )}
           </div>
         ))}
       </div>
+      <Confirm
+        open={!!unlinking}
+        title={t("Unlink {name}?", { name: unlinking?.name ?? "" })}
+        message={t("Your progress stops syncing with it. What is already synced stays in both places.")}
+        confirmLabel={t("Unlink")}
+        onConfirm={() => unlinking && void unlink(unlinking.moduleId)}
+        onClose={() => setUnlinking(null)}
+      />
     </Card>
   );
 }
@@ -431,7 +459,7 @@ function InterfaceCard() {
           <Switch disabled={saving} checked={o.otherLanguageChapters ?? true} onChange={(v) => set({ otherLanguageChapters: v })} label={t("Show chapters from other languages")} />
           <p className="mt-1 text-sm text-muted">{t("When a title has several language editions, chapters only another edition has appear in the list with a language tag.")}</p>
         </div>
-        {error ? <p role="alert">{t("Could not save preferences")}</p> : null}
+        {error ? <div role="alert"><ErrorBox error={t("Could not save preferences")} /></div> : null}
       </div>
     </Card>
   );

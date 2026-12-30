@@ -713,7 +713,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
     <>
       {p.sheet === "menu" && (
         <Sheet title={label} onClose={() => p.setSheet("")}>
-          <SheetActions done={() => {}} actions={pageActions.map((a) => ({ ...a, run: a.run && (() => { p.setSheet(""); a.run!(); }) }))} />
+          <SheetActions done={() => {}} actions={pageActions.filter((a) => !(section && a.main)).map((a) => ({ ...a, run: a.run && (() => { p.setSheet(""); a.run!(); }) }))} />
           {!p.sortsInFilters && view.config.columns.some((c) => c.sort) && <button type="button" className={sheetRow} onClick={() => p.setSheet("sort")}><ArrowUpDown className="size-5" />{t("Sort by")}</button>}
           {(view.config.groupings?.length ?? 0) > 0 && <button type="button" className={sheetRow} onClick={() => p.setSheet("group")}><Layers className="size-5" />{t("Group by")}</button>}
           {view.config.columns.length > 1 && <button type="button" className={sheetRow} onClick={() => p.setSheet("columns")}><Columns3 className="size-5" />{t("Details in each row")}</button>}
@@ -823,6 +823,10 @@ function PhoneList<T>(p: PhoneProps<T>) {
         {bulk && !selecting && source.found > 0 && <button type="button" className={phoneButton} onClick={() => p.setSelecting(true)}>{t("Select")}</button>}
         {dots}
       </div>
+      {/* a section has no search bar to add from, so its main action stays in sight */}
+      {section && !selecting && pageActions.some((a) => a.main) && (
+        <div className="mb-3 flex gap-2">{pageActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} size="md" className="h-11! flex-1" />)}</div>
+      )}
       {selecting ? (
         <div className="mb-3 grid grid-cols-2 gap-2">
           <button type="button" className={phoneButton} onClick={() => void p.pickAll()}>{t("Select all {count}", { count: current?.count ?? source.found })}</button>

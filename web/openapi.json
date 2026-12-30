@@ -32,6 +32,9 @@
             },
             "type": "array"
           },
+          "ssoOnly": {
+            "type": "boolean"
+          },
           "username": {
             "type": "string"
           }

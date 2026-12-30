@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { api, basePath, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Checkbox, ErrorBox, Segmented } from "../../components/ui";
+import { Badge, Button, buttonClass, Card, Checkbox, Confirm, ErrorBox, Segmented } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
 import { DiscordIcon, TelegramIcon } from "../settings/MessengerBots";
@@ -24,7 +24,8 @@ function Row({ icon, name, sub, children, note }: { icon: ReactNode; name: strin
           <div className="text-sm font-medium">{name}</div>
           <div className="text-xs text-muted">{sub}</div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
+        {/* on a phone the buttons take a line of their own, so the text keeps its width */}
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:pl-10">{children}</div>
       </div>
       {note}
     </div>
@@ -84,7 +85,9 @@ export function MessengerCard() {
       toast.fromError(e);
     }
   };
+  const [unlinking, setUnlinking] = useState<Kind | null>(null);
   const unlink = async (kind: Kind) => {
+    setUnlinking(null);
     try {
       await unwrap(api.DELETE("/api/v1/me/messenger/{kind}", { params: { path: { kind } } }));
       qc.invalidateQueries({ queryKey: myMessenger });
@@ -136,7 +139,7 @@ export function MessengerCard() {
     >
       {l.status === "broken" ? <Badge tone="warn">{t("Paused")}</Badge> : <Badge tone="ok">{t("Linked")}</Badge>}
       {l.status !== "broken" && <Button size="sm" loading={testing === kind} onClick={() => void test(kind)}>{t("Send a test")}</Button>}
-      <Button size="sm" onClick={() => void unlink(kind)}>{t("Unlink")}</Button>
+      <Button size="sm" onClick={() => setUnlinking(kind)}>{t("Unlink")}</Button>
     </Row>
   );
 
@@ -180,7 +183,7 @@ export function MessengerCard() {
                 sub={<span className="inline-flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" />{t("Waiting for you in Telegram…")}</span>}
                 note={<p className="ml-10 text-xs text-muted">{t("Press Start in the chat with the bot; this page links itself as soon as the bot hears from you. The link works once and for 10 minutes.")}</p>}
               >
-                <a href={pending.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-white hover:bg-primary-hover">{t("Open Telegram again")}</a>
+                <a href={pending.url} target="_blank" rel="noopener noreferrer" className={buttonClass("primary", "sm")}>{t("Open Telegram again")}</a>
                 <Button size="sm" onClick={() => setPending(null)}>{t("Cancel")}</Button>
               </Row>
             ) : (
@@ -193,7 +196,7 @@ export function MessengerCard() {
               linkedRow("discord", dc, <DiscordIcon />, "Discord", t("Discord won't let the bot message you yet. Join a server the bot is in and allow direct messages from its members."))
             ) : (
               <Row icon={<DiscordIcon />} name="Discord" sub={t("Sign in with Discord. Only your Discord user id is kept.")}>
-                <a href={`${basePath}/api/v1/me/messenger/discord/link`} className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-white hover:bg-primary-hover">{t("Link Discord")}</a>
+                <a href={`${basePath}/api/v1/me/messenger/discord/link`} className={buttonClass("primary", "sm")}>{t("Link Discord")}</a>
               </Row>
             ))}
         </div>
@@ -216,6 +219,14 @@ export function MessengerCard() {
           </div>
         </div>
       )}
+      <Confirm
+        open={!!unlinking}
+        title={t("Unlink {name}?", { name: unlinking === "discord" ? "Discord" : "Telegram" })}
+        message={t("The bot stops writing to you there. You can link it again at any time.")}
+        confirmLabel={t("Unlink")}
+        onConfirm={() => unlinking && void unlink(unlinking)}
+        onClose={() => setUnlinking(null)}
+      />
     </Card>
   );
 }

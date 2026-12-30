@@ -252,6 +252,8 @@ type Principal struct {
 	Scope       Scope
 	// SessionID is the web session used (empty for API keys).
 	SessionID string
+	// SSOOnly: the account signs in with single sign-on and has no password.
+	SSOOnly bool
 	// WorkerID is the worker a key belongs to (only with KindWorker).
 	WorkerID int64
 	// Languages is the user's language order (empty: none), for reading

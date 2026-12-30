@@ -5593,6 +5593,7 @@ export interface components {
             /** @enum {string} */
             kind: "user" | "apikey" | "anonymous";
             permissions: string[];
+            ssoOnly?: boolean;
             username: string;
         };
         AccountInput: {

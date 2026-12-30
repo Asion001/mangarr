@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, unwrap } from "../../api/client";
-import { Button, Card, Confirm, IconButton, Input } from "../../components/ui";
+import { Button, Card, Confirm, ErrorBox, IconButton, Input } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { readingListName, readingStatusName, useReadingLists, type ReadingList, type ReadingStatus } from "../../lib/readingLists";
 
@@ -12,7 +12,7 @@ import { readingListName, readingStatusName, useReadingLists, type ReadingList, 
 export function ReadingListsCard() {
   const qc = useQueryClient();
   const toast = useToast();
-  const { data } = useReadingLists();
+  const { data, error } = useReadingLists();
   const [editing, setEditing] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
@@ -29,6 +29,7 @@ export function ReadingListsCard() {
       toast.fromError(e);
     }
   };
+  if (error) return <Card title={t("Your lists")}><ErrorBox error={error} /></Card>;
   if (!data?.lists) return null;
   const link = (key: string) => `/?list=${encodeURIComponent(key)}`;
   return (
@@ -36,7 +37,7 @@ export function ReadingListsCard() {
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex flex-wrap gap-2">
           {data.statuses.map((s) => (
-            <Link key={s.status} to={link(s.status)} className="rounded-full border border-border bg-panel px-3 py-1 hover:border-accent-2">
+            <Link key={s.status} to={link(s.status)} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-panel px-3 py-1 hover:border-accent-2 max-sm:min-h-11 max-sm:px-3.5">
               {readingStatusName(s.status as ReadingStatus)} <span className="text-muted">{s.count}</span>
             </Link>
           ))}
@@ -52,7 +53,7 @@ export function ReadingListsCard() {
                 </form>
               ) : (
                 <>
-                  <Link to={link(String(l.id))} className="flex-1 truncate hover:text-accent-2">{readingListName(l)}</Link>
+                  <Link to={link(String(l.id))} className="flex min-h-10 min-w-0 flex-1 items-center hover:text-accent-2"><span className="truncate">{readingListName(l)}</span></Link>
                   <span className="text-muted">{l.count}</span>
                   {l.kind !== "favorites" && (
                     <>

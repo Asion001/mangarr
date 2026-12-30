@@ -396,7 +396,8 @@ func (s *Service) UserPrincipal(ctx context.Context, userID int64) (*access.Prin
 	var g model.Group
 	_ = s.db.NewSelect().Model(&g).Where("id = ?", u.GroupID).Scan(ctx)
 	p := &access.Principal{Kind: access.KindUser, UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName,
-		GroupID: g.ID, GroupName: g.Name, Perms: map[string]bool{}, Scope: access.ScopeOf(&g)}
+		GroupID: g.ID, GroupName: g.Name, Perms: map[string]bool{}, Scope: access.ScopeOf(&g),
+		SSOOnly: u.PasswordHash == "" && u.OIDCSubject != ""}
 	for _, perm := range g.Permissions {
 		p.Perms[perm] = true
 	}

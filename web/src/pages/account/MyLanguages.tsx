@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Button, Card, Checkbox, ErrorBox, IconButton, Loading, Radio } from "../../components/ui";
+import { Card, Checkbox, ErrorBox, IconButton, Loading, Radio, SaveBar } from "../../components/ui";
 import { languageName } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -30,7 +30,7 @@ function LanguageOrder({ available, value, onChange, label }: { available: strin
         const name = languageName(code);
         return (
           <li key={code} className={clsx("flex items-center gap-3 px-3 py-1.5", i > 0 && "border-t border-border")}>
-            <label className="flex min-h-10 flex-1 cursor-pointer items-center gap-2.5">
+            <label className="flex min-h-10 flex-1 cursor-pointer items-center gap-2.5 text-sm">
               <Checkbox checked={on} onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((x) => x !== code))} />
               {name}
             </label>
@@ -85,14 +85,8 @@ export function MyLanguagesCard() {
     }
   };
   return (
-    <Card
-      title={t("My languages")}
-      actions={
-        <Button size="sm" variant="primary" loading={saving} disabled={!dirty} onClick={() => void save()}>
-          {t("Save")}
-        </Button>
-      }
-    >
+    <div>
+    <Card title={t("My languages")}>
       <div className="flex flex-col gap-5">
         <p className="max-w-2xl text-sm text-muted">
           {t("Pick the languages you read, in order. Editions in other languages are hidden for you. The order is also how reading apps choose an edition, unless a device sets its own.")}
@@ -107,7 +101,7 @@ export function MyLanguagesCard() {
             <label key={String(o.value)} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-3", draft.perLibrary === o.value ? "border-accent bg-accent/10" : "border-border")}>
               <Radio name={scope} className="mt-0.5" checked={draft.perLibrary === o.value} onChange={() => setDraft({ ...draft, perLibrary: o.value })} />
               <span>
-                <span className="block font-semibold">{o.label}</span>
+                <span className="block text-sm font-medium">{o.label}</span>
                 <span className="text-xs text-muted">{o.help}</span>
               </span>
             </label>
@@ -115,13 +109,13 @@ export function MyLanguagesCard() {
         </fieldset>
         {!draft.perLibrary ? (
           <section className="flex flex-col gap-2">
-            <h3 className="font-semibold">{t("Languages, most wanted first")}</h3>
+            <h3 className="text-sm font-medium">{t("Languages, most wanted first")}</h3>
             <LanguageOrder label={t("Languages, most wanted first")} available={[...new Set([...draft.languages, ...all])]} value={draft.languages} onChange={(languages) => setDraft({ ...draft, languages })} />
           </section>
         ) : (
           draft.libraries.map((lib) => (
             <section key={lib.id} className="flex flex-col gap-2">
-              <h3 className="font-semibold">{lib.name}</h3>
+              <h3 className="text-sm font-medium">{lib.name}</h3>
               <LanguageOrder
                 label={lib.name ?? ""}
                 available={[...new Set([...lib.languages, ...(lib.available ?? []).map((c) => c.language)])]}
@@ -134,5 +128,7 @@ export function MyLanguagesCard() {
         <p className="text-xs text-muted">{t("Only languages your libraries hold and you're allowed to see are listed. With none ticked you see them all.")}</p>
       </div>
     </Card>
+    <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={() => data && setDraft(data)} />
+    </div>
   );
 }

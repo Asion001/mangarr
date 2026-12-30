@@ -702,13 +702,15 @@ export function Confirm({
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="mb-4 flex gap-1 border-b border-border">
+    <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
       {tabs.map((t) => (
         <button
           key={t.value}
+          type="button"
+          aria-pressed={value === t.value}
           onClick={() => onChange(t.value)}
           className={clsx(
-            "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
+            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium",
             value === t.value ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
           )}
         >
