@@ -56,6 +56,10 @@ async function mock(page: Page, server = new Server()) {
         c.results = c.results.map((r) => ({ ...r, state: "stopped" }));
         return route.fulfill({ status: 204 });
       }
+      if (req.method() === "DELETE") {
+        server.comparisons = server.comparisons.filter((c) => !path.endsWith(`/${c.id}`));
+        return route.fulfill({ status: 204 });
+      }
       return json(req.method() === "POST" ? server.start(req.postDataJSON()) : server.comparisons);
     }
     if (path.includes("/pages/") || path.includes("/cover")) return route.fulfill({ contentType: "image/svg+xml", body: picture("#444") });
@@ -96,7 +100,8 @@ for (const width of [1280, 390]) {
     await pages.getByRole("button", { name: "Use 3 pages" }).click();
     await page.getByRole("button", { name: /^Run/ }).click();
     await expect(page.getByText("0 of 3 models finished. You can leave this page")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Run/ })).toBeDisabled();
+    // another can be queued meanwhile
+    await expect(page.getByRole("button", { name: /^Run/ })).toBeEnabled();
     expect(server.calls.map((c) => c.body)).toEqual([{ recycledId: 11, pages: [1, 2, 12], models: ["waifu2x-cunet", "realcugan", "new-model"], noise: 1, target: 5 }]);
     await page.screenshot({ path: testInfo.outputPath(`running-${width}.png`), fullPage: true });
 
@@ -131,7 +136,8 @@ test("a running comparison follows its progress and can be stopped", async ({ pa
   server.comparisons[0].results[0].state = "running";
   await expect(page.getByText("Running, or waiting for a busy worker…")).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByText("Stopped")).toHaveCount(2);
+  // both models, and the comparison in the list
+  await expect(page.getByText("Stopped")).toHaveCount(3);
   expect(server.calls.map((c) => c.path)).toEqual(["/api/v1/comparisons/c1/stop"]);
 });
 
@@ -144,3 +150,51 @@ test("a recycled file opens in the comparison", async ({ page }) => {
   await expect(page).toHaveURL(/\/system\/compare-models\?recycled=11$/);
   await expect(page.getByRole("button", { name: "File in the recycle bin" })).toContainText("Tower of Ash");
 });
+
+for (const width of [1280, 390]) {
+  test(`past comparisons open again and can be removed at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const server = await mock(page);
+    const add = (seriesTitle: string, chapter: string, models: string[], createdAt: string) => Object.assign(server.start({ pages: [1, 5], models, target: 5 }), { seriesTitle, chapter, createdAt });
+    add("Paper Lanterns", "3", ["realcugan", "waifu2x-cunet"], "2026-12-28T18:20:00Z");
+    server.finish();
+    add("Tower of Ash", "12", ["realcugan", "new-model"], "2026-12-29T09:05:00Z");
+    server.finish();
+    add("Tower of Ash", "44", ["realcugan", "waifu2x-cunet"], "2026-12-30T12:10:00Z");
+    server.finish();
+    add("Night Ferry", "7", ["realcugan", "waifu2x-cunet"], "2026-12-30T12:40:00Z");
+    add("Night Ferry", "8", ["realcugan"], "2026-12-30T12:45:00Z").results[0].state = "waiting";
+    await page.goto("/system/compare-models");
+
+    // the one that runs is open, not the one queued after it
+    await expect(page.getByRole("heading", { name: "Night Ferry · Ch. 7" })).toBeVisible();
+    const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "Your comparisons" }) });
+    await expect(list.getByText(/Queued/)).toBeVisible();
+    await expect(list.getByText(/0 of 2 done/)).toBeVisible();
+    await expect(list.getByText("Paper Lanterns · Ch. 3")).toHaveCount(0);
+    await list.getByRole("button", { name: "Show all 5" }).click();
+    await expect(list.getByText(/1 failed/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`past-${width}.png`), fullPage: true, animations: "disabled" });
+
+    if (width > 1000) await list.getByRole("button", { name: "Paper Lanterns · Ch. 3" }).click();
+    else {
+      await list.getByText("Paper Lanterns · Ch. 3").click();
+      await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
+    }
+    await expect(page.getByRole("heading", { name: "Paper Lanterns · Ch. 3" })).toBeInViewport();
+    await expect(page).toHaveURL(/run=c1/);
+
+    if (width > 1000) {
+      // a menu closes on scroll, so let the one to the results end
+      await page.evaluate(() => new Promise<void>((done) => {
+        let last = -1;
+        const id = setInterval(() => (last === scrollY ? (clearInterval(id), done()) : (last = scrollY)), 150);
+      }));
+      await list.getByRole("row").filter({ hasText: "Tower of Ash · Ch. 12" }).getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Remove" }).click();
+      await expect(list.getByText("Tower of Ash · Ch. 12")).toHaveCount(0);
+      expect(server.calls).toEqual([{ method: "DELETE", path: "/api/v1/comparisons/c2", body: undefined }]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

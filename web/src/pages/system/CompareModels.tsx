@@ -2,7 +2,7 @@ import { t } from "../../lib/i18n/core";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, ChevronDown, Search, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, Eye, Search, Trash2, TriangleAlert } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useChapters, useProfiles } from "../../api/queries";
@@ -10,6 +10,8 @@ import { Cover } from "../../components/Cover";
 import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Modal, PageHeader, Segmented, Select, Spinner } from "../../components/ui";
 import { dateTime } from "../../lib/format";
+import { useListView, useLocalList, type Column } from "../../lib/listView";
+import { DataList } from "../../components/list/DataList";
 import { useToast } from "../../lib/toast";
 import { defaultModels, defaultPages, firstSides, MAX_PAGES, modelLabel, ORIGINAL } from "./modelPicks";
 import { chapterText, processingText, reasonLabel, type Recycled } from "./recycle";
@@ -18,6 +20,7 @@ type Comparison = S["Comparison"];
 type Source = "library" | "recycled";
 
 const recycledPage = (id: number, page: number) => apiUrl(`/api/v1/recycle-bin/${id}/pages/${page + 1}`);
+const settled = (r: Comparison["results"][number]) => ["done", "failed", "stopped"].includes(r.state);
 const chapterPage = (id: number, page: number) => apiUrl(`/api/v1/read/chapters/${id}/pages/${page + 1}`, { w: 320 });
 
 /** RecycledPicker finds a chapter file in the recycle bin by its title, with covers. */
@@ -183,6 +186,53 @@ function UseInProfile({ model }: { model: string }) {
   );
 }
 
+const comparisonTitle = (c: Comparison) => [c.seriesTitle || t("Unknown series"), c.chapter && t("Ch. {number}", { number: c.chapter })].filter(Boolean).join(" · ");
+
+/** How a comparison stands, in a word or two. */
+function comparisonStatus(c: Comparison): { text: string; tone: "info" | "default" | "err" | "ok" } {
+  const count = (state: string) => c.results.filter((r) => r.state === state).length;
+  if (c.running && count("waiting") === c.results.length) return { text: t("Queued"), tone: "default" };
+  if (c.running) return { text: t("{done} of {total} done", { done: c.results.filter(settled).length, total: c.results.length }), tone: "info" };
+  if (count("stopped")) return { text: t("Stopped"), tone: "default" };
+  return count("failed") ? { text: t("{n} failed", { n: count("failed") }), tone: "err" } : { text: t("Finished"), tone: "ok" };
+}
+
+/** PastComparisons lists the comparisons kept, to open one again. */
+function PastComparisons({ rows, open, names, onOpen }: { rows: Comparison[]; open?: string; names: Map<number, string>; onOpen: (id: string) => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const remove = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) await unwrap(api.DELETE("/api/v1/comparisons/{id}", { params: { path: { id } } }));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["comparisons"] }),
+    onError: (e) => toast.fromError(e),
+  });
+  const columns: Column<Comparison>[] = [
+    { id: "title", label: t("Chapter"), text: comparisonTitle, cell: (c) => <button type="button" aria-current={c.id === open} className="text-left hover:text-accent-2" onClick={() => onOpen(c.id)}>{comparisonTitle(c)}</button>, sort: comparisonTitle },
+    { id: "status", label: t("Status"), text: (c) => comparisonStatus(c).text, cell: (c) => <Badge tone={comparisonStatus(c).tone}>{comparisonStatus(c).text}</Badge>, sort: (c) => comparisonStatus(c).text },
+    { id: "models", label: t("Models"), text: (c) => c.results.map((r) => modelLabel(r.model)).join(", ") },
+    { id: "pages", label: t("Pages"), text: (c) => String(c.pages.length), sort: (c) => c.pages.length, className: "text-muted" },
+    { id: "on", label: t("Run on"), text: (c) => (c.target ? (names.get(c.target) ?? "—") : t("Best available")), className: "whitespace-nowrap text-muted" },
+    { id: "date", label: t("Started"), text: (c) => dateTime(c.createdAt), sort: (c) => Date.parse(c.createdAt), desc: true, className: "whitespace-nowrap text-muted" },
+  ];
+  const view = useListView({ id: "comparisons", columns, shown: ["status", "models", "on", "date"], phoneShown: ["status", "models", "date"], usual: "-date", param: "" });
+  const [all, setAll] = useState(false);
+  // the newest three, and any that runs or is open; another order needs them all
+  const short = !all && (!view.sort || view.sort === "-date") ? rows.filter((c, i) => i < 3 || c.running || c.id === open) : rows;
+  const source = useLocalList(view, { rows: short, rowKey: (c) => c.id });
+  return (
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold">{t("Your comparisons")}</h2>
+      <p className="mb-3 text-xs text-muted">{t("The last 10 are kept. New ones wait for the one that is running.")}</p>
+      <DataList view={view} source={source} rowKey={(c) => c.id} label={t("Your comparisons")} count={(n) => t("{count} comparisons", { count: n })} search={false} tint={(c) => c.id === open}
+        actions={(c) => [{ label: t("Open"), icon: <Eye />, run: () => onOpen(c.id) }, { label: t("Remove"), icon: <Trash2 />, danger: true, run: () => remove.mutateAsync([c.id]) }]}
+        empty={null} />
+      {short.length < rows.length && <Button size="sm" className="mt-2" onClick={() => setAll(true)}>{t("Show all {n}", { n: rows.length })}</Button>}
+    </section>
+  );
+}
+
 /** CompareModelsPage runs several upscale models on the same pages and shows any two side by side. */
 export function CompareModelsPage() {
   const [params, setParams] = useSearchParams();
@@ -229,9 +279,11 @@ export function CompareModelsPage() {
     queryFn: () => unwrap(api.GET("/api/v1/comparisons")),
     refetchInterval: (q) => (q.state.data?.some((c) => c.running) ? 3000 : false),
   });
-  const going = comparisons.data?.find((c) => c.running);
+  // they run in the order they were started: the oldest unfinished one is going now
+  const going = comparisons.data?.findLast((c) => c.running);
   // coming with a file to test, the form is what matters, not the last results
   const run = comparisons.data?.find((c) => c.id === params.get("run")) ?? (recycledId && !going ? undefined : (going ?? comparisons.data?.[0]));
+  const results = useRef<HTMLDivElement>(null);
   const start = useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/comparisons", { body: { ...(source === "recycled" ? { recycledId } : { chapterId: chapter!.id }), pages, models: chosen, noise, target } })),
     onSuccess: (c) => {
@@ -359,7 +411,7 @@ export function CompareModelsPage() {
                 </Select>
               </Field>
               <span className="flex-1" />
-              <Button variant="primary" loading={start.isPending} disabled={!!going || !file || !pages.length || !chosen.length} onClick={() => start.mutate()}>
+              <Button variant="primary" loading={start.isPending} disabled={!file || !pages.length || !chosen.length} onClick={() => start.mutate()}>
                 {t("Run: {models} × {pages}", { models: t("{n} models", { n: chosen.length }), pages: t("{n} pages", { n: pages.length }) })}
               </Button>
             </div>
@@ -367,15 +419,19 @@ export function CompareModelsPage() {
         </div>
       </Card>
 
+      {!!comparisons.data?.length && (
+        <PastComparisons rows={comparisons.data} open={run?.id} names={new Map(catalog?.sources.map((x) => [x.target, x.name]))}
+          onOpen={(id) => { setParams((old) => (old.set("run", id), old), { replace: true }); results.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }} />
+      )}
       {comparisons.error && <div className="mt-5"><ErrorBox error={comparisons.error} /></div>}
       {run ? (
         <>
-          <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div ref={results} className="mt-5 flex scroll-mt-16 flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-semibold">{[run.seriesTitle || t("Unknown series"), run.chapter && t("Ch. {number}", { number: run.chapter })].filter(Boolean).join(" · ")}</h2>
+              <h2 className="truncate text-sm font-semibold">{comparisonTitle(run)}</h2>
               <p className="text-xs text-muted">
                 {run.running
-                  ? t("{done} of {total} models finished. You can leave this page; it keeps running and shows here when you come back.", { done: run.results.filter((r) => ["done", "failed", "stopped"].includes(r.state)).length, total: run.results.length })
+                  ? t("{done} of {total} models finished. You can leave this page; it keeps running and shows here when you come back.", { done: run.results.filter(settled).length, total: run.results.length })
                   : dateTime(run.createdAt)}
               </p>
             </div>
