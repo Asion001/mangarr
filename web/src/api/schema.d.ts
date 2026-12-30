@@ -9959,6 +9959,15 @@ export interface components {
             urlBase: string;
             version: string;
         };
+        TableView: {
+            columns?: string[];
+            group?: string;
+            /** @enum {string} */
+            scroll?: "endless" | "pages" | "";
+            sort?: string;
+            /** @enum {string} */
+            titles?: "left" | "inside" | "";
+        };
         Tag: {
             /** Format: int64 */
             id: number;
@@ -10081,6 +10090,11 @@ export interface components {
             sidebarCollapsed?: boolean;
             /** @enum {string} */
             startPage?: "series" | "discover" | "updates" | "continue" | "";
+            tables?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["TableView"];
+                };
+            };
             /** @enum {string} */
             theme?: "dark" | "light" | "system" | "";
         };

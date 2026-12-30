@@ -14902,5 +14902,173 @@
   "{count} not working": {
     "ru": "не работают: {count}",
     "uk": "не працюють: {count}"
+  },
+  "Loading more…": {
+    "ru": "Загружаем ещё…",
+    "uk": "Завантажуємо ще…"
+  },
+  "{found} of {total}": {
+    "ru": "{found} из {total}",
+    "uk": "{found} з {total}"
+  },
+  "{title} (all {count})": {
+    "ru": "{title} (все: {count})",
+    "uk": "{title} (усі: {count})"
+  },
+  "{title} ({count} of {total})": {
+    "ru": "{title} ({count} из {total})",
+    "uk": "{title} ({count} з {total})"
+  },
+  "{count} hidden by the search": {
+    "ru": "скрыто поиском: {count}",
+    "uk": "приховано пошуком: {count}"
+  },
+  "Nothing matches the search.": {
+    "ru": "По этому запросу ничего нет.",
+    "uk": "За цим запитом нічого немає."
+  },
+  "{from} to {to} of {total}": {
+    "ru": "{from}–{to} из {total}",
+    "uk": "{from}–{to} з {total}"
+  },
+  "{shown} of {total}": {
+    "ru": "{shown} из {total}",
+    "uk": "{shown} з {total}"
+  },
+  "Group by": {
+    "ru": "Группировка",
+    "uk": "Групування"
+  },
+  "Details in each row": {
+    "ru": "Что видно в строках",
+    "uk": "Що видно в рядках"
+  },
+  "Fill in the {count} between": {
+    "ru": "Выбрать {count} между ними",
+    "uk": "Вибрати {count} між ними"
+  },
+  "not {value}": {
+    "ru": "не {value}",
+    "uk": "не {value}"
+  },
+  "How several choices of {name} count": {
+    "ru": "Как учитывать несколько вариантов: {name}",
+    "uk": "Як враховувати кілька варіантів: {name}"
+  },
+  "All of these": {
+    "ru": "Все из них",
+    "uk": "Усі з них"
+  },
+  "Any of these": {
+    "ru": "Любой из них",
+    "uk": "Будь-який з них"
+  },
+  "Fewer filters": {
+    "ru": "Меньше фильтров",
+    "uk": "Менше фільтрів"
+  },
+  "{count} more filters": {
+    "ru": "Ещё фильтров: {count}",
+    "uk": "Ще фільтрів: {count}"
+  },
+  "Show {what}": {
+    "ru": "Показать: {what}",
+    "uk": "Показати: {what}"
+  },
+  "Search, or type a filter like {example}": {
+    "ru": "Поиск или фильтр, например {example}",
+    "uk": "Пошук або фільтр, наприклад {example}"
+  },
+  "Suggestions": {
+    "ru": "Подсказки",
+    "uk": "Підказки"
+  },
+  "A comma means any of them, a semicolon all of them.": {
+    "ru": "Запятая — любой из них, точка с запятой — все сразу.",
+    "uk": "Кома — будь-який з них, крапка з комою — усі разом."
+  },
+  "Join as many as you like. A comma means either one.": {
+    "ru": "Фильтров может быть сколько угодно. Запятая — любой из них.",
+    "uk": "Фільтрів може бути скільки завгодно. Кома — будь-який з них."
+  },
+  "Move {name}": {
+    "ru": "Переместить: {name}",
+    "uk": "Перемістити: {name}"
+  },
+  "Move {name} up": {
+    "ru": "Выше: {name}",
+    "uk": "Вище: {name}"
+  },
+  "Move {name} down": {
+    "ru": "Ниже: {name}",
+    "uk": "Нижче: {name}"
+  },
+  "Shown, hold and drag to move": {
+    "ru": "Показаны; удерживайте и тяните, чтобы переставить",
+    "uk": "Показано; утримуйте й тягніть, щоб переставити"
+  },
+  "always first": {
+    "ru": "всегда первый",
+    "uk": "завжди перший"
+  },
+  "Grouped by, outside first": {
+    "ru": "Группы, начиная с внешней",
+    "uk": "Групи, починаючи із зовнішньої"
+  },
+  "Add a level": {
+    "ru": "Добавить уровень",
+    "uk": "Додати рівень"
+  },
+  "Titles on the left": {
+    "ru": "Тайтлы слева",
+    "uk": "Тайтли ліворуч"
+  },
+  "Turn off to open titles inside the list, several at once.": {
+    "ru": "Выключите, чтобы раскрывать тайтлы прямо в списке, сразу несколько.",
+    "uk": "Вимкніть, щоб розгортати тайтли прямо у списку, кілька одразу."
+  },
+  "Table settings": {
+    "ru": "Настройки таблицы",
+    "uk": "Налаштування таблиці"
+  },
+  "No grouping": {
+    "ru": "Без группировки",
+    "uk": "Без групування"
+  },
+  "Reset": {
+    "ru": "Сбросить",
+    "uk": "Скинути"
+  },
+  "Infinite scroll": {
+    "ru": "Бесконечная прокрутка",
+    "uk": "Нескінченне прокручування"
+  },
+  "Usual order": {
+    "ru": "Обычный порядок",
+    "uk": "Звичайний порядок"
+  },
+  "Tap the chosen one again to turn it around.": {
+    "ru": "Нажмите выбранное ещё раз, чтобы изменить направление.",
+    "uk": "Натисніть вибране ще раз, щоб змінити напрямок."
+  },
+  "Titles first": {
+    "ru": "Сначала тайтлы",
+    "uk": "Спочатку тайтли"
+  },
+  "Open a title to see its rows": {
+    "ru": "Откройте тайтл, чтобы увидеть его строки",
+    "uk": "Відкрийте тайтл, щоб побачити його рядки"
+  },
+  "No scanlator": {
+    "ru": "Без команды перевода",
+    "uk": "Без команди перекладу"
+  },
+  "Days ago": {
+    "ru": "Дней назад",
+    "uk": "Днів тому"
+  },
+  "Open title": {
+    "ru": "Открыть тайтл",
+    "uk": "Відкрити тайтл"
   }
 }

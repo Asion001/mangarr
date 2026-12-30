@@ -15374,6 +15374,43 @@
         ],
         "type": "object"
       },
+      "TableView": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
+          "group": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "scroll": {
+            "enum": [
+              "endless",
+              "pages",
+              ""
+            ],
+            "type": "string"
+          },
+          "sort": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "titles": {
+            "enum": [
+              "left",
+              "inside",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Tag": {
         "additionalProperties": false,
         "properties": {
@@ -15808,6 +15845,16 @@
               ""
             ],
             "type": "string"
+          },
+          "tables": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/TableView"
+              },
+              "type": "object"
+            },
+            "maxProperties": 3,
+            "type": "object"
           },
           "theme": {
             "enum": [

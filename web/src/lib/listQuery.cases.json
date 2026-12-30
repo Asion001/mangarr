@@ -1,0 +1,45 @@
+{
+  "about": "One row set and the rows each text finds; run by internal/listquery and web/src/lib/listQuery.test.ts.",
+  "fields": [
+    {"key": "status", "kind": "choice"},
+    {"key": "genre", "kind": "choice", "multi": true},
+    {"key": "source", "kind": "text"},
+    {"key": "chapter", "kind": "number"},
+    {"key": "size", "kind": "size"}
+  ],
+  "rows": [
+    {"id": 1, "title": "Steel Lantern", "status": "failed", "genre": ["action", "drama"], "source": "Lantern Scans", "chapter": 24, "size": 20971520},
+    {"id": 2, "title": "Steel Lantern", "status": "queued", "genre": ["action", "drama"], "source": "Lantern Scans", "chapter": 25, "size": 2147483648},
+    {"id": 3, "title": "Steel Lantern", "status": "queued", "genre": ["action", "drama"], "source": "Harbor Manga", "chapter": 28, "size": 1048576},
+    {"id": 4, "title": "Glass Garden", "status": "paused", "genre": ["comedy"], "source": "", "chapter": 34.5, "size": 5242880},
+    {"id": 5, "title": "Glass Garden", "status": "queued", "genre": ["comedy", "drama"], "source": "Weekly, Reader", "chapter": 35, "size": 0}
+  ],
+  "cases": [
+    {"text": "", "ids": [1, 2, 3, 4, 5]},
+    {"text": "steel", "ids": [1, 2, 3]},
+    {"text": "LANTERN steel", "ids": [1, 2, 3]},
+    {"text": "status=failed", "ids": [1]},
+    {"text": "Status=FAILED,paused", "ids": [1, 4]},
+    {"text": "status!=queued", "ids": [1, 4]},
+    {"text": "status!=queued,paused", "ids": [1]},
+    {"text": "status=", "ids": [1, 2, 3, 4, 5]},
+    {"text": "genre=action;drama", "ids": [1, 2, 3]},
+    {"text": "genre=comedy;drama", "ids": [5]},
+    {"text": "genre=comedy,action", "ids": [1, 2, 3, 4, 5]},
+    {"text": "genre!=drama", "ids": [4]},
+    {"text": "chapter>24 chapter<35 chapter!=28", "ids": [2, 4]},
+    {"text": "chapter>=24 chapter<=25", "ids": [1, 2]},
+    {"text": "chapter=24,35", "ids": [1, 5]},
+    {"text": "chapter!=24,35", "ids": [2, 3, 4]},
+    {"text": "chapter=34.5", "ids": [4]},
+    {"text": "chapter>x", "ids": []},
+    {"text": "size>1gb", "ids": [2]},
+    {"text": "size<=20mb size>1", "ids": [1, 4]},
+    {"text": "source=lantern", "ids": [1, 2]},
+    {"text": "source=\"harbor manga\"", "ids": [3]},
+    {"text": "source=\"weekly, reader\"", "ids": [5]},
+    {"text": "source!=lantern", "ids": [3, 4, 5]},
+    {"text": "glass status=queued", "ids": [5]},
+    {"text": "colour=red", "ids": []}
+  ]
+}

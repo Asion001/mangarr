@@ -40,4 +40,23 @@ type UIOptions struct {
 	LibraryMinVotes  string `json:"libraryMinVotes,omitempty" maxLength:"7"`
 	// LibraryColumns are the table view's columns, in order (empty: the default).
 	LibraryColumns []string `json:"libraryColumns,omitempty" maxItems:"30"`
+	// Tables are the lists' settings by kind of device (phone, tablet,
+	// computer), then by list ("queue").
+	Tables map[string]map[string]TableView `json:"tables,omitempty" maxProperties:"3"`
+}
+
+// TableView is how someone set up one list; a missing part is the list's own
+// default.
+type TableView struct {
+	// Columns are the ones shown, in order.
+	Columns []string `json:"columns,omitempty" maxItems:"60"`
+	// Group is what rows are grouped by, outside first ("day,title"; "-" for
+	// no grouping).
+	Group string `json:"group,omitempty" maxLength:"100"`
+	// Sort is a column, with "-" in front for the largest first.
+	Sort string `json:"sort,omitempty" maxLength:"40"`
+	// Titles is whether titles stand on the left, with one's rows beside them.
+	Titles string `json:"titles,omitempty" enum:"left,inside,"`
+	// Scroll loads more rows on scrolling instead of showing pages.
+	Scroll string `json:"scroll,omitempty" enum:"endless,pages,"`
 }

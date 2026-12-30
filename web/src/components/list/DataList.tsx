@@ -1,0 +1,672 @@
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Link } from "react-router";
+import clsx from "clsx";
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronRight, ChevronsUpDown, Columns3, Layers, MoreHorizontal } from "lucide-react";
+import { apiUrl } from "../../api/client";
+import { t } from "../../lib/i18n/core";
+import type { FilterField } from "../../lib/listQuery";
+import { nextSort, type Column, type Grouping, type ListSource, type ListView, type RowKey } from "../../lib/listView";
+import { useToast } from "../../lib/toast";
+import { Cover } from "../Cover";
+import { Button, ErrorBox, Loading, Sheet, sheetRow } from "../ui";
+import { ActionButton, MoreMenu, RowActions, SheetActions, type RowAction } from "./actions";
+import { FilterPanel, SearchBar } from "./filters";
+import { ColumnSheet, GroupSheet, HeaderMenus, SortSheet } from "./settings";
+
+/** TitleItem is one title of a list with titles on the left. */
+export type TitleItem = {
+  id: string;
+  seriesId?: number | null;
+  title: string;
+  note?: ReactNode;
+  count: number;
+  /** section puts it under a heading, like "Needs attention" */
+  section?: string;
+};
+
+export type TitleList = {
+  items: TitleItem[];
+  loading?: boolean;
+  /** current is the open title; on a phone "" is the list of titles */
+  current: string;
+  choose: (id: string) => void;
+  /** summary stands above the titles, like "10 titles, 192 chapters" */
+  summary: string;
+  /** sort is the menu titles are ordered by */
+  sort?: { label: string; items: RowAction[] };
+  sub?: (item: TitleItem) => ReactNode;
+  actions?: (item: TitleItem) => RowAction[];
+  /** keys lists a title's rows under the search, to select all of them */
+  keys: (id: string) => Promise<RowKey[]>;
+};
+
+export type Selection = { keys: string[]; clear: () => void };
+
+export type DataListProps<T> = {
+  view: ListView<T>;
+  source: ListSource<T>;
+  rowKey: (row: T) => string;
+  /** label names the list for screen readers */
+  label: string;
+  /** count says a number of rows in words: "192 chapters" */
+  count: (n: number) => string;
+  filters?: FilterField<T>[];
+  /** common is how many filters show before "more filters" */
+  common?: number;
+  placeholder?: string;
+  /** search: false leaves the search bar out, for lists of a few rows */
+  search?: boolean;
+  actions?: (row: T) => RowAction[];
+  /** bulk are the actions on a selection; without them rows can't be selected */
+  bulk?: (selection: Selection) => RowAction[];
+  /** pageActions are the page's own, beside the search bar and in a phone's menu */
+  pageActions?: RowAction[];
+  coverOf?: (row: T) => number | null | undefined;
+  titles?: TitleList;
+  /** rowTitle is the title a row belongs to, for the count beside each title */
+  rowTitle?: (row: T) => string;
+  empty: ReactNode;
+  /** tint marks a row that stands out, like the chapter to read next */
+  tint?: (row: T) => boolean;
+  /** detail opens under a table's row while it returns something */
+  detail?: (row: T) => ReactNode;
+  /** rowSheet is what a phone's row opens, instead of the list of actions */
+  rowSheet?: (row: T, close: () => void) => ReactNode;
+  /** focus is the key of a row to go to and outline */
+  focus?: string;
+  /** fill keeps the page still and scrolls inside the table */
+  fill?: boolean;
+  className?: string;
+};
+
+export const seriesCover = (id: number) => apiUrl(`/api/v1/series/${id}/cover`);
+
+export function SmallCover({ id, className = "w-7" }: { id?: number | null; className?: string }) {
+  return <Cover src={id ? seriesCover(id) : undefined} alt="" className={clsx("aspect-[2/3] shrink-0 rounded-sm", className)} />;
+}
+
+/** useFill is how tall a box may be to end at the bottom of the window. */
+function useFill(on: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (!on) return setHeight(undefined);
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const scroller = el.closest("main");
+      const top = el.getBoundingClientRect().top + (scroller?.scrollTop ?? 0);
+      const foot = el.nextElementSibling instanceof HTMLElement ? el.nextElementSibling.offsetHeight : 0;
+      setHeight(Math.max(320, Math.floor(window.innerHeight - top - foot - 24)));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (ref.current?.parentElement) watch.observe(ref.current.parentElement);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [on]);
+  return [ref, height] as const;
+}
+
+/** Sentinel asks for more rows shortly before the end of the list comes into view. */
+function Sentinel({ more, rows }: { more: () => void; rows: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(more);
+  useEffect(() => {
+    latest.current = more;
+  });
+  useEffect(() => {
+    if (!ref.current) return;
+    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && latest.current());
+    seen.observe(ref.current);
+    return () => seen.disconnect();
+  }, [rows]);
+  return <div className="relative"><div ref={ref} aria-hidden className="pointer-events-none absolute bottom-0 h-150 w-px" /><p className="py-3 text-center text-xs text-muted">{t("Loading more…")}</p></div>;
+}
+
+type Entry<T> = { row: T; key: string } | { group: Grouping<T>; depth: number; path: string; row: T; rows: T[]; whole: boolean };
+
+/** entriesOf puts a heading before the first row of every group. */
+function entriesOf<T>(rows: T[], groups: Grouping<T>[], rowKey: (r: T) => string, closed: Set<string>, whole: { start: boolean; end: boolean }): Entry<T>[] {
+  const out: Entry<T>[] = [];
+  const open: { path: string; rows: T[] }[] = [];
+  rows.forEach((row) => {
+    let path = "";
+    let hidden = false;
+    groups.forEach((group, depth) => {
+      path += `\n${group.id}=${group.key(row)}`;
+      if (open[depth]?.path !== path) {
+        open.length = depth;
+        const mine: T[] = [];
+        open.push({ path, rows: mine });
+        if (!hidden) out.push({ group, depth, path, row, rows: mine, whole: true });
+      }
+      open[depth].rows.push(row);
+      hidden ||= closed.has(path);
+    });
+    if (!hidden) out.push({ row, key: rowKey(row) });
+  });
+  // a group cut by the page doesn't have all of its rows here
+  for (const e of out) if ("group" in e && ((!whole.start && e.rows[0] === rows[0]) || (!whole.end && e.rows.at(-1) === rows.at(-1)))) e.whole = false;
+  return out;
+}
+
+const box = "block size-4 cursor-pointer accent-(--color-accent)";
+
+function Tick({ label, on, some, onChange, onClick }: { label: string; on: boolean; some?: boolean; onChange: () => void; onClick?: (e: MouseEvent) => void }) {
+  return <input type="checkbox" aria-label={label} className={box} checked={on} ref={(el) => { if (el) el.indeterminate = !!some && !on; }} onChange={onChange} onClick={onClick} />;
+}
+
+/**
+ * DataList is every table and list of the app: a search bar with typed
+ * filters, a table whose titles sort it and whose columns and grouping can be
+ * changed, titles on the left when there are many rows to a title, and on a
+ * phone large rows that open a sheet.
+ */
+export function DataList<T>(props: DataListProps<T>) {
+  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], coverOf, titles, rowTitle, empty, tint, detail, focus, fill = true, className } = props;
+  const { phone, device } = view;
+  const toast = useToast();
+  const [panel, setPanel] = useState(false);
+  const [selected, setSelected] = useState<Map<string, string>>(new Map());
+  const [selecting, setSelecting] = useState(false);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<string>();
+  const [sheet, setSheet] = useState<"" | "menu" | "sort" | "group" | "columns">("");
+  const last = useRef<string>(undefined);
+  const fields = filters as unknown as FilterField<never>[];
+  const left = view.titlesLeft && titles;
+  const current = left ? titles.items.find((i) => i.id === titles.current) : undefined;
+
+  const of = useCallback((r: T) => rowTitle?.(r) ?? "", [rowTitle]);
+  const keys = useMemo(() => source.rows.map(rowKey), [source.rows]);
+  const clear = () => {
+    setSelected(new Map());
+    setSelecting(false);
+  };
+  const change = (rows: { key: string; of?: string }[], on: boolean) =>
+    setSelected((old) => {
+      const next = new Map(old);
+      for (const r of rows) on ? next.set(r.key, r.of ?? "") : next.delete(r.key);
+      return next;
+    });
+  const pick = (row: T, shift: boolean) => {
+    const key = rowKey(row);
+    const on = !selected.has(key);
+    const from = last.current === undefined ? -1 : keys.indexOf(last.current);
+    const to = keys.indexOf(key);
+    const range = shift && from >= 0 ? source.rows.slice(Math.min(from, to), Math.max(from, to) + 1) : [row];
+    change(range.map((r) => ({ key: rowKey(r), of: of(r) })), on);
+    last.current = key;
+  };
+  const pickAll = async () => {
+    try {
+      change(await source.keys(), true);
+      if (phone) setSelecting(true);
+    } catch (e) {
+      toast.fromError(e);
+    }
+  };
+  const pickTitle = async (id: string, on: boolean) => {
+    if (!on) return change([...selected].filter(([, title]) => title === id).map(([key]) => ({ key })), false);
+    try {
+      change((await titles!.keys(id)).map((k) => ({ ...k, of: id })), true);
+    } catch (e) {
+      toast.fromError(e);
+    }
+  };
+  const perTitle = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const title of selected.values()) n.set(title, (n.get(title) ?? 0) + 1);
+    return n;
+  }, [selected]);
+
+  // changing the search keeps the selection, and says what it hides
+  const [hidden, setHidden] = useState(0);
+  useEffect(() => {
+    if (!selected.size || !view.text) return setHidden(0);
+    let live = true;
+    void source.keys().then((found) => {
+      if (!live) return;
+      const there = new Set(found.map((k) => k.key));
+      setHidden([...selected.keys()].filter((k) => !there.has(k)).length);
+    }, () => {});
+    return () => { live = false; };
+  }, [view.text, selected, source.found]);
+
+  const selection: Selection = { keys: [...selected.keys()], clear };
+  const bulkActions = selected.size && bulk ? bulk(selection) : [];
+  const selectable = !!bulk;
+  const foundText = t("{found} of {total}", { found: source.found.toLocaleString(), total: count(source.total) });
+  const pages = Math.max(1, Math.ceil(source.found / source.pageSize));
+  const entries = useMemo(
+    () => entriesOf(source.rows, view.rowGroups, rowKey, closed, { start: view.endless || view.page === 1, end: view.endless ? !source.more : view.page >= pages }),
+    [source.rows, view.rowGroups.map((g) => g.id).join(), closed, view.page, view.endless, source.more, pages],
+  );
+  const toggleGroup = (path: string) => setClosed((old) => {
+    const next = new Set(old);
+    if (!next.delete(path)) next.add(path);
+    return next;
+  });
+
+  // go to the row asked for once: its page first, then into view
+  const gone = useRef<string>(undefined);
+  useEffect(() => {
+    if (!focus || gone.current === focus || !source.rows.length) return;
+    if (!keys.includes(focus)) return source.reveal?.(focus);
+    gone.current = focus;
+    document.querySelector(`[data-row="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: "center" });
+  }, [focus, keys]);
+
+  const [frame, height] = useFill(fill && !phone);
+  const nothing = !source.loading && !source.error && source.total === 0 && !view.text;
+  if (nothing) return <>{pageActions.length > 0 && <div className="mb-3 flex justify-end gap-2">{pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}</div>}{empty}</>;
+
+  const selectedText = [...perTitle].filter(([id]) => id).map(([id, n]) => {
+    const item = titles?.items.find((i) => i.id === id);
+    return item && (n >= item.count ? t("{title} (all {count})", { title: item.title, count: n }) : t("{title} ({count} of {total})", { title: item.title, count: n, total: item.count }));
+  }).filter(Boolean);
+  const said = [selectedText.slice(0, 2).join(", ") + (selectedText.length > 2 ? ` +${selectedText.length - 2}` : ""), hidden > 0 && t("{count} hidden by the search", { count: hidden })].filter(Boolean).join(" · ");
+
+  const filterPanel = panel && <FilterPanel device={device} onClose={() => setPanel(false)} found={count(source.found)} fields={fields} common={common} text={view.text} setText={view.setText} />;
+
+  if (phone) {
+    return (
+      <PhoneList {...props} {...{ entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys }}
+        bar={search && <SearchBar phone fields={fields} text={view.text} setText={view.setText} placeholder={placeholder ?? t("Search")} open={panel} onOpen={() => setPanel(true)} />}
+        panel={filterPanel}
+      />
+    );
+  }
+
+  const here = source.rows.length > 0 && keys.every((k) => selected.has(k));
+  const some = keys.some((k) => selected.has(k));
+  const toggleHere = async () => {
+    if (here) return change(keys.map((key) => ({ key })), false);
+    // titles on the left and endless lists tick everything, loaded or not
+    if (left && titles.current) return pickTitle(titles.current, true);
+    if (view.endless) return pickAll();
+    change(source.rows.map((r) => ({ key: rowKey(r), of: of(r) })), true);
+  };
+  const [name, ...cols] = view.columns;
+  const span = view.columns.length + (selectable ? 1 : 0) + 1;
+  const sorted = view.sort || view.config.usual || "";
+  const head = (c: Column<T>, i: number) => {
+    const on = sorted.replace(/^-/, "") === c.id;
+    const down = sorted.startsWith("-");
+    return (
+      <th key={c.id} scope="col" aria-sort={on ? (down ? "descending" : "ascending") : undefined} className={clsx("sticky top-0 z-10 h-9 whitespace-nowrap border-b border-border bg-panel px-3 text-xs font-semibold text-muted", c.right && "text-right", i === 0 && "left-0 z-20", i === 0 && selectable && "left-10")}>
+        {c.sort ? (
+          <button type="button" onClick={() => view.setSort(nextSort(view.sort, c, view.config.usual))} className={clsx("inline-flex items-center gap-1 rounded hover:text-fg", on && "text-fg")}>
+            {c.label}
+            {on && (down ? <ArrowDown className="size-3 text-accent-2" /> : <ArrowUp className="size-3 text-accent-2" />)}
+          </button>
+        ) : c.label}
+      </th>
+    );
+  };
+  const table = (
+    <table aria-label={label} className="w-full border-separate border-spacing-0 text-left text-sm">
+      <thead>
+        <tr>
+          {selectable && <th scope="col" className="sticky left-0 top-0 z-20 h-9 w-10 border-b border-border bg-panel pl-3 text-left align-middle"><Tick label={t("Select all")} on={here} some={some} onChange={() => void toggleHere()} /></th>}
+          {[name, ...cols].map(head)}
+          <th scope="col" className="sticky right-0 top-0 z-20 h-9 border-b border-border bg-panel px-2 text-right"><HeaderMenus view={view} /></th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e) => {
+          if ("group" in e) {
+            const shut = closed.has(e.path);
+            const mine = e.rows.map(rowKey);
+            const cover = e.group.coverOf?.(e.row);
+            return (
+              <tr key={e.path}>
+                <td colSpan={span} className="border-b border-border bg-panel/60 py-1.5 pr-3" style={{ paddingLeft: 12 + e.depth * 20 }}>
+                  <span className="flex items-center gap-2.5">
+                    {selectable && e.whole && <Tick label={t("Select {name}", { name: e.group.key(e.row) })} on={mine.every((k) => selected.has(k))} some={mine.some((k) => selected.has(k))} onChange={() => change(e.rows.map((r) => ({ key: rowKey(r), of: of(r) })), !mine.every((k) => selected.has(k)))} />}
+                    <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(e.path)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold">
+                      <ChevronRight className={clsx("size-3.5 shrink-0 text-muted transition-transform", !shut && "rotate-90")} />
+                      {cover !== undefined && <SmallCover id={cover} />}
+                      <span className="truncate">{e.group.head(e.row)}</span>
+                      {e.whole && <span className="shrink-0 text-xs font-normal text-muted">{count(e.rows.length)}</span>}
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            );
+          }
+          const on = selected.has(e.key);
+          const bg = on ? "bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-bg))]" : tint?.(e.row) ? "bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-bg))]" : "bg-bg group-hover:bg-panel";
+          const more = detail?.(e.row);
+          const td = clsx("h-11 border-b border-border/60 py-1.5 align-middle", bg);
+          return (
+            <Fragment key={e.key}>
+            <tr data-row={e.key} aria-selected={selectable ? on : undefined} className={clsx("group", focus === e.key && "outline-2 -outline-offset-2 outline-accent")}>
+              {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
+              {view.columns.map((c, i) => (
+                <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
+                  {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0">{c.cell?.(e.row) ?? c.text(e.row)}</span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
+                </td>
+              ))}
+              <td className={clsx(td, "sticky right-0 z-[1] whitespace-nowrap px-2 text-right")}>{actions && <RowActions actions={actions(e.row)} />}</td>
+            </tr>
+            {more && <tr><td colSpan={span} className="border-b border-border/60 bg-panel px-3 py-2">{more}</td></tr>}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  const body = source.error ? <div className="p-4"><ErrorBox error={source.error} /></div> : source.loading ? <Loading /> : (
+    <>
+      {table}
+      {source.rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p>}
+      {source.more && <Sentinel more={source.more} rows={source.rows.length} />}
+    </>
+  );
+
+  return (
+    <div className={clsx("flex min-w-0 flex-col", className)}>
+      {bulkActions.length > 0 ? (
+        <div role="toolbar" aria-label={t("Selection")} className="mb-3 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-accent bg-accent/10 py-1 pl-3 pr-1.5">
+          <span className="shrink-0 text-sm font-semibold">{t("{count} selected", { count: selected.size })}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted">{said}</span>
+          {bulkActions.map((a) => <ActionButton key={a.label} action={a} />)}
+          <Button size="sm" variant="ghost" onClick={clear}>{t("Clear")}</Button>
+        </div>
+      ) : (search || pageActions.length > 0) && (
+        <div className="mb-3 flex items-center gap-2">
+          {search ? (
+            <SearchBar fields={fields} text={view.text} setText={view.setText} placeholder={placeholder} found={foundText} open={panel} onOpen={() => setPanel(!panel)}>
+              {selectable && source.found > 0 && <button type="button" onClick={() => void pickAll()} className="h-7 shrink-0 rounded-md bg-panel-2 px-2.5 text-xs font-medium hover:bg-border">{t("Select all {count}", { count: source.found })}</button>}
+            </SearchBar>
+          ) : <span className="flex-1" />}
+          {pageActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} size="md" className="h-10!" />)}
+          <MoreMenu items={pageActions.filter((a) => !a.main)} />
+        </div>
+      )}
+      <div ref={frame} className="flex min-w-0 items-start gap-3" style={left ? { height } : { maxHeight: height }}>
+        <div className={clsx("min-w-0 flex-1 overflow-hidden rounded-lg border border-border", left ? "grid h-full grid-cols-[minmax(13rem,19.5rem)_minmax(0,1fr)]" : "flex max-h-[inherit] flex-col")}>
+          {left && <TitleRail titles={titles} selected={perTitle} onSelect={selectable ? pickTitle : undefined} />}
+          <div className={clsx("flex min-h-0 min-w-0 flex-col", left && "border-l border-border")}>
+            {left && current && <TitleHead titles={titles} item={current} />}
+            <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+          </div>
+        </div>
+        {filterPanel}
+      </div>
+      {!view.endless && pages > 1 ? (
+        <nav aria-label={t("Pages")} className="flex items-center gap-3 pt-3 text-xs text-muted">
+          <span className="flex-1">{t("{from} to {to} of {total}", { from: ((view.page - 1) * source.pageSize + 1).toLocaleString(), to: Math.min(view.page * source.pageSize, source.found).toLocaleString(), total: count(source.found) })}</span>
+          <Button size="sm" disabled={view.page <= 1} onClick={() => view.setPage(view.page - 1)}>{t("Previous")}</Button>
+          <span>{t("Page {page} of {pages}", { page: view.page, pages })}</span>
+          <Button size="sm" disabled={view.page >= pages} onClick={() => view.setPage(view.page + 1)}>{t("Next")}</Button>
+        </nav>
+      ) : <div />}
+    </div>
+  );
+}
+
+function sections(items: TitleItem[]) {
+  const out: { name: string; items: TitleItem[] }[] = [];
+  for (const i of items) {
+    if (out.at(-1)?.name !== (i.section ?? "")) out.push({ name: i.section ?? "", items: [] });
+    out.at(-1)!.items.push(i);
+  }
+  return out;
+}
+
+/** TitleRail is the titles on the left; pressing one shows its rows. */
+function TitleRail({ titles, selected, onSelect }: { titles: TitleList; selected: Map<string, number>; onSelect?: (id: string, on: boolean) => void }) {
+  return (
+    <div className="flex min-h-0 flex-col bg-panel">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5 text-xs text-muted">
+        <span className="min-w-0 flex-1 truncate">{titles.summary}</span>
+        {titles.sort && <ActionButton action={titles.sort} className="border-transparent! bg-transparent!" />}
+      </div>
+      <nav aria-label={t("Titles")} className="min-h-0 flex-1 overflow-y-auto">
+        {titles.loading && <Loading />}
+        {sections(titles.items).map((s) => (
+          <section key={s.name}>
+            {s.name && <h2 className="flex justify-between border-b border-border bg-bg/60 px-3 py-1.5 text-xs font-semibold text-muted"><span>{s.name}</span><span className="font-normal">{s.items.length}</span></h2>}
+            {s.items.map((i) => {
+              const on = i.id === titles.current;
+              const n = selected.get(i.id) ?? 0;
+              return (
+                <div key={i.id} className={clsx("flex items-center gap-2.5 border-b border-border/60 pl-3", on ? "bg-accent/15 shadow-[inset_0_0_0_1px_var(--color-accent)]" : "hover:bg-panel-2")}>
+                  {onSelect && <Tick label={t("Select {name}", { name: i.title })} on={n > 0 && n >= i.count} some={n > 0} onChange={() => onSelect(i.id, !(n > 0 && n >= i.count))} />}
+                  <button type="button" aria-current={on || undefined} onClick={() => titles.choose(i.id)} className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-3 text-left">
+                    <SmallCover id={i.seriesId} className="w-7.5" />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{i.title}</span>{i.note && <span className="block truncate text-xs text-muted">{i.note}</span>}</span>
+                    <span className="shrink-0 text-xs text-muted tabular-nums">{n > 0 && n < i.count ? t("{shown} of {total}", { shown: n, total: i.count }) : i.count}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function TitleHead({ titles, item }: { titles: TitleList; item: TitleItem }) {
+  const actions = titles.actions?.(item) ?? [];
+  return (
+    <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
+      <SmallCover id={item.seriesId} className="w-9 rounded" />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-semibold">{item.seriesId ? <Link to={`/series/${item.seriesId}`} className="hover:text-accent-2">{item.title}</Link> : item.title}</h2>
+        <p className="truncate text-xs text-muted">{titles.sub?.(item)}</p>
+      </div>
+      {actions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} />)}
+      <MoreMenu items={actions.filter((a) => !a.main)} />
+    </header>
+  );
+}
+
+type PhoneProps<T> = DataListProps<T> & {
+  bar: ReactNode;
+  panel: ReactNode;
+  entries: Entry<T>[];
+  selected: Map<string, string>;
+  selecting: boolean;
+  setSelecting: (on: boolean) => void;
+  change: (rows: { key: string; of?: string }[], on: boolean) => void;
+  clear: () => void;
+  bulkActions: RowAction[];
+  said: string;
+  opened?: string;
+  setOpened: (key?: string) => void;
+  sheet: string;
+  setSheet: (s: "" | "menu" | "sort" | "group" | "columns") => void;
+  pickAll: () => Promise<void>;
+  toggleGroup: (path: string) => void;
+  closed: Set<string>;
+  foundText: string;
+  current?: TitleItem;
+  keys: string[];
+};
+
+const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-panel-2 px-3.5 text-sm font-medium active:bg-border disabled:opacity-50";
+
+/** PhoneList is a DataList on a phone: large rows with one control at the end, everything else in a sheet. */
+function PhoneList<T>(p: PhoneProps<T>) {
+  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus } = p;
+  const left = view.titlesLeft && titles;
+  const card = "divide-y divide-border overflow-hidden rounded-lg border border-border bg-panel";
+  const sheets = (
+    <>
+      {p.sheet === "menu" && (
+        <Sheet title={label} onClose={() => p.setSheet("")}>
+          <SheetActions done={() => {}} actions={pageActions.map((a) => ({ ...a, run: a.run && (() => { p.setSheet(""); a.run!(); }) }))} />
+          {view.config.columns.some((c) => c.sort) && <button type="button" className={sheetRow} onClick={() => p.setSheet("sort")}><ArrowUpDown className="size-5" />{t("Sort by")}</button>}
+          {(view.config.groupings?.length ?? 0) > 0 && <button type="button" className={sheetRow} onClick={() => p.setSheet("group")}><Layers className="size-5" />{t("Group by")}</button>}
+          {view.config.columns.length > 1 && <button type="button" className={sheetRow} onClick={() => p.setSheet("columns")}><Columns3 className="size-5" />{t("Details in each row")}</button>}
+        </Sheet>
+      )}
+      {p.sheet === "sort" && <SortSheet view={view} onClose={() => p.setSheet("")} />}
+      {p.sheet === "group" && <GroupSheet view={view} onClose={() => p.setSheet("")} />}
+      {p.sheet === "columns" && <ColumnSheet view={view} first={source.rows[0]} onClose={() => p.setSheet("")} />}
+      {p.panel}
+    </>
+  );
+  const dots = <button type="button" aria-label={t("More actions")} aria-haspopup="dialog" onClick={() => p.setSheet("menu")} className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg active:bg-panel-2"><MoreHorizontal className="size-5" /></button>;
+
+  if (left && !current) {
+    return (
+      <div>
+        <div className="mb-3 flex items-center gap-1">{p.bar || <span className="flex-1" />}{titles.sort && <PhoneMenu label={titles.sort.label} items={titles.sort.items} />}{dots}</div>
+        {titles.loading && <Loading />}
+        {view.text && !titles.loading && titles.items.length === 0 && <p className="py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p>}
+        {sections(titles.items).map((s) => (
+          <section key={s.name} className="mb-4">
+            {s.name && <h2 className="pb-1.5 text-sm font-semibold text-muted">{s.name}</h2>}
+            <div className={card}>
+              {s.items.map((i) => (
+                <button key={i.id} type="button" onClick={() => titles.choose(i.id)} className="flex min-h-17 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-panel-2">
+                  <SmallCover id={i.seriesId} className="w-8 rounded" />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-base font-medium leading-5">{i.title}</span>{i.note && <span className="block truncate text-sm text-muted">{i.note}</span>}</span>
+                  <span className="text-sm text-muted tabular-nums">{i.count}</span>
+                  <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+        {sheets}
+      </div>
+    );
+  }
+
+  const [name, ...rest] = view.columns;
+  const badge = rest.find((c) => c.badge);
+  const lines = rest.filter((c) => c !== badge);
+  // a range: its first and last row are ticked, the ones between can be filled in
+  const ticked = p.keys.flatMap((k, i) => (selected.has(k) ? [i] : []));
+  const between = ticked.length === 2 ? p.keys.slice(ticked[0] + 1, ticked[1]) : [];
+  const openRow = p.opened === undefined ? undefined : source.rows.find((r) => rowKey(r) === p.opened);
+  const titleActions = left && current ? titles.actions?.(current) ?? [] : [];
+
+  const line = (e: Entry<T>) => {
+    if ("group" in e) return null;
+    const r = e.row;
+    const on = selected.has(e.key);
+    const own = actions?.(r) ?? [];
+    const only = own.length === 1 && own[0].run && own[0].icon ? own[0] : undefined;
+    const said = lines.map((c) => ({ c, s: c.text(r) })).filter((x) => x.s);
+    const inside = (
+      <>
+        {coverOf && <SmallCover id={coverOf(r)} className="w-8 rounded" />}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-base font-medium leading-6">{name.text(r)}</span>{badge && badge.text(r) && <span className="shrink-0 text-[13px]">{badge.cell?.(r) ?? badge.text(r)}</span>}</span>
+          {said.length > 0 && <span className="line-clamp-2 text-sm text-muted">{said.map(({ c, s }, i) => <Fragment key={c.id}>{i > 0 && ", "}<span className={c.tone?.(r)}>{s}</span></Fragment>)}</span>}
+        </span>
+      </>
+    );
+    const cls = clsx("flex min-h-15 w-full items-center gap-3 py-2 pl-4 pr-3 text-left", (on || tint?.(r)) && "bg-accent/10", focus === e.key && "outline-2 -outline-offset-2 outline-accent", between.includes(e.key) && "shadow-[inset_3px_0_0_var(--color-accent)]");
+    if (selecting) {
+      return (
+        <button key={e.key} data-row={e.key} type="button" role="checkbox" aria-checked={on} onClick={() => p.change([{ key: e.key, of: rowTitle?.(r) }], !on)} className={cls}>
+          {inside}
+          <span aria-hidden className={clsx("inline-flex size-6 shrink-0 items-center justify-center rounded border-2", on ? "border-accent bg-accent text-white" : "border-muted")}>{on && <Check className="size-4" strokeWidth={3} />}</span>
+        </button>
+      );
+    }
+    if (!rowSheet && (only || !own.length)) {
+      return <div key={e.key} data-row={e.key} className={cls}>{inside}{only && <button type="button" aria-label={`${only.label}: ${name.text(r)}`} disabled={only.disabled} onClick={() => only.run?.()} className={clsx("-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md active:bg-panel-2 disabled:opacity-50 [&_svg]:size-5", only.danger ? "text-err" : "text-fg")}>{only.icon}</button>}</div>;
+    }
+    return <button key={e.key} data-row={e.key} type="button" aria-haspopup="dialog" onClick={() => p.setOpened(e.key)} className={clsx(cls, "active:bg-panel-2")}>{inside}<ChevronRight aria-hidden className="size-5 shrink-0 text-muted" /></button>;
+  };
+  // rows between two group headings share a card
+  const blocks: { head?: Extract<Entry<T>, { path: string }>; rows: Entry<T>[] }[] = [];
+  for (const e of entries) {
+    if ("group" in e) blocks.push({ head: e, rows: [] });
+    else {
+      if (!blocks.length) blocks.push({ rows: [] });
+      blocks.at(-1)!.rows.push(e);
+    }
+  }
+
+  return (
+    <div className={clsx(selected.size > 0 && "pb-40")}>
+      {left && current && (
+        <div className="mb-3">
+          <button type="button" onClick={() => titles.choose("")} className="-ml-2 inline-flex h-11 items-center gap-1.5 px-2 text-sm font-medium text-muted"><ArrowLeft className="size-5" />{t("All titles")}</button>
+          <div className="flex items-center gap-3">
+            <SmallCover id={current.seriesId} className="w-14 rounded" />
+            <div className="min-w-0 flex-1"><h2 className="text-lg font-semibold leading-6">{current.title}</h2><p className="text-sm text-muted">{titles.sub?.(current)}</p></div>
+          </div>
+        </div>
+      )}
+      <div className="mb-3 flex items-center gap-2">
+        {p.bar || <span className="flex-1" />}
+        {bulk && !selecting && source.found > 0 && <button type="button" className={phoneButton} onClick={() => p.setSelecting(true)}>{t("Select")}</button>}
+        {dots}
+      </div>
+      {selecting ? (
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <button type="button" className={phoneButton} onClick={() => void p.pickAll()}>{t("Select all {count}", { count: source.found })}</button>
+          <button type="button" className={phoneButton} onClick={p.clear}>{t("Done")}</button>
+        </div>
+      ) : titleActions.some((a) => a.main) && (
+        <div className="mb-3 flex gap-2">{titleActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} className="h-11! flex-1 text-sm!" />)}</div>
+      )}
+      {view.text && <p role="status" className="mb-2 text-sm text-muted">{p.foundText}</p>}
+      {source.error ? <ErrorBox error={source.error} /> : source.loading ? <Loading /> : source.rows.length === 0 ? <p className="py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p> : (
+        <div aria-label={label} role="group">
+          {blocks.map((b, i) => (
+            <Fragment key={b.head?.path ?? i}>
+              {b.head && (
+                <button type="button" aria-expanded={!p.closed.has(b.head.path)} onClick={() => p.toggleGroup(b.head!.path)} style={{ paddingLeft: b.head.depth * 12 }} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-muted">
+                  {b.head.group.coverOf && <SmallCover id={b.head.group.coverOf(b.head.row)} className="w-6" />}
+                  <span className="min-w-0 flex-1 truncate">{b.head.group.head(b.head.row)}</span>
+                  {b.head.whole && <span className="font-normal">{count(b.head.rows.length)}</span>}
+                  <ChevronRight className={clsx("size-4 transition-transform", !p.closed.has(b.head.path) && "rotate-90")} />
+                </button>
+              )}
+              {b.rows.length > 0 && <div className={clsx(card, "mb-3")}>{b.rows.map(line)}</div>}
+            </Fragment>
+          ))}
+          {source.more && <Sentinel more={source.more} rows={source.rows.length} />}
+        </div>
+      )}
+      {selected.size > 0 && (
+        <div role="toolbar" aria-label={t("Selection")} className="fixed inset-x-0 bottom-0 z-30 border-t border-accent bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-bg))] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+          <p className="pb-2 text-sm"><b className="font-semibold">{t("{count} selected", { count: selected.size })}</b>{p.said && <span className="text-muted"> · {p.said}</span>}</p>
+          {between.length > 0 && <Button variant="primary" className="mb-2.5 h-12! w-full text-base!" icon={<ChevronsUpDown className="size-5" />} onClick={() => p.change(source.rows.filter((r) => between.includes(rowKey(r))).map((r) => ({ key: rowKey(r), of: rowTitle?.(r) })), true)}>{t("Fill in the {count} between", { count: between.length })}</Button>}
+          <div className="flex gap-2">
+            {p.bulkActions.slice(0, p.bulkActions.length > 3 ? 2 : 3).map((a) => <ActionButton key={a.label} action={a} className="h-12! min-w-0 flex-1 px-2! text-sm!" />)}
+            {p.bulkActions.length > 3 && <PhoneMenu label={t("More actions")} items={p.bulkActions.slice(2)} framed />}
+          </div>
+        </div>
+      )}
+      {openRow && (
+        <Sheet
+          title={name.text(openRow)}
+          lead={(coverOf || current) && <SmallCover id={coverOf ? coverOf(openRow) : current?.seriesId} className="w-12 rounded" />}
+          sub={<>{current && <span className="block">{current.title}</span>}{rest.map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
+          onClose={() => p.setOpened(undefined)}
+        >
+          {rowSheet ? rowSheet(openRow, () => p.setOpened(undefined)) : <SheetActions actions={actions?.(openRow) ?? []} done={() => p.setOpened(undefined)} />}
+        </Sheet>
+      )}
+      {sheets}
+    </div>
+  );
+}
+
+/** PhoneMenu is a button that opens a sheet of choices. */
+function PhoneMenu({ label, items, framed }: { label: string; items: RowAction[]; framed?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={label} aria-haspopup="dialog" onClick={() => setOpen(true)} className={framed ? clsx(phoneButton, "h-12!") : "inline-flex size-11 shrink-0 items-center justify-center rounded-lg active:bg-panel-2"}>{framed ? <MoreHorizontal className="size-5" /> : <ArrowUpDown className="size-5" />}</button>
+      {open && <Sheet title={label} onClose={() => setOpen(false)}><SheetActions actions={items} done={() => setOpen(false)} /></Sheet>}
+    </>
+  );
+}

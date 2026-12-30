@@ -1,6 +1,7 @@
 import { t, label as translateLabel } from "../lib/i18n/core";
 import { useDocumentTitle } from "../lib/documentTitle";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { Link, type LinkProps } from "react-router";
 import { ChevronDown, Download, Eye, EyeOff, Loader2, Lock, X, Plus, Trash2 } from "lucide-react";
@@ -502,15 +503,9 @@ export function Modal({ open, ...props }: ModalProps) {
   return open ? <Dialog {...props} /> : null;
 }
 
-function Dialog({ onClose, title, children, footer, size = "md", guard = !!footer }: Omit<ModalProps, "open">) {
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const changed = useRef(false);
+/** useDialog holds the focus and the keys in a dialog while it is open, and gives the focus back after. */
+function useDialog(box: RefObject<HTMLDivElement | null>, leave: () => void) {
   const [opener] = useState(() => document.activeElement);
-  const leave = () => {
-    if (guard && changed.current && !window.confirm(t("Close without saving your changes?"))) return;
-    onClose();
-  };
   const latest = useRef(leave);
   useEffect(() => {
     latest.current = leave;
@@ -542,6 +537,17 @@ function Dialog({ onClose, title, children, footer, size = "md", guard = !!foote
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [opener]);
+}
+
+function Dialog({ onClose, title, children, footer, size = "md", guard = !!footer }: Omit<ModalProps, "open">) {
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const changed = useRef(false);
+  const leave = () => {
+    if (guard && changed.current && !window.confirm(t("Close without saving your changes?"))) return;
+    onClose();
+  };
+  useDialog(box, leave);
   // only this dialog's own controls count, not those of one opened from it
   const touched = (target: EventTarget) => {
     if ((target as Element).closest("[role=dialog]") === box.current) changed.current = true;
@@ -581,6 +587,40 @@ function Dialog({ onClose, title, children, footer, size = "md", guard = !!foote
     </div>
   );
 }
+
+/**
+ * Sheet is a phone's dialog: it comes up from the bottom edge with large
+ * rows, or takes the whole screen (full) when there is a lot to choose from.
+ */
+export function Sheet({ title, lead, sub, onClose, children, footer, full }: { title: string; /** lead stands before the title, like a cover */ lead?: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; full?: boolean }) {
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end bg-black/60" onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={clsx("flex w-full flex-col bg-panel outline-none", full ? "h-full pt-[env(safe-area-inset-top)]" : "max-h-[88dvh] rounded-t-xl border-t border-border")}>
+        <header className="flex shrink-0 items-start gap-3 border-b border-border px-4 py-2.5">
+          {lead}
+          <div className="min-w-0 flex-1 self-center">
+            <h2 id={titleId} className="text-lg font-semibold leading-6">{title}</h2>
+            {sub && <div className="text-sm text-muted">{sub}</div>}
+          </div>
+          <button type="button" aria-label={t("Close")} onClick={onClose} className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-fg active:bg-panel-2"><X className="size-5" /></button>
+        </header>
+        <div className={clsx("min-h-0 overflow-y-auto overscroll-contain px-4 pt-3", footer ? "pb-3" : "pb-[calc(1rem+env(safe-area-inset-bottom))]", full && "flex-1")}>{children}</div>
+        {footer && <footer className="flex shrink-0 gap-3 border-t border-border px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] *:flex-1">{footer}</footer>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** SheetRow is one large choice in a Sheet. */
+export const sheetRow = "flex min-h-13 w-full items-center gap-3.5 rounded-md px-2 text-left text-base active:bg-panel-2 disabled:opacity-50";
 
 export function Confirm({
   open,
