@@ -30,6 +30,9 @@ var MaxBatch atomic.Int64
 // the next task being leased. Zero keeps ordinary tests fast.
 var Delay atomic.Int64
 
+// Broken makes runs write negatives, as a GPU that breaks pages would.
+var Broken atomic.Bool
+
 func (Runner) Run(ctx context.Context, e upscaler.Engine, in, out string, scale, noise int) error {
 	entries, err := os.ReadDir(in)
 	if err != nil {
@@ -61,6 +64,15 @@ func (Runner) Run(ctx context.Context, e upscaler.Engine, in, out string, scale,
 		b := img.Bounds()
 		dst := image.NewRGBA(image.Rect(0, 0, b.Dx()*scale, b.Dy()*scale))
 		draw.NearestNeighbor.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+		if Broken.Load() {
+			for i := range dst.Pix {
+				if i%4 == 3 {
+					dst.Pix[i] = 0xff
+				} else {
+					dst.Pix[i] = ^uint8(int8(dst.Pix[i]) >> 7)
+				}
+			}
+		}
 		o, err := os.Create(filepath.Join(out, strings.TrimSuffix(ent.Name(), filepath.Ext(ent.Name()))+".png"))
 		if err != nil {
 			return err

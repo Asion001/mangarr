@@ -201,6 +201,20 @@ func TestWorkerUpscalesAChapter(t *testing.T) {
 		t.Fatalf("this server upscaled: %+v", c.Results[0])
 	}
 
+	// pages the worker hands back as they came, since its GPU broke them,
+	// are no result
+	fakeupscaler.Broken.Store(true)
+	defer fakeupscaler.Broken.Store(false)
+	c = start(0)
+	waitFor(t, 20*time.Second, "the comparison on a broken GPU", func() bool {
+		call("GET", "/"+c.ID, "", &c)
+		return !c.Running
+	})
+	if r := c.Results[0]; r.State != comparing.Failed || !strings.Contains(r.Error, "as it was") {
+		t.Fatalf("on a broken GPU: %+v", r)
+	}
+	fakeupscaler.Broken.Store(false)
+
 	// stopping it takes the pages back from the worker
 	fakeupscaler.Delay.Store(int64(3 * time.Second))
 	c = start(0)
@@ -219,7 +233,7 @@ func TestWorkerUpscalesAChapter(t *testing.T) {
 		t.Fatalf("after stopping: %+v", c)
 	}
 	var list []comparing.Comparison
-	if call("GET", "", "", &list); len(list) != 4 || list[0].ID != c.ID {
+	if call("GET", "", "", &list); len(list) != 5 || list[0].ID != c.ID {
 		t.Fatalf("list: %+v", list)
 	}
 	if code := call("DELETE", "/"+c.ID, "", nil); code != 204 || call("GET", "/"+c.ID, "", nil) != 404 {
