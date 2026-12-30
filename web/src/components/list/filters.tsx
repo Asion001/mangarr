@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
 import { t } from "../../lib/i18n/core";
 import { isNumeric, joinValues, parseQuery, quote, readNumbers, setRules, showNumbers, suggest, type FilterField, type Rule } from "../../lib/listQuery";
-import { Button, IconButton, Input, Sheet } from "../ui";
+import { Button, Chip, IconButton, Input, Sheet } from "../ui";
 import type { Device } from "../../lib/listView";
 
 // A panel reads and writes the same text the search bar shows, so its rows'
@@ -20,6 +20,36 @@ function said(f: Field, rules: Rule[]): string {
   if (isNumeric(f)) return showNumbers(rules);
   const label = (v: string) => f.options?.find((o) => o.value.toLowerCase() === v.toLowerCase())?.label ?? v;
   return rules.map((r) => (r.op === "!=" ? t("not {value}", { value: r.any.map((g) => g.map(label).join(" + ")).join(", ") }) : r.any.map((g) => g.map(label).join(" + ")).join(", "))).join(", ");
+}
+
+/** Fold is one row of a filter panel: its name and what is chosen, opening in place. */
+export function Fold({ label, value, set, open, onOpen, large, id, children }: { label: string; value: ReactNode; /** set: the value isn't the usual one */ set: boolean; open: boolean; onOpen: () => void; large?: boolean; id?: string; children: ReactNode }) {
+  return (
+    <div>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onOpen} className={clsx("flex w-full items-center gap-2 text-left font-semibold", large ? "min-h-14 text-base" : "min-h-10.5 text-sm")}>
+        <span className="shrink-0">{label}</span>
+        <span className={clsx("min-w-0 flex-1 truncate text-right font-normal", large ? "text-sm" : "text-xs", set ? "text-accent-2" : "text-muted")}>{value}</span>
+        <ChevronRight className={clsx("size-4 shrink-0 text-muted transition-transform", open && "rotate-90")} />
+      </button>
+      {open && <div id={id} className="flex flex-wrap gap-1.5 pb-4">{children}</div>}
+    </div>
+  );
+}
+
+/** SortFold is what a phone's list is ordered by, over its filters. Pressing the chosen one again turns the order around. */
+export function SortFold({ options, now, down, usual, pick }: { options: { id: string; label: string }[]; now: string; down: boolean; /** usual: this is the list's own order */ usual?: boolean; pick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const Arrow = down ? ArrowDown : ArrowUp;
+  const arrow = <Arrow role="img" aria-label={down ? t("Descending") : t("Ascending")} className="inline size-4 shrink-0" />;
+  // the list's own order has no direction to turn
+  const turns = now !== "";
+  return (
+    <Fold large id={id} label={t("Sort by")} set={!usual} open={open} onOpen={() => setOpen(!open)} value={<>{options.find((o) => o.id === now)?.label}{turns && <> {arrow}</>}</>}>
+      {options.map((o) => <Chip key={o.id} size="lg" on={o.id === now} onClick={() => pick(o.id)}><span className="inline-flex items-center gap-1.5">{o.label}{o.id === now && turns && arrow}</span></Chip>)}
+      <p className="w-full pt-1 text-sm text-muted">{t("Tap the chosen one again to turn it around.")}</p>
+    </Fold>
+  );
 }
 
 /** manyOptions is how many choices a filter shows before it gets a search of its own. */
@@ -56,14 +86,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
           setText(setRules(text, f.key, isNumeric(f) ? readNumbers(value) : value.trim() ? joinValues([value.trim()], false) : []));
         };
         return (
-          <div key={f.key}>
-            <button type="button" aria-expanded={isOpen} aria-controls={`${id}${f.key}`} onClick={() => setOpen({ ...open, [f.key]: !isOpen })} className={clsx("flex w-full items-center gap-2 text-left font-semibold", large ? "min-h-14 text-base" : "min-h-10.5 text-sm")}>
-              <span className="shrink-0">{f.label}</span>
-              <span className={clsx("min-w-0 flex-1 truncate text-right font-normal", large ? "text-sm" : "text-xs", mine.length ? "text-accent-2" : "text-muted")}>{mine.length ? said(f, mine) : isOpen ? "" : t("Any")}</span>
-              <ChevronRight className={clsx("size-4 shrink-0 text-muted transition-transform", isOpen && "rotate-90")} />
-            </button>
-            {isOpen && (
-              <div id={`${id}${f.key}`} className="flex flex-wrap gap-1.5 pb-4">
+          <Fold key={f.key} large={large} id={`${id}${f.key}`} label={f.label} set={mine.length > 0} value={mine.length ? said(f, mine) : isOpen ? "" : t("Any")} open={isOpen} onOpen={() => setOpen({ ...open, [f.key]: !isOpen })}>
                 {f.options ? (
                   <>
                     {f.multi && (
@@ -90,9 +113,7 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
                     className={large ? "h-12 text-base" : undefined}
                   />
                 )}
-              </div>
-            )}
-          </div>
+          </Fold>
         );
       })}
       {fields.length > common && (
@@ -108,10 +129,11 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
  * FilterPanel is the filters by hand: beside the list on a computer, over it
  * on a tablet, the whole screen on a phone.
  */
-export function FilterPanel({ device, onClose, found, ...rest }: { device: Device; onClose: () => void; /** found says how many rows are left */ found: string; fields: Field[]; common: number; text: string; setText: (s: string) => void }) {
+export function FilterPanel({ device, onClose, found, sorting, ...rest }: { device: Device; /** sorting stands over the filters on a phone, which has no button for it */ sorting?: ReactNode; onClose: () => void; /** found says how many rows are left */ found: string; fields: Field[]; common: number; text: string; setText: (s: string) => void }) {
   if (device === "phone") {
     return (
-      <Sheet full title={t("Filters")} onClose={onClose} footer={<><Button className="h-12! text-base!" onClick={() => rest.setText("")}>{t("Clear all")}</Button><Button className="h-12! text-base!" variant="primary" onClick={onClose}>{t("Show {what}", { what: found })}</Button></>}>
+      <Sheet full title={sorting ? t("Sort and filter") : t("Filters")} onClose={onClose} footer={<><Button className="h-12! text-base!" onClick={() => rest.setText("")}>{t("Clear all")}</Button><Button className="h-12! text-base!" variant="primary" onClick={onClose}>{t("Show {what}", { what: found })}</Button></>}>
+        {sorting && <div className="divide-y divide-border border-b border-border">{sorting}</div>}
         <FilterFields {...rest} large />
       </Sheet>
     );

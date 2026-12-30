@@ -5,6 +5,7 @@ import { t } from "../../lib/i18n/core";
 import { maxGroups, type ListView } from "../../lib/listView";
 import { Button, Segmented, Sheet, sheetRow, Switch, TextButton } from "../ui";
 import { Popover } from "../Popover";
+import { SortFold } from "./filters";
 
 type Item = { id: string; label: string; note?: string };
 
@@ -181,6 +182,23 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
         </Popover>
       )}
     </span>
+  );
+}
+
+/** ViewSort is a list's order as the first row of a phone's filters. */
+export function ViewSort<T>({ view }: { view: ListView<T> }) {
+  const now = view.sort.replace(/^-/, "");
+  const down = view.sort.startsWith("-");
+  const columns = view.config.columns.filter((c) => c.sort);
+  if (!columns.length) return null;
+  return (
+    <SortFold
+      options={[{ id: "", label: t("Usual order") }, ...columns]}
+      now={now}
+      down={down}
+      usual={!now}
+      pick={(id) => view.setSort(!id ? "" : id === now ? (down ? id : `-${id}`) : columns.find((c) => c.id === id)?.desc ? `-${id}` : id)}
+    />
   );
 }
 

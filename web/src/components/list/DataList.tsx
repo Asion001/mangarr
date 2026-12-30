@@ -11,7 +11,7 @@ import { Cover } from "../Cover";
 import { Button, ErrorBox, Loading, Sheet, sheetRow } from "../ui";
 import { ActionButton, MoreMenu, RowActions, SheetActions, type RowAction } from "./actions";
 import { FilterPanel, SearchBar } from "./filters";
-import { ColumnSheet, GroupSheet, HeaderMenus, SortSheet } from "./settings";
+import { ColumnSheet, GroupSheet, HeaderMenus, SortSheet, ViewSort } from "./settings";
 
 /** TitleItem is one title of a list with titles on the left. */
 export type TitleItem = {
@@ -406,11 +406,12 @@ export function DataList<T>(props: DataListProps<T>) {
   }).filter((x) => !!x).map(String);
   const said = [firstNames(selectedText), hidden > 0 && t("{count} hidden by the search", { count: hidden })].filter(Boolean).join(" · ");
 
-  const filterPanel = bar ? props.panel : panel && <FilterPanel device={device} onClose={() => setPanel(false)} found={count(source.found)} fields={fields} common={common} text={view.text} setText={view.setText} />;
+  const sortable = view.config.columns.some((c) => c.sort);
+  const filterPanel = bar ? props.panel : panel && <FilterPanel device={device} onClose={() => setPanel(false)} found={count(source.found)} fields={fields} common={common} text={view.text} setText={view.setText} sorting={phone && sortable ? <ViewSort view={view} /> : undefined} />;
 
   if (phone) {
     return (
-      <PhoneList {...props} {...{ coverOf, seriesName, entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys }}
+      <PhoneList {...props} {...{ coverOf, seriesName, entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys, sortsInFilters: !!bar || (search && fields.length > 0) }}
         bar={bar ?? (search && <SearchBar phone fields={fields} text={view.text} setText={view.setText} placeholder={placeholder ?? t("Search")} open={panel} onOpen={() => setPanel(true)} />)}
         panel={filterPanel}
       />
@@ -693,6 +694,8 @@ type PhoneProps<T> = DataListProps<T> & {
   foundText: string;
   current?: TitleItem;
   keys: string[];
+  /** sortsInFilters: the filters hold the order, so the menu leaves it out */
+  sortsInFilters: boolean;
 };
 
 const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-panel-2 px-3.5 text-sm font-medium active:bg-border disabled:opacity-50";
@@ -708,7 +711,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
       {p.sheet === "menu" && (
         <Sheet title={label} onClose={() => p.setSheet("")}>
           <SheetActions done={() => {}} actions={pageActions.map((a) => ({ ...a, run: a.run && (() => { p.setSheet(""); a.run!(); }) }))} />
-          {view.config.columns.some((c) => c.sort) && <button type="button" className={sheetRow} onClick={() => p.setSheet("sort")}><ArrowUpDown className="size-5" />{t("Sort by")}</button>}
+          {!p.sortsInFilters && view.config.columns.some((c) => c.sort) && <button type="button" className={sheetRow} onClick={() => p.setSheet("sort")}><ArrowUpDown className="size-5" />{t("Sort by")}</button>}
           {(view.config.groupings?.length ?? 0) > 0 && <button type="button" className={sheetRow} onClick={() => p.setSheet("group")}><Layers className="size-5" />{t("Group by")}</button>}
           {view.config.columns.length > 1 && <button type="button" className={sheetRow} onClick={() => p.setSheet("columns")}><Columns3 className="size-5" />{t("Details in each row")}</button>}
         </Sheet>

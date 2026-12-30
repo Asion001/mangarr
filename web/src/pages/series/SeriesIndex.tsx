@@ -33,7 +33,7 @@ import { libraryColumns, libraryGroupings, titleOf } from "./libraryColumns";
 import { serverSort, sorts, viewSort, type Order, type Sort } from "./librarySort";
 import { useMassEdit } from "./Organize";
 import { SetupChecklist } from "./SetupChecklist";
-import { SortMenu, voteChoices, votesNumber } from "./SortMenu";
+import { SortFolds, SortMenu, voteChoices, votesNumber } from "./SortMenu";
 import { useLibraryText } from "./useLibraryText";
 
 const stateKey = (name: string) => `mangarr:library:${name}`;
@@ -314,21 +314,20 @@ export function SeriesIndex() {
     : [];
 
   const searchBar = <SearchBar phone={phone} fields={fields} text={text} setText={setText} placeholder={phone ? t("Search titles") : undefined} found={data ? countText : undefined} open={panelOpen} onOpen={() => openPanel(!panelOpen)} />;
-  const sortMenu = (
-    <SortMenu
-      sort={sort}
-      order={order}
-      onSort={setSort}
-      requests={requests}
-      score={scoreFrom || (data?.scoreFrom ?? "average")}
-      picked={scoreFrom}
-      providers={data?.scoreProviders ?? []}
-      onScore={setScore}
-      minVotes={minVotes}
-      onMinVotes={setMinVotes}
-      hidden={data?.hiddenByVotes ?? 0}
-    />
-  );
+  const sorting = {
+    sort,
+    order,
+    onSort: setSort,
+    requests,
+    score: scoreFrom || (data?.scoreFrom ?? "average"),
+    picked: scoreFrom,
+    providers: data?.scoreProviders ?? [],
+    onScore: setScore,
+    minVotes,
+    onMinVotes: setMinVotes,
+    hidden: data?.hiddenByVotes ?? 0,
+  };
+  const sortMenu = !phone && <SortMenu {...sorting} />;
   const viewSwitch = (
     <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label={t("View")}>
       {views.map((v) => <button key={v.id} type="button" aria-pressed={mode === v.id} aria-label={v.label} title={v.label} onClick={() => chooseMode(v.id)} className={clsx("inline-flex h-9.5 w-9 items-center justify-center", mode === v.id ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>{v.icon}</button>)}
@@ -359,7 +358,7 @@ export function SeriesIndex() {
       </EmptyState>
     )
   ) : <EmptyState title={t("No series match these filters")}>{t("Try a shorter title or clear one of the filters.")}</EmptyState>;
-  const filterPanel = panelOpen && <FilterPanel device={device} onClose={() => openPanel(false)} found={countText} fields={fields} common={5} text={text} setText={setText} />;
+  const filterPanel = panelOpen && <FilterPanel device={device} onClose={() => openPanel(false)} found={countText} fields={fields} common={5} text={text} setText={setText} sorting={phone && <SortFolds {...sorting} />} />;
   const elsewhere = add && words.length > 1 && page === 1 && (
     <section aria-labelledby="request-results" className="mt-8">
       <h2 id="request-results" className="mb-1 text-lg font-semibold">{t("Not in the library?")}</h2>

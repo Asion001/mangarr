@@ -148,7 +148,8 @@ test("while managing, titles are picked one by one or all that match", async ({ 
 
 test("a phone shows two covers a row and keeps the rest in sheets", async ({ page }) => {
   await page.setViewportSize(phone);
-  await mock(page, [], "editing");
+  const seen: URLSearchParams[] = [];
+  await mock(page, seen, "editing");
   await page.goto("/");
   const one = (await page.getByRole("link", { name: /Title 1\b/ }).boundingBox())!;
   const two = (await page.getByRole("link", { name: /Title 2\b/ }).boundingBox())!;
@@ -157,8 +158,15 @@ test("a phone shows two covers a row and keeps the rest in sheets", async ({ pag
   expect(three.y).toBeGreaterThan(one.y + one.height);
   await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
   await page.getByRole("button", { name: "Filters" }).click();
-  const panel = page.getByRole("dialog", { name: "Filters" });
-  await panel.getByRole("button", { name: /^Status/ }).click();
+  // the order is the first of the filters; there is no button of its own
+  await expect(page.getByRole("button", { name: /^Sort:/ })).toHaveCount(0);
+  const panel = page.getByRole("dialog", { name: "Sort and filter" });
+  await panel.getByRole("button", { name: /^Sort by/ }).click();
+  await panel.getByRole("button", { name: "Recently read" }).click();
+  await expect.poll(last(seen, "sort")).toBe("read");
+  await panel.getByRole("button", { name: /^Recently read/ }).click();
+  await expect.poll(last(seen, "order")).toBe("asc");
+  await panel.getByRole("button", { name: /^Status ?Any/ }).click();
   await panel.getByRole("button", { name: "Completed" }).click();
   await panel.getByRole("button", { name: "Show 43 titles" }).click();
   await page.getByRole("button", { name: "More actions" }).click();
