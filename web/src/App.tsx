@@ -59,6 +59,7 @@ const StoragePage = lazy(() => retryWhenBack(() => import("./pages/system/Storag
 const DatabasePage = lazy(() => retryWhenBack(() => import("./pages/system/Database"), (m) => ({ default: m.DatabasePage })));
 const WorkersPage = lazy(() => retryWhenBack(() => import("./pages/system/Workers"), (m) => ({ default: m.WorkersPage })));
 const RecycleBinPage = lazy(() => retryWhenBack(() => import("./pages/system/RecycleBin"), (m) => ({ default: m.RecycleBinPage })));
+const CompareModelsPage = lazy(() => retryWhenBack(() => import("./pages/system/CompareModels"), (m) => ({ default: m.CompareModelsPage })));
 const RecycledReaderPage = lazy(() => retryWhenBack(() => import("./pages/system/RecycledReader"), (m) => ({ default: m.RecycledReaderPage })));
 const ImportsPage = lazy(() => retryWhenBack(() => import("./pages/import/Imports"), (m) => ({ default: m.ImportsPage })));
 const ImportDetailPage = lazy(() => retryWhenBack(() => import("./pages/import/ImportDetail"), (m) => ({ default: m.ImportDetailPage })));
@@ -185,6 +186,7 @@ export function App() {
           <Route path="system/performance" element={<Need perm="admin"><PerformancePage /></Need>} />
           <Route path="system/tasks" element={<Need perm="admin"><TasksPage /></Need>} />
           <Route path="system/workers" element={<Need perm="admin"><WorkersPage /></Need>} />
+          <Route path="system/compare-models" element={<Need perm="admin"><CompareModelsPage /></Need>} />
           <Route path="system/backups" element={<Need perm="admin"><BackupsPage /></Need>} />
           <Route path="system/recycle-bin" element={<Need perm="admin"><RecycleBinPage /></Need>} />
           <Route path="system/logs" element={<Need perm="admin"><LogsPage /></Need>} />

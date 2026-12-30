@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Asion001/mangarr/internal/modules"
 )
@@ -16,6 +17,7 @@ type Model struct {
 	Description string `json:"description"`
 	Scales      []int  `json:"scales"`
 	NoiseLevels []int  `json:"noiseLevels,omitempty"`
+	Test        bool   `json:"test,omitempty"` // new here, offered to try out
 }
 
 type Info struct {
@@ -113,5 +115,33 @@ func ReportUsed(ctx context.Context, name string) {
 	defer u.mu.Unlock()
 	if !slices.Contains(u.names, name) {
 		u.names = append(u.names, name)
+	}
+}
+
+type tookKey struct{}
+
+type tookTime struct {
+	mu  sync.Mutex
+	sum time.Duration
+}
+
+// WithTook returns a context that adds up how long batches were worked on,
+// leaving out the time they waited for a busy upscaler, and a function that
+// reads the sum (0 when the upscaler doesn't say).
+func WithTook(ctx context.Context) (context.Context, func() time.Duration) {
+	t := &tookTime{}
+	return context.WithValue(ctx, tookKey{}, t), func() time.Duration {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		return t.sum
+	}
+}
+
+// ReportTook adds the time one batch was worked on.
+func ReportTook(ctx context.Context, d time.Duration) {
+	if t, _ := ctx.Value(tookKey{}).(*tookTime); t != nil && d > 0 {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.sum += d
 	}
 }

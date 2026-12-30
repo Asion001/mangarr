@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -211,4 +213,52 @@ func (a *App) targetName(ctx context.Context, id int64) string {
 		return fmt.Sprintf("worker %d", id)
 	}
 	return w.Name
+}
+
+// ModelRoutes sends pages of any width to one upscaler (a worker's id or
+// RouteThisServer), or with RouteAnyUpscaler to every one that has the
+// model, best priority first: a comparison of models must run the model it
+// names and not a machine's own. It is empty when nobody has the model.
+func (a *App) ModelRoutes(ctx context.Context, name string, target int64) ([]model.UpscaleRoute, error) {
+	type option struct {
+		target   int64
+		priority int
+	}
+	var options []option
+	add := func(id int64, priority int, models []upscale.Model) {
+		if target != model.RouteAnyUpscaler && target != id {
+			return
+		}
+		if slices.ContainsFunc(models, func(m upscale.Model) bool { return m.Name == name }) {
+			options = append(options, option{id, priority})
+		}
+	}
+	for _, t := range modules.ActiveAs[upscale.Module](a.Modules, modules.KindUpscale) {
+		switch t.Def.Implementation {
+		case "local":
+			if a.ProcessesOnWorkers(ctx) {
+				continue // this server does no processing of its own
+			}
+			if info, err := t.Instance.Info(ctx); err == nil {
+				add(model.RouteThisServer, t.Def.Priority, info.Models)
+			}
+		case "workers":
+			var list []model.Worker
+			if err := a.DB.NewSelect().Model(&list).Where("enabled = ?", true).Order("name").Scan(ctx); err != nil {
+				return nil, err
+			}
+			for _, w := range list {
+				if w.HasRole(model.RoleUpscale) {
+					add(w.ID, w.Priority, worktasks.WorkerModels(&w))
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(options, func(x, y option) int { return x.priority - y.priority })
+	out := make([]model.UpscaleRoute, len(options))
+	for i, o := range options {
+		// waiting means failing here instead of running on another machine
+		out[i] = model.UpscaleRoute{Match: model.RouteWidth, BelowWidth: math.MaxInt32, Target: o.target, Model: name, Wait: true}
+	}
+	return out, nil
 }

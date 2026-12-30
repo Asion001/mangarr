@@ -3,6 +3,7 @@ package worktasks
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/upscale"
@@ -105,4 +106,14 @@ func hasModel(w *model.Worker, name string) bool {
 		}
 	}
 	return false
+}
+
+// Took is how long a finished task was worked on, from when a worker took
+// it (0 when unknown).
+func (l *Ledger) Took(ctx context.Context, taskID int64) time.Duration {
+	var t model.WorkerTask
+	if err := l.db.NewSelect().Model(&t).Column("started_at", "finished_at").Where("id = ?", taskID).Scan(ctx); err != nil || t.StartedAt == nil || t.FinishedAt == nil {
+		return 0
+	}
+	return t.FinishedAt.Sub(*t.StartedAt)
 }

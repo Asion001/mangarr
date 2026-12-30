@@ -22,7 +22,7 @@ const emptyConfig: Cfg = {
   blockedScanlators: [],
   allowUpgrades: false,
   minPages: 0,
-  upscale: { enabled: false, upscalerId: 0, minWidth: 1400, maxWidth: 2048, model: "realcugan", colorModel: "realesr-animevideov3", noise: 1, format: "source", quality: 90 },
+  upscale: { enabled: false, upscalerId: 0, minWidth: 1400, maxWidth: 2048, model: "waifu2x-cunet", colorModel: "realesr-animevideov3", noise: 1, format: "source", quality: 90 },
   encode: { format: "keep", preset: "balanced", quality: 0, speed: 0, grayscale: true, progressive: false, minSavingsPct: 10, recycleOriginals: true },
   pages: { junkUnder: 0, removeJunk: false, maxWidth: 0, splitTall: false, splitRatio: 0, segmentRatio: 0 },
   lowRes: { width: 0, action: "retry" },
@@ -455,6 +455,8 @@ function ProfileEditor({ profile, onClose }: { profile: Profile; onClose: () => 
                         options={[{ value: -1, label: t("Off") }, ...[0, 1, 2, 3].map((n) => ({ value: n, label: String(n) }))]}
                       />
                       <span className="text-xs text-muted">{t("Removes JPEG artefacts from scans")}</span>
+                      <span className="flex-1" />
+                      <Link to="/system/compare-models" className="text-sm text-accent-2 hover:underline">{t("Compare models on your pages")}</Link>
                     </div>
                   </div>
                 )}

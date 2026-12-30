@@ -579,3 +579,27 @@ func TestUpscaledEncodeNeedsTheUpscaleRole(t *testing.T) {
 		}
 	})
 }
+
+// TestComparisonGoesFirst: a comparison of models, which belongs to no job
+// and has someone waiting for it, is handed out before older chapters.
+func TestComparisonGoesFirst(t *testing.T) {
+	each(t, func(t *testing.T, d *db.DB) {
+		ctx := context.Background()
+		l := ledger(d)
+		job, w := seedJob(t, d), seedWorker(t, d, "gpu")
+		for _, task := range []*model.WorkerTask{{JobID: job, Kind: model.TaskEncode}, {JobID: job, Kind: model.TaskUpscale}, {Kind: model.TaskUpscale}} {
+			if err := l.Add(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, want := range []struct {
+			kind string
+			job  int64
+		}{{model.TaskUpscale, 0}, {model.TaskEncode, job}, {model.TaskUpscale, job}} {
+			got, err := l.Claim(ctx, w, []string{model.TaskUpscale, model.TaskEncode})
+			if err != nil || got == nil || got.Kind != want.kind || got.JobID != want.job {
+				t.Fatalf("claim %d: %v %+v", i, err, got)
+			}
+		}
+	})
+}

@@ -30,8 +30,10 @@ type Engine struct {
 	Binary      string `json:"-"`
 	ModelDir    string `json:"-"`
 	ModelName   string `json:"-"` // realesrgan -n
-	Scales      []int  `json:"scales"`
-	NoiseLevels []int  `json:"noiseLevels,omitempty"`
+	// Test marks a model that is new here and offered to try out.
+	Test        bool  `json:"test,omitempty"`
+	Scales      []int `json:"scales"`
+	NoiseLevels []int `json:"noiseLevels,omitempty"`
 	// ScaleNoise narrows NoiseLevels at scales that ship fewer models.
 	ScaleNoise map[int][]int `json:"-"`
 }

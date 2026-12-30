@@ -43,11 +43,11 @@ func (a *App) wireProcess(ctx context.Context) error {
 	// encode role; this process only hands the pages over and imports what
 	// comes back
 	remote := &processing.Remote{Tasks: a.Tasks, Guard: a.Processing.Guard, Route: a.routeChapter}
-	a.Downloads.Processor = &processing.Switch{Local: a.Processing, UseRemote: a.processesOnWorkers, Remote: remote}
+	a.Downloads.Processor = &processing.Switch{Local: a.Processing, UseRemote: a.ProcessesOnWorkers, Remote: remote}
 	// with no worker to hand them to, processing jobs wait in the queue,
 	// which says so once (#89)
 	a.Downloads.ProcessingWait = func(ctx context.Context) error {
-		if !a.processesOnWorkers(ctx) {
+		if !a.ProcessesOnWorkers(ctx) {
 			return nil
 		}
 		return remote.Wait(ctx)
@@ -206,10 +206,10 @@ func (a *App) wireProcess(ctx context.Context) error {
 // into one look for processing work.
 var ImportedProcessDelay = 2 * time.Second
 
-// processesOnWorkers reports whether pages are processed by the workers
+// ProcessesOnWorkers reports whether pages are processed by the workers
 // rather than in this process: MANGARR_PROCESSING=workers, or this
 // server's own work switched off in System → Workers.
-func (a *App) processesOnWorkers(ctx context.Context) bool {
+func (a *App) ProcessesOnWorkers(ctx context.Context) bool {
 	if a.Cfg.Processing == config.ProcessingWorkers {
 		return true
 	}
@@ -345,7 +345,7 @@ func (a *App) processingHealth(ctx context.Context) []health.Check {
 	}
 	var profiles []model.Profile
 	_ = a.DB.NewSelect().Model(&profiles).Scan(ctx)
-	if a.processesOnWorkers(ctx) {
+	if a.ProcessesOnWorkers(ctx) {
 		// the encoders that matter are the workers'; what matters here is
 		// that one is around
 		for _, p := range profiles {

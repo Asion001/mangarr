@@ -1,13 +1,13 @@
 import { t } from "../../lib/i18n/core";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, RotateCcw, Sparkles, SplitSquareHorizontal, Trash2, X } from "lucide-react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Confirm, DownloadLink, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
+import { Badge, Button, ButtonLink, Confirm, DownloadLink, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
 import { bytes, date, dateTime } from "../../lib/format";
 import { chapterText, daysLeft, downloadUrl, processingText, reasonLabel, reasonTone, sourceText, useRecycleActions, type ChapterFile, type Recycled } from "./recycle";
 
@@ -166,6 +166,7 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
           <Button variant="ghost" className="text-err" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>{t("Delete now")}</Button>
           <span className="min-w-40 flex-1 text-xs text-muted">{cur ? t("Restoring puts the library file in the recycle bin, so you can switch back.") : ""}</span>
           {!isFile && <DownloadLink href={downloadUrl({ ids: [item.id] })}>{t("Download")}</DownloadLink>}
+          {isFile && <ButtonLink to={`/system/compare-models?recycled=${item.id}`} icon={<SplitSquareHorizontal className="size-4" />}>{t("Test models on this")}</ButtonLink>}
           {isFile && item.chapterId && (
             <Button icon={<Sparkles className="size-4" />} onClick={() => onReprocess(item)}>{t("Reprocess from this…")}</Button>
           )}

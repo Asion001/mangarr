@@ -118,10 +118,7 @@ func (m *Module) Upscale(ctx context.Context, images []upscale.Image, p upscale.
 	if err != nil {
 		return nil, err
 	}
-	jobID := worktasks.JobFrom(ctx)
-	if jobID == 0 {
-		return nil, errors.New("upscaling on a worker only happens as part of a download job")
-	}
+	jobID := worktasks.JobFrom(ctx) // 0 for a preview, which belongs to no job
 	dir := filepath.Join(tasks.DataDir, "staging", "upscale")
 	if err := os.MkdirAll(dir, 0o775); err != nil {
 		return nil, err
@@ -180,6 +177,7 @@ func (m *Module) Upscale(ctx context.Context, images []upscale.Image, p upscale.
 	if len(out) != len(images) {
 		return nil, fmt.Errorf("the worker returned %d of %d pages", len(out), len(images))
 	}
+	upscale.ReportTook(ctx, tasks.Took(ctx, task.ID))
 	if used := tasks.UsedModel(ctx, task.ID); used != "" {
 		upscale.ReportUsed(ctx, used)
 	} else {

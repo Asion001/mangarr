@@ -65,7 +65,7 @@ func (m *Module) Info(ctx context.Context) (*upscale.Info, error) {
 	in := m.srv.Info()
 	out := &upscale.Info{Version: in.Version, Devices: in.Devices}
 	for _, e := range in.Models {
-		out.Models = append(out.Models, upscale.Model{Name: e.Name, Description: e.Description, Scales: e.Scales, NoiseLevels: e.NoiseLevels})
+		out.Models = append(out.Models, upscale.Model{Name: e.Name, Description: e.Description, Scales: e.Scales, NoiseLevels: e.NoiseLevels, Test: e.Test})
 	}
 	return out, nil
 }

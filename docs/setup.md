@@ -697,12 +697,15 @@ threshold (default 1400 px) with waifu2x / Real-CUGAN / Real-ESRGAN.
    scale is adjusted to one that model has, and the chapter records the
    model that was really used.
 2. Pick a model: `realesr-animevideov3` is fastest (good for colour
-   webtoons), `waifu2x-cunet` cleans black & white manga well, `realcugan`
-   is sharper and slower. A profile can use one model for black & white
-   pages and another for color ones (each page is checked for color): new
-   profiles start with `realcugan` for black & white, which keeps hatching
-   and screentone crisp, and `realesr-animevideov3` for color. Profile →
-   *Preview on a chapter* shows what each does to your own pages.
+   webtoons), `waifu2x-cunet` cleans black & white manga well and keeps its
+   screentone dots, `realcugan` is sharper but can blur fine screentone into
+   flat gray. A profile can use one model for black & white pages and another
+   for color ones (each page is checked for color): new profiles start with
+   `waifu2x-cunet` for black & white and `realesr-animevideov3` for color.
+   System → Compare models runs several models on the same pages of a chapter
+   or a recycled file, on the machine you choose, and shows any two side by
+   side with the time each took. It works with workers alone too; a busy
+   worker finishes what it is doing first.
 3. Settings → Profiles → enable upscaling, choose model and widths. If the
    upscaler is offline, chapters wait and are upscaled when it's back.
 

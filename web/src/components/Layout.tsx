@@ -247,6 +247,7 @@ export function Layout() {
         { to: "/system/performance", label: "Performance" },
         { to: "/system/tasks", label: "Tasks" },
         { to: "/system/workers", label: "Workers" },
+        { to: "/system/compare-models", label: "Compare models" },
         { to: "/system/backups", label: "Backups" },
         { to: "/system/recycle-bin", label: "Recycle bin" },
         { to: "/system/database", label: "Database" },

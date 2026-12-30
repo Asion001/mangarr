@@ -29,6 +29,7 @@ type UpscalerModel struct {
 	Description string                  `json:"description"`
 	Scales      []int                   `json:"scales"`
 	NoiseLevels []int                   `json:"noiseLevels,omitempty"`
+	Test        bool                    `json:"test,omitempty" doc:"New here, offered to try out"`
 	Sources     []UpscalerModelLocation `json:"sources"`
 }
 
@@ -38,7 +39,10 @@ type UpscalerModelLocation struct {
 }
 
 type UpscalerSource struct {
-	Name      string   `json:"name"`
+	Name string `json:"name"`
+	// Target is what upscale routes and previews call it: a worker's id, or
+	// -1 for this server (0 = neither).
+	Target    int64    `json:"target"`
 	Available bool     `json:"available"`
 	Devices   []string `json:"devices"`
 	Error     string   `json:"error,omitempty"`
@@ -68,6 +72,7 @@ func (s *Server) upscalerModelCatalog(ctx context.Context) (UpscalerModelCatalog
 		if entry.Description == "" {
 			entry.Description = m.Description
 		}
+		entry.Test = entry.Test || m.Test
 		entry.Scales = mergeInts(entry.Scales, m.Scales)
 		entry.NoiseLevels = mergeInts(entry.NoiseLevels, m.NoiseLevels)
 		for _, source := range entry.Sources {
@@ -93,7 +98,7 @@ func (s *Server) upscalerModelCatalog(ctx context.Context) (UpscalerModelCatalog
 				models := decodeUpscaleModels(worker.Info["models"])
 				available := online(worker) && len(models) > 0
 				devices := decodeStrings(worker.Info["devices"])
-				out.Sources = append(out.Sources, UpscalerSource{Name: worker.Name, Available: available, Devices: devices})
+				out.Sources = append(out.Sources, UpscalerSource{Name: worker.Name, Target: worker.ID, Available: available, Devices: devices})
 				for _, mdl := range models {
 					add(mdl, UpscalerModelLocation{Name: worker.Name, Available: available})
 				}
@@ -108,8 +113,13 @@ func (s *Server) upscalerModelCatalog(ctx context.Context) (UpscalerModelCatalog
 			out.Sources = append(out.Sources, UpscalerSource{Name: engine.Def.Name, Devices: []string{}, Error: err.Error()})
 			continue
 		}
-		available := len(info.Models) > 0
-		out.Sources = append(out.Sources, UpscalerSource{Name: engine.Def.Name, Available: available, Devices: append([]string{}, info.Devices...)})
+		// a server that leaves processing to the workers doesn't upscale itself
+		available := len(info.Models) > 0 && !(engine.Def.Implementation == "local" && s.app.ProcessesOnWorkers(ctx))
+		var target int64
+		if engine.Def.Implementation == "local" {
+			target = model.RouteThisServer
+		}
+		out.Sources = append(out.Sources, UpscalerSource{Name: engine.Def.Name, Target: target, Available: available, Devices: append([]string{}, info.Devices...)})
 		for _, mdl := range info.Models {
 			add(mdl, UpscalerModelLocation{Name: engine.Def.Name, Available: available})
 		}

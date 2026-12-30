@@ -125,6 +125,31 @@ func TestPreviewNeedsAnUpscaler(t *testing.T) {
 			t.Fatalf("split preview page: %+v", page)
 		}
 	}
+	// chosen pages of a file in the recycle bin, whose chapter has another file now
+	old := filepath.Join(a.Library.RecycleDir(ctx), "old.cbz")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cbz.Write(old, pages, nil, 0o644, now); err != nil {
+		t.Fatal(err)
+	}
+	rec := &model.RecycledFile{Kind: "file", Reason: "reprocessed", SeriesTitle: "Preview", OriginalRelativePath: "Preview/1.cbz", RecycledPath: "old.cbz", RecycledAt: now}
+	if _, err := a.DB.NewInsert().Model(rec).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fromBin := func(id int64, page int) string {
+		return strings.Replace(splitBody, fmt.Sprintf(`"chapterId":%d`, ch.ID), fmt.Sprintf(`"recycledId":%d,"pageIndexes":[%d]`, id, page), 1)
+	}
+	var recycled api.PreviewResult
+	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID, 2), &recycled); code != 200 || len(recycled.Pages) != 3 {
+		t.Fatalf("recycled preview: %d %+v", code, recycled.Pages)
+	}
+	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID, 3), nil); code != 422 {
+		t.Fatalf("a page the file doesn't have: %d", code)
+	}
+	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID+1, 0), nil); code != 404 {
+		t.Fatalf("unknown recycled file: %d", code)
+	}
 	resp, err = http.Get(srv.URL + "/api/v1/processing/preview/" + preview.Token + "/1/encoded")
 	if err != nil {
 		t.Fatal(err)

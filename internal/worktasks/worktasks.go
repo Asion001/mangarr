@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -137,6 +138,22 @@ func (l *Ledger) Claim(ctx context.Context, workerID int64, kinds []string, limi
 	}
 	now := time.Now().UTC()
 	seen := map[string]pinState{} // the workers tasks are kept for
+	// someone is watching a comparison of models: its few pages go ahead of
+	// the chapters that wait
+	var watched []model.WorkerTask
+	if slices.Contains(mine, model.TaskUpscale) {
+		if err := l.db.NewSelect().Model(&watched).
+			Where("state = ? AND not_before <= ?", model.TaskPending, now).
+			Where("kind = ? AND job_id IS NULL", model.TaskUpscale).
+			Order("id").Limit(claimPageSize).Scan(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, t := range watched {
+		if got, err := l.tryClaim(ctx, &worker, t, now, perWorker, free, seen); err != nil || got != nil {
+			return got, err
+		}
+	}
 	// tasks it may not take (kept for others, or needing an upscaler it
 	// lacks) can fill a page: look further, a page at a time
 	var after int64

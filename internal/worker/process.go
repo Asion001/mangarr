@@ -294,7 +294,7 @@ func (e *engine) Info(ctx context.Context) (*upscale.Info, error) {
 	in := e.srv.Info()
 	out := &upscale.Info{Version: in.Version, Devices: in.Devices}
 	for _, m := range in.Models {
-		out.Models = append(out.Models, upscale.Model{Name: m.Name, Description: m.Description, Scales: m.Scales, NoiseLevels: m.NoiseLevels})
+		out.Models = append(out.Models, upscale.Model{Name: m.Name, Description: m.Description, Scales: m.Scales, NoiseLevels: m.NoiseLevels, Test: m.Test})
 	}
 	return out, nil
 }

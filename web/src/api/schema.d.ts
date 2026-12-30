@@ -2026,10 +2026,28 @@ export interface paths {
         put?: never;
         /**
          * Process up to three chapter pages with the given settings to compare quality and size
-         * @description Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now.
+         * @description Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now. With compare it answers at once and runs on its own: read the result with the token.
          */
         post: operations["processing-preview"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/processing/preview/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How a comparison of models is doing, and its result */
+        get: operations["processing-preview-result"];
+        put?: never;
+        post?: never;
+        /** Stop a running comparison of models */
+        delete: operations["processing-preview-stop"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6094,6 +6112,13 @@ export interface components {
             };
             name: string;
         };
+        CompareStruct: {
+            /**
+             * Format: int64
+             * @description The upscaler to use: a worker's id, -1 for this server, 0 for the best one that has the model
+             */
+            target: number;
+        };
         Credentials: {
             password: string;
             username: string;
@@ -7980,10 +8005,13 @@ export interface components {
             width: number;
         };
         PreviewResult: {
+            busy: boolean;
             /** Format: double */
             encodeSeconds: number;
             engine: string;
+            error?: string;
             pages: components["schemas"]["PreviewPage"][];
+            running: boolean;
             /** Format: double */
             seconds: number;
             token: string;
@@ -8021,11 +8049,23 @@ export interface components {
             sizeOriginal: number;
         };
         "Processing-previewRequest": {
-            /** Format: int64 */
-            chapterId: number;
+            /**
+             * Format: int64
+             * @description The chapter whose library file to use; or give recycledId
+             */
+            chapterId?: number;
+            /** @description Compare models: upscale every page at least twice, with exactly the model named, whatever the upscale routes and the machine's own model say */
+            compare?: components["schemas"]["CompareStruct"];
             encode: components["schemas"]["EncodeConfig"];
+            /** @description Which pages to process, from 0; omitted picks three */
+            pageIndexes?: number[];
             /** @description Page size rules (junk size, maximum width and tall-page splitting) */
             pages?: components["schemas"]["PageRules"];
+            /**
+             * Format: int64
+             * @description A file in the recycle bin to use instead of a chapter's
+             */
+            recycledId?: number;
             /** @description Upscale settings to try first; omitted or disabled skips upscaling */
             upscale?: components["schemas"]["UpscaleConfig"];
         };
@@ -10155,6 +10195,7 @@ export interface components {
             name: string;
             noiseLevels?: number[];
             scales: number[];
+            test?: boolean;
         };
         UpscaleRoute: {
             /** Format: int64 */
@@ -10173,6 +10214,8 @@ export interface components {
             noiseLevels?: number[];
             scales: number[];
             sources: components["schemas"]["UpscalerModelLocation"][];
+            /** @description New here, offered to try out */
+            test?: boolean;
         };
         UpscalerModelCatalog: {
             models: components["schemas"]["UpscalerModel"][];
@@ -10187,6 +10230,8 @@ export interface components {
             devices: string[];
             error?: string;
             name: string;
+            /** Format: int64 */
+            target: number;
         };
         User: {
             countForCleanup: boolean;
@@ -15118,6 +15163,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PreviewResult"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "processing-preview-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "processing-preview-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
