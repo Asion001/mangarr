@@ -38,6 +38,19 @@ func TestUIPreferencesIsolation(t *testing.T) {
 	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing"}`, &v); code != 200 || v.Options.OtherLanguageChapters == nil {
 		t.Fatalf("options kept: %d %+v", code, v)
 	}
+	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"hideReadingOn":["phone"]}}`, &v); code != 200 || len(v.Options.HideReadingOn) != 1 {
+		t.Fatalf("hide reading: %d %+v", code, v)
+	}
+	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"hideReadingOn":[]}}`, nil); code != 200 {
+		t.Fatalf("show reading: %d", code)
+	}
+	var after model.UIPreferences
+	if code := boss.do("GET", path, "", &after); code != 200 || len(after.Options.HideReadingOn) != 0 {
+		t.Fatalf("shown again: %d %+v", code, after)
+	}
+	if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"hideReadingOn":["fridge"]}}`, nil); code != 422 {
+		t.Fatalf("invalid device: %d", code)
+	}
 	if code := boss.do("PUT", path, `{"locale":"xx","mode":"reading"}`, nil); code != 422 {
 		t.Fatalf("invalid locale: %d", code)
 	}

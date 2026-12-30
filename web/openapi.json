@@ -15799,6 +15799,18 @@
             "maxItems": 20,
             "type": "array"
           },
+          "hideReadingOn": {
+            "items": {
+              "enum": [
+                "phone",
+                "tablet",
+                "computer"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
           "libraryColumns": {
             "items": {
               "type": "string"

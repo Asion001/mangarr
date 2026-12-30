@@ -7,7 +7,7 @@ import { useAuthStatus } from '../api/queries';
 import { applyAppearance, resolveTheme, type Theme } from './theme';
 import { setSiteName } from './documentTitle';
 
-export type UIOptions = {otherLanguageChapters?:boolean; theme?:''|'dark'|'light'|'system'; accent?:string; startPage?:''|'series'|'discover'|'updates'|'continue'; sidebarCollapsed?:boolean; hiddenNav?:string[]; libraryView?:''|'posters'|'table'; librarySort?:string; libraryPageSize?:string; libraryScoreFrom?:string; libraryMinVotes?:string; libraryColumns?:string[]; tables?:Record<string,Record<string,TableView>>};
+export type UIOptions = {otherLanguageChapters?:boolean; theme?:''|'dark'|'light'|'system'; accent?:string; startPage?:''|'series'|'discover'|'updates'|'continue'; sidebarCollapsed?:boolean; hiddenNav?:string[]; hideReadingOn?:('phone'|'tablet'|'computer')[]; libraryView?:''|'posters'|'table'; librarySort?:string; libraryPageSize?:string; libraryScoreFrom?:string; libraryMinVotes?:string; libraryColumns?:string[]; tables?:Record<string,Record<string,TableView>>};
 /** TableView is how someone set up one list; a missing part is the list's own default. */
 export type TableView = {columns?:string[]; group?:string; sort?:string; titles?:''|'left'|'inside'; scroll?:''|'endless'|'pages'};
 export type UIPreferences = {locale:LocalePreference; mode:'reading'|'editing'; options:UIOptions};

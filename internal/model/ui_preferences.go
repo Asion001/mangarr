@@ -30,6 +30,9 @@ type UIOptions struct {
 	// items (by path, e.g. "/discover").
 	SidebarCollapsed *bool    `json:"sidebarCollapsed,omitempty"`
 	HiddenNav        []string `json:"hiddenNav,omitempty" maxItems:"20"`
+	// HideReadingOn are the kinds of device whose library doesn't show the
+	// titles being read.
+	HideReadingOn []string `json:"hideReadingOn,omitempty" maxItems:"3" enum:"phone,tablet,computer"`
 	// Library view defaults for a device that has none of its own.
 	LibraryView     string `json:"libraryView,omitempty" enum:"posters,table,"`
 	LibrarySort     string `json:"librarySort,omitempty" maxLength:"20"`

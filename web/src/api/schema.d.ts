@@ -10079,6 +10079,7 @@ export interface components {
         UIOptions: {
             accent?: string;
             hiddenNav?: string[];
+            hideReadingOn?: ("phone" | "tablet" | "computer")[];
             libraryColumns?: string[];
             libraryMinVotes?: string;
             libraryPageSize?: string;
