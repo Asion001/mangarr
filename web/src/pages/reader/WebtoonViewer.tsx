@@ -7,6 +7,7 @@ import { autoScrollPxPerSecond, type ReaderSettings } from "./settings";
 import { keysBusy, tapAction } from "./zones";
 import { displayWidth, imageWidth, PageImage, pageUrl, placeholderUrl, useDims, useViewport } from "./page";
 import { widen } from "./preload";
+import { drawsLate } from "./drawn";
 import { chapterQuery } from "./query";
 import { PreviewEnd } from "../series/Preview";
 import { scrollToTop } from "../../lib/scroll";
@@ -113,19 +114,27 @@ export function WebtoonViewer({
   }, [ahead, first, s.aheadScreens, pageScroll]);
 
   // Loading a page doesn't decode it, and Safari starts on that so late that
-  // a fast scroll gets there first. Pages a screen or two away are decoded
-  // early, off the main thread; only those, as a decoded page takes tens of
-  // megabytes.
+  // a fast scroll gets there first. There, pages up to four screens ahead are
+  // held fully drawn (see drawn.ts). Elsewhere the ones within that are decoded
+  // early; only those, as a decoded page takes tens of megabytes.
+  const [ready, setReady] = useState<Set<number>>(new Set());
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
     const io = new IntersectionObserver(
       (entries) => {
+        if (drawsLate()) {
+          return setReady((prev) => {
+            const next = new Set(prev);
+            for (const e of entries) next[e.isIntersecting ? "add" : "delete"](Number((e.target as HTMLElement).dataset.pos));
+            return next;
+          });
+        }
         for (const e of entries) {
           if (e.isIntersecting) e.target.querySelector<HTMLImageElement>("img:not([aria-hidden])")?.decode().catch(() => undefined);
         }
       },
-      { root: pageScroll ? null : root, rootMargin: "200% 0px" },
+      { root: pageScroll ? null : root, rootMargin: "200% 0px 400% 0px" },
     );
     decoder.current = io;
     items.current.forEach((el) => el && io.observe(el));
@@ -386,6 +395,7 @@ export function WebtoonViewer({
               chapter={c}
               offset={start}
               near={near}
+              ready={ready}
               width={width}
               settings={s}
               wantBounds={wantBounds}
@@ -404,6 +414,7 @@ function Segment({
   chapter,
   offset,
   near,
+  ready,
   width,
   settings: s,
   wantBounds,
@@ -413,6 +424,7 @@ function Segment({
   chapter: Chapter;
   offset: number;
   near: Set<number>;
+  ready: Set<number>;
   width: number;
   settings: ReaderSettings;
   wantBounds: boolean;
@@ -463,6 +475,7 @@ function Segment({
                 crop={s.crop}
                 sidesOnly
                 eager
+                drawn={ready.has(k)}
                 width={width}
                 height={h}
                 onNatural={(nw, nh) => natural(p.number, nw, nh)}
