@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { serverQuery, type FilterField } from "./listQuery";
-import { pageSize, type ListSource, type ListView, type RowKey } from "./listView";
+import { chunk, type ListSource, type ListView, type RowKey } from "./listView";
 import { useListParam } from "./urlState";
 
 export type ServerPage<T> = { items: T[] | null; total: number; /** all is how many there are without the search */ all?: number };
@@ -23,8 +23,6 @@ export function useSettled(value: string, wait = 250) {
 /** useServerText is a list's search text as the server reads it, a moment after typing stops. */
 export const useServerText = <T,>(text: string, filters: readonly FilterField<T>[]) => useSettled(serverQuery(text, filters as unknown as FilterField<never>[]));
 
-const chunk = 100;
-
 /**
  * useServerList feeds a DataList from an endpoint. Its own query key starts
  * with queryKey, so refreshing that refreshes the list. The names of columns
@@ -43,8 +41,9 @@ export function useServerList<T, P extends ServerPage<T> = ServerPage<T>>(view: 
   const sort = [...view.rowGroups.map((g) => (g.desc ? "-" : "") + g.id), view.sort].filter(Boolean).join(",");
   const search: ServerSearch = { q: text || undefined, sort: sort || undefined };
   const key = [...queryKey, "list", search];
+  const { pageSize } = view;
   const paged = useQuery({
-    queryKey: [...key, view.page],
+    queryKey: [...key, view.page, pageSize],
     queryFn: () => load({ ...search, page: view.page, pageSize }),
     placeholderData: keepPreviousData,
     enabled: enabled && !view.endless,

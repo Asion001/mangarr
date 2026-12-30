@@ -9,6 +9,7 @@ import { Reconnecting } from "./components/Reconnecting";
 import { ToastProvider } from "./lib/toast";
 import { basePath } from "./api/client";
 import { subscribeLocale } from "./lib/i18n/core";
+import { showFullText } from "./lib/fullText";
 import { isServerDown, onServerBack, unreachable } from "./lib/connection";
 
 const queryClient = new QueryClient({
@@ -45,6 +46,8 @@ onServerBack(() => void queryClient.refetchQueries({ type: "active", predicate: 
 // and all, so put it straight back.
 const root = document.getElementById("root")!;
 root.addEventListener("scroll", () => { if (root.scrollTop) root.scrollTop = 0; }, { passive: true });
+
+showFullText();
 
 // the service worker opens the app and saved chapters without the server (public/sw.js)
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

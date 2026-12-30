@@ -10221,9 +10221,14 @@ export interface components {
             group?: string;
             /** @enum {string} */
             scroll?: "endless" | "pages" | "";
+            /** Format: int64 */
+            size?: number;
             sort?: string;
             /** @enum {string} */
             titles?: "left" | "inside" | "";
+            widths?: {
+                [key: string]: number;
+            };
         };
         Tag: {
             /** Format: int64 */

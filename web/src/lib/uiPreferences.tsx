@@ -9,7 +9,7 @@ import { setSiteName } from './documentTitle';
 
 export type UIOptions = {otherLanguageChapters?:boolean; theme?:''|'dark'|'light'|'system'; accent?:string; startPage?:''|'series'|'discover'|'updates'|'continue'; sidebarCollapsed?:boolean; hiddenNav?:string[]; hideReadingOn?:('phone'|'tablet'|'computer')[]; libraryView?:''|'posters'|'table'; librarySort?:string; libraryPageSize?:string; libraryScoreFrom?:string; libraryMinVotes?:string; libraryColumns?:string[]; tables?:Record<string,Record<string,TableView>>};
 /** TableView is how someone set up one list; a missing part is the list's own default. */
-export type TableView = {columns?:string[]; group?:string; sort?:string; titles?:''|'left'|'inside'; scroll?:''|'endless'|'pages'};
+export type TableView = {columns?:string[]; group?:string; sort?:string; titles?:''|'left'|'inside'; scroll?:''|'endless'|'pages'; size?:number; widths?:Record<string,number>};
 export type UIPreferences = {locale:LocalePreference; mode:'reading'|'editing'; options:UIOptions};
 const defaults: UIPreferences = {locale:'auto',mode:'reading',options:{}};
 const Ctx = createContext<{preferences:UIPreferences; save:(p:Partial<UIPreferences>)=>Promise<void>; saveTable:(device:string,list:string,change:TableView)=>Promise<void>; canEdit:boolean; saving:boolean; error:unknown; ready:boolean}>({preferences:defaults,save:async()=>{},saveTable:async()=>{},canEdit:false,saving:false,error:null,ready:false});

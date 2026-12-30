@@ -28,9 +28,10 @@ export const sourceOf = (c: Chapter) => c.file?.sourceName || [...c.releases].fi
 /** ChapterName is the number, with the title under it when there is one. */
 export function ChapterName({ chapter: c, faint }: { chapter: Chapter; faint?: boolean }) {
   return (
-    <span className="block min-w-0">
+    <span className="block min-w-0 flex-1">
       <span className={faint ? "block text-muted" : "block font-medium"}>{c.volume && <span className="font-normal text-muted">{t("Vol. {volume}", { volume: c.volume })} </span>}{t("Chapter {number}", { number: c.number })}</span>
-      {c.title && <span className="block truncate text-xs text-muted">{c.title}</span>}
+      {/* a long name takes the room there is, but never makes the column wider */}
+      {c.title && <span className="block w-0 min-w-full truncate text-xs text-muted">{c.title}</span>}
     </span>
   );
 }

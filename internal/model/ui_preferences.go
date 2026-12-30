@@ -62,4 +62,8 @@ type TableView struct {
 	Titles string `json:"titles,omitempty" enum:"left,inside,"`
 	// Scroll loads more rows on scrolling instead of showing pages.
 	Scroll string `json:"scroll,omitempty" enum:"endless,pages,"`
+	// Size is how many rows a page has.
+	Size int `json:"size,omitempty" minimum:"0" maximum:"100"`
+	// Widths are the columns' widths in pixels, once someone dragged one.
+	Widths map[string]int `json:"widths,omitempty" maxProperties:"60"`
 }

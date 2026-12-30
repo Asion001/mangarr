@@ -138,3 +138,50 @@ test("another page starts at the top of the list", async ({ page }) => {
   await page.getByRole("button", { name: "Previous" }).click();
   await expect(row(page, 98)).toBeInViewport();
 });
+
+test("columns fit their dates, and dragging an edge changes one of them for good", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 800 });
+  await open(page, "editing");
+  await expect(row(page, 20)).toBeVisible();
+  const box = page.locator("[data-scroller]");
+  const fits = () => box.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(await fits()).toBe(true);
+  const width = (name: string) => page.getByRole("columnheader", { name }).evaluate((th: HTMLElement) => th.offsetWidth);
+  const [source, status] = [await width("Source"), await width("Status")];
+  const edge = page.getByRole("separator", { name: "Width of Source" });
+  await edge.scrollIntoViewIfNeeded();
+  const at = (await edge.boundingBox())!;
+  await page.mouse.move(at.x + 5, at.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 35, at.y + 10, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => width("Source")).toBe(source - 40);
+  expect(await width("Status")).toBe(status);
+  // a name cut off says all of itself on hover
+  const cell = row(page, 20).getByText("Lantern Scans");
+  await cell.hover();
+  await expect(cell).toHaveAttribute("title", "Lantern Scans");
+  await page.reload();
+  await expect(row(page, 20)).toBeVisible();
+  await expect.poll(() => width("Source")).toBe(source - 40);
+  await edge.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => width("Source")).toBe(source - 24);
+  await page.getByRole("button", { name: "Table settings" }).click();
+  await page.getByRole("button", { name: "Reset to default" }).click();
+  await expect.poll(() => width("Source")).toBe(source);
+});
+
+test("the table settings say how many rows a page has", async ({ page }) => {
+  await open(page, "editing");
+  await page.getByRole("button", { name: "Table settings" }).click();
+  await page.getByRole("radio", { name: "25" }).click();
+  await expect(page.getByText("1 to 25 of 98 chapters")).toBeVisible();
+  await expect(page.locator("[data-row]")).toHaveCount(25);
+  await page.reload();
+  // it opens on the page with the chapter to read next
+  await expect(page.getByText("Page 4 of 4")).toBeVisible();
+  await page.getByRole("button", { name: "Table settings" }).click();
+  await page.getByRole("radio", { name: "100" }).click();
+  await expect(page.locator("[data-row]")).toHaveCount(98);
+});

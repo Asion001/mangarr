@@ -15725,6 +15725,12 @@
             ],
             "type": "string"
           },
+          "size": {
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
           "sort": {
             "maxLength": 40,
             "type": "string"
@@ -15736,6 +15742,14 @@
               ""
             ],
             "type": "string"
+          },
+          "widths": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxProperties": 60,
+            "type": "object"
           }
         },
         "type": "object"

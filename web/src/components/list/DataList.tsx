@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronRight, ChevronsUpDown, Columns3, Layers, MoreHorizontal } from "lucide-react";
@@ -209,6 +209,67 @@ function Tick({ label, on, some, onChange, onClick }: { label: string; on: boole
   return <input type="checkbox" aria-label={label} className={box} checked={on} ref={(el) => { if (el) el.indeterminate = !!some && !on; }} onChange={onChange} onClick={onClick} />;
 }
 
+type Widths = Record<string, number>;
+
+/**
+ * useWidths is how wide the columns are. They fit what they hold until an
+ * edge is dragged; from then on every column keeps the width it had, so only
+ * the dragged one changes, and the room left over goes to the row's end.
+ */
+function useWidths<T>(view: ListView<T>) {
+  const [live, setLive] = useState<Widths>();
+  // the dragged widths count until the saved ones are here
+  const saved = JSON.stringify(view.widths);
+  useEffect(() => setLive(undefined), [saved]);
+  const widths = live ?? view.widths;
+  const own = view.drawn.some((c) => widths[c.id]);
+  const drag = useRef<{ x: number; from: number; now: Widths } | undefined>(undefined);
+  /** measure is what every column takes now, and the pressed one's share */
+  const measure = (handle: HTMLElement, id: string) => {
+    const now: Widths = { ...widths };
+    for (const th of handle.closest("tr")!.querySelectorAll<HTMLElement>("th[data-col]")) now[th.dataset.col!] = th.offsetWidth;
+    return { from: now[id], now };
+  };
+  const wide = (n: number) => Math.round(Math.min(1000, Math.max(56, n)));
+  const edge = (c: Column<T>) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { x: e.clientX, ...measure(e.currentTarget, c.id) };
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d || (e.clientX === d.x && d.now[c.id] === d.from)) return;
+      d.now = { ...d.now, [c.id]: wide(d.from + e.clientX - d.x) };
+      setLive(d.now);
+    },
+    onPointerUp: () => {
+      const d = drag.current;
+      drag.current = undefined;
+      if (d && d.now[c.id] !== d.from) view.setWidths(d.now);
+    },
+    onPointerCancel: () => {
+      drag.current = undefined;
+      setLive(undefined);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const { from, now } = measure(e.currentTarget, c.id);
+      const next = { ...now, [c.id]: wide(from + (e.key === "ArrowRight" ? 16 : -16)) };
+      setLive(next);
+      view.setWidths(next);
+    },
+    onDoubleClick: () => {
+      const { [c.id]: _, ...rest } = widths;
+      setLive(rest);
+      view.setWidths(rest);
+    },
+  });
+  const style = (c: Column<T>): CSSProperties | undefined => (widths[c.id] ? { width: widths[c.id], minWidth: widths[c.id], maxWidth: widths[c.id] } : own ? { minWidth: 128 } : undefined);
+  return { widths, own, edge, style };
+}
+
 /**
  * DataList is every table and list of the app: a search bar with typed
  * filters, a table whose titles sort it and whose columns and grouping can be
@@ -228,6 +289,7 @@ export function DataList<T>(props: DataListProps<T>) {
   const [selecting, setSelecting] = useState(false);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<string>();
+  const columnWidths = useWidths(view);
   const [sheet, setSheet] = useState<"" | "menu" | "sort" | "group" | "columns">("");
   const last = useRef<string>(undefined);
   const fields = filters as unknown as FilterField<never>[];
@@ -371,13 +433,14 @@ export function DataList<T>(props: DataListProps<T>) {
     const on = sorted.replace(/^-/, "") === c.id;
     const down = sorted.startsWith("-");
     return (
-      <th key={c.id} scope="col" aria-sort={on ? (down ? "descending" : "ascending") : undefined} className={clsx("sticky top-0 z-10 h-9 whitespace-nowrap border-b border-border bg-panel px-3 text-xs font-semibold text-muted", c.right && "text-right", i === 0 && "left-0 z-20", i === 0 && selectable && "left-10")}>
+      <th key={c.id} data-col={c.id} style={columnWidths.style(c)} scope="col" aria-sort={on ? (down ? "descending" : "ascending") : undefined} className={clsx("sticky top-0 z-10 h-9 whitespace-nowrap border-b border-border bg-panel px-3 text-xs font-semibold text-muted", c.right && "text-right", i === 0 && "left-0 z-20", i === 0 && selectable && "left-10")}>
         {c.sort ? (
           <button type="button" onClick={() => view.setSort(nextSort(view.sort, c, view.config.usual))} className={clsx("inline-flex items-center gap-1 rounded hover:text-fg", on && "text-fg")}>
             {c.label}
             {on && (down ? <ArrowDown className="size-3 text-accent-2" /> : <ArrowUp className="size-3 text-accent-2" />)}
           </button>
         ) : c.label}
+        <span role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("Width of {name}", { name: c.label })} aria-valuenow={columnWidths.widths[c.id]} title={t("Drag to change the width, double-click to fit")} {...columnWidths.edge(c)} className="absolute inset-y-0 right-0 z-10 flex w-2.5 cursor-col-resize touch-none justify-end before:my-2 before:w-px before:bg-border hover:before:my-0 hover:before:w-0.5 hover:before:bg-accent focus-visible:outline-none focus-visible:before:w-0.5 focus-visible:before:bg-accent" />
       </th>
     );
   };
@@ -388,7 +451,7 @@ export function DataList<T>(props: DataListProps<T>) {
           {selectable && <th scope="col" className="sticky left-0 top-0 z-20 h-9 w-10 min-w-10 border-b border-border bg-panel pl-3 text-left align-middle"><Tick label={t("Select all")} on={here} some={some} onChange={() => void toggleHere()} /></th>}
           {lead && <th scope="col" className="sticky top-0 z-10 h-9 border-b border-border bg-panel px-3 text-xs font-semibold text-muted">{lead.label}</th>}
           {[name, ...cols].map(head)}
-          <th scope="col" className="sticky right-0 top-0 z-20 h-9 border-b border-border bg-panel px-2 text-right"><HeaderMenus view={view} /></th>
+          <th scope="col" className={clsx("sticky right-0 top-0 z-20 h-9 border-b border-border bg-panel px-2 text-right", columnWidths.own && "w-full")}><HeaderMenus view={view} /></th>
         </tr>
       </thead>
       <tbody>
@@ -439,7 +502,7 @@ export function DataList<T>(props: DataListProps<T>) {
               {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 min-w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
               {lead && <td className={clsx(td, "w-14 px-3")}>{lead.cell(e.row)}</td>}
               {view.drawn.map((c, i) => (
-                <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
+                <td key={c.id} style={columnWidths.style(c)} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className, columnWidths.widths[c.id] && "truncate")}>
                   {i === 0 && coverOf ? <span className="flex items-center gap-2.5">{seriesName ? <TitleLink id={coverOf(e.row)} className="shrink-0"><SmallCover id={coverOf(e.row)} /></TitleLink> : <SmallCover id={coverOf(e.row)} />}<span className="min-w-0 flex-1">{seriesName && <TitleLink id={coverOf(e.row)} className="block truncate">{seriesName(e.row)}</TitleLink>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
                 </td>
               ))}

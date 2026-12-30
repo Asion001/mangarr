@@ -34,6 +34,8 @@ export type ListConfig<T> = {
   phoneGroup?: string[];
   /** usual is the usual order's column ("-time"), when a column shows it */
   usual?: string;
+  /** pageSizes are how many rows a page can have, the usual one in the middle */
+  pageSizes?: readonly [number, number, number];
   /** titles: titles can stand on the left, with one's rows beside them */
   titles?: boolean;
   /** param is the search text's name in the address (default "q"; "" keeps it out of the address) */
@@ -66,7 +68,9 @@ export function useListView<T>(config: ListConfig<T>) {
   const text = inAddress ? param : own;
   const [page, setPage] = useState(1);
   // a different search, order or grouping starts from the first page
-  const start = `${text}|${sort}|${groups.map((g) => g.id).join()}`;
+  const pageSizes = config.pageSizes ?? usualSizes;
+  const pageSize = pageSizes.find((n) => n === saved.size) ?? pageSizes[1];
+  const start = `${pageSize}|${text}|${sort}|${groups.map((g) => g.id).join()}`;
   const [pageOf, setPageOf] = useState(start);
   if (pageOf !== start) {
     setPageOf(start);
@@ -83,7 +87,13 @@ export function useListView<T>(config: ListConfig<T>) {
     drawn: [name, ...optional.filter((c) => c.id !== "title" || !groups.some((g) => g.id === "title"))],
     more: rest.filter((c) => !optional.includes(c)),
     setColumns: (ids: string[]) => save({ columns: [name.id, ...ids] }),
-    resetColumns: () => save({ columns: undefined, scroll: undefined }),
+    resetColumns: () => save({ columns: undefined, scroll: undefined, size: undefined, widths: undefined }),
+    /** widths are the columns' own widths in pixels, empty until one was dragged */
+    widths: saved.widths ?? {},
+    setWidths: (widths: Record<string, number>) => save({ widths }),
+    pageSizes,
+    pageSize,
+    setPageSize: (n: number) => save({ size: n === pageSizes[1] ? undefined : n }),
     sort,
     setSort: (s: string) => save({ sort: s || undefined }),
     groups,
@@ -123,7 +133,9 @@ export type ListSource<T> = {
   reveal?: (key: string) => void;
 };
 
-export const pageSize = 50;
+const usualSizes = [25, 50, 100] as const;
+/** chunk is how many rows an endless list adds at a time. */
+export const chunk = 100;
 
 /** useLocalList filters, sorts and pages a list the browser has all of. */
 export function useLocalList<T>(view: ListView<T>, { rows, rowKey, titleOf, filters = [], words, loading, error }: {
@@ -143,9 +155,10 @@ export function useLocalList<T>(view: ListView<T>, { rows, rowKey, titleOf, filt
     // filters and columns are made anew on every render; what they say depends on the rows
     [rows, view.text, view.sort, view.rowGroups.map((g) => g.id).join(), filters.length],
   );
-  const [limit, setLimit] = useState(pageSize * 2);
-  useEffect(() => setLimit(pageSize * 2), [view.text, view.sort]);
-  const more = useCallback(() => setLimit((n) => n + pageSize * 2), []);
+  const [limit, setLimit] = useState(chunk);
+  const { pageSize } = view;
+  useEffect(() => setLimit(chunk), [view.text, view.sort]);
+  const more = useCallback(() => setLimit((n) => n + chunk), []);
   const from = (view.page - 1) * pageSize;
   return {
     rows: view.endless ? found.slice(0, limit) : found.slice(from, from + pageSize),
@@ -159,7 +172,7 @@ export function useLocalList<T>(view: ListView<T>, { rows, rowKey, titleOf, filt
     reveal: (key) => {
       const i = found.findIndex((r) => rowKey(r) === key);
       if (i < 0) return;
-      if (view.endless) setLimit((n) => Math.max(n, i + pageSize));
+      if (view.endless) setLimit((n) => Math.max(n, i + chunk));
       else view.setPage(Math.floor(i / pageSize) + 1);
     },
   };

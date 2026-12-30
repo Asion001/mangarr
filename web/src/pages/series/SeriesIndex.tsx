@@ -8,9 +8,9 @@ import { useProfiles, usePushCommand, useRootFolders, useSeriesPages, useSeriesS
 import { ActionButton, SheetActions, type RowAction } from "../../components/list/actions";
 import { DataList, firstNames, SelectionBar, Sentinel } from "../../components/list/DataList";
 import { FilterPanel, SearchBar } from "../../components/list/filters";
-import { GroupSheet, HeaderMenus } from "../../components/list/settings";
+import { GroupSheet, HeaderMenus, PageChoices } from "../../components/list/settings";
 import { Popover } from "../../components/Popover";
-import { Button, ButtonLink, EmptyState, ErrorBox, Sheet, Switch } from "../../components/ui";
+import { Button, ButtonLink, EmptyState, ErrorBox, Sheet } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, languageName } from "../../lib/format";
@@ -37,7 +37,6 @@ import { SortMenu, voteChoices, votesNumber } from "./SortMenu";
 import { useLibraryText } from "./useLibraryText";
 
 const stateKey = (name: string) => `mangarr:library:${name}`;
-const pageSize = 48;
 const defaultColumns = ["status", "chapters", "latest", "size", "added"];
 const phoneColumns = ["chapters", "size", "status", "missing"];
 
@@ -107,7 +106,9 @@ export function SeriesIndex() {
     phoneShown: phoneColumns,
     groupings: libraryGroupings(library),
     usual,
+    pageSizes: [24, 48, 96],
   });
+  const { pageSize } = own;
 
   // whose lists the list filter means, for people who manage the library
   const { data: owners } = useQuery({ queryKey: ["reading-lists", "owners"], queryFn: () => unwrap(api.GET("/api/v1/reading-lists/owners")), enabled: seesOthersLists });
@@ -211,7 +212,7 @@ export function SeriesIndex() {
   const box = useKeptPlace(loaded.length > 0, table);
 
   // another search, order or grouping starts from the first page
-  const start = JSON.stringify(search);
+  const start = JSON.stringify([search, pageSize]);
   const [startOf, setStartOf] = useState(start);
   useEffect(() => {
     if (startOf === start) return;
@@ -431,8 +432,7 @@ export function SeriesIndex() {
               {cardMenu && (
                 <Popover anchor={cardButton} label={t("Card settings")} onClose={() => setCardMenu(false)} className="w-72 p-4">
                   <h2 className="mb-3 text-sm font-semibold">{t("Card settings")}</h2>
-                  <Switch checked={own.endless} onChange={own.setEndless} label={t("Infinite scroll")} />
-                  <p className="mt-1.5 text-xs text-muted">{t("More titles load as you scroll, without pages.")}</p>
+                  <PageChoices view={own} label={t("Titles on a page")} />
                 </Popover>
               )}
               {viewSwitch}

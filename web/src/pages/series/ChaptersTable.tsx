@@ -93,6 +93,7 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
     ),
     sort: (c) => c.numberSort,
     desc: true,
+    className: "w-2/5",
   };
   const title: Column<Chapter> = { id: "title", label: t("Title"), text: (c) => c.title ?? "", sort: (c) => c.title, className: "max-w-80 truncate" };
   const released: Column<Chapter> = { id: "released", label: t("Released"), text: (c) => (c.releaseDate ? date(c.releaseDate) : ""), sort: (c) => (c.releaseDate ? Date.parse(c.releaseDate) : null), desc: true, className: "whitespace-nowrap text-muted" };
@@ -102,7 +103,7 @@ export function ChaptersTable({ seriesId, seriesTitle, manage = true, nextChapte
         name,
         { id: "status", label: t("Status"), text: fileWords, cell: (c) => <FileState chapter={c} queuePaused={queuePaused} short={phone} />, sort: fileWords, badge: true, tone: (c) => (fileKind(c) === "failed" ? "text-err" : undefined) },
         { id: "size", label: t("File"), text: (c) => (c.file ? t("{size}, {count} pages", { size: bytes(c.file.size), count: c.file.pageCount }) : ""), cell: (c) => <FileSize chapter={c} />, sort: (c) => c.file?.size, desc: true, className: "whitespace-nowrap" },
-        { id: "source", label: t("Source"), text: sourceOf, sort: sourceOf },
+        { id: "source", label: t("Source"), text: sourceOf, sort: sourceOf, className: "max-w-56 truncate" },
         released,
         title,
         progress,

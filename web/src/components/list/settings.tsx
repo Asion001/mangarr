@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, Columns3, GripVertical, Layers } from "lucide-react";
 import { t } from "../../lib/i18n/core";
 import { maxGroups, type ListView } from "../../lib/listView";
-import { Button, Sheet, sheetRow, Switch, TextButton } from "../ui";
+import { Button, Segmented, Sheet, sheetRow, Switch, TextButton } from "../ui";
 import { Popover } from "../Popover";
 
 type Item = { id: string; label: string; note?: string };
@@ -120,6 +120,21 @@ function GroupChoices<T>({ view, large }: { view: ListView<T>; large?: boolean }
   );
 }
 
+/** PageChoices is how a list goes on past its first rows: loading more on scrolling, or pages of a size. */
+export function PageChoices<T>({ view, label }: { view: ListView<T>; /** label is what a page has: "Rows on a page" */ label: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Switch checked={view.endless} onChange={view.setEndless} label={t("Infinite scroll")} />
+      {!view.endless && (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span>{label}</span>
+          <Segmented label={label} value={String(view.pageSize)} onChange={(n) => view.setPageSize(Number(n))} options={view.pageSizes.map((n) => ({ value: String(n), label: String(n) }))} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** HeaderMenus are the two small buttons at the end of a table's header: how rows are grouped, and which columns show. */
 export function HeaderMenus<T>({ view, className }: { view: ListView<T>; className?: string }) {
   const [open, setOpen] = useState<"" | "group" | "columns">("");
@@ -154,11 +169,14 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
             <div className="flex items-baseline justify-between"><h2 className="text-sm font-semibold">{t("Table settings")}</h2><span className="text-xs text-muted">{t("{shown} of {total}", { shown: view.columns.length, total })}</span></div>
             <ColumnChoices view={view} />
           </div>
-          {!view.titlesLeft && <div className="border-t border-border px-3.5 py-3"><Switch checked={view.endless} onChange={view.setEndless} label={t("Infinite scroll")} /></div>}
-          <div className={foot}>
-            <TextButton className="text-xs" onClick={view.resetColumns}>{t("Reset to default")}</TextButton>
-            <span className="flex-1" />
-            <Button size="sm" onClick={close}>{t("Done")}</Button>
+          {/* the columns scroll above these when there are many */}
+          <div className="sticky bottom-0 border-t border-border bg-panel">
+            {!view.titlesLeft && <div className="px-3.5 pt-3"><PageChoices view={view} label={t("Rows on a page")} /></div>}
+            <div className="flex items-center gap-3 px-3.5 py-2.5">
+              <TextButton className="text-xs" onClick={view.resetColumns}>{t("Reset to default")}</TextButton>
+              <span className="flex-1" />
+              <Button size="sm" onClick={close}>{t("Done")}</Button>
+            </div>
           </div>
         </Popover>
       )}
