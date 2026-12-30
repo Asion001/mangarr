@@ -75,16 +75,17 @@ export const ChapterRow = memo(function ChapterRow({
 }: ChapterRowProps) {
   // read: everyone who opened it finished it (for a user account, that's you)
   const read = c.readBy.length > 0 && c.readBy.every((r) => r.completed);
+  const faint = read || !c.monitored; // only the number and title: the rest stays readable
   return (
     <Fragment>
-      <tr data-chapter-id={c.id} className={clsx(!c.monitored && "opacity-60", next && "bg-accent/5 shadow-[inset_3px_0_0_var(--color-accent)]", found && "shadow-[inset_0_0_0_2px_var(--color-info)]")}>
+      <tr data-chapter-id={c.id} className={clsx(next && "bg-accent/5 shadow-[inset_3px_0_0_var(--color-accent)]", found && "shadow-[inset_0_0_0_2px_var(--color-info)]")}>
         <Td>
           {manage && <input type="checkbox" checked={selected} onChange={() => onSelect(c.id)} />}
         </Td>
         <Td>
-          {manage && <Switch checked={c.monitored} onChange={(monitored) => onMonitor(c.id, monitored)} />}
+          {manage && <Switch checked={c.monitored} onChange={(monitored) => onMonitor(c.id, monitored)} label={<span className="sr-only">{t("Monitored")}</span>} />}
         </Td>
-        <Td className={clsx("font-mono text-xs", read && "text-muted")}>
+        <Td className={clsx("font-mono text-xs", faint && "text-muted")}>
           {c.volume && <span className="text-muted">v{c.volume} </span>}
           {c.number}
         </Td>
@@ -92,7 +93,7 @@ export const ChapterRow = memo(function ChapterRow({
           <div className="flex items-center gap-1">
             <button className="flex items-center gap-1 text-left hover:text-accent-2" onClick={() => onExpand(c.id)} aria-expanded={open}>
               {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-              <span className={clsx("line-clamp-1", c.title && "min-w-40", read && "text-muted")}>{c.title || <span className="text-muted">—</span>}</span>
+              <span className={clsx("line-clamp-1", c.title && "min-w-40", faint && "text-muted")}>{c.title || <span className="text-muted">—</span>}</span>
             </button>
             {next && <Badge tone="accent">{t("Up next")}</Badge>}
             {read && (
@@ -225,14 +226,15 @@ export const ChapterMobileRow = memo(function ChapterMobileRow({
   found,
 }: ChapterRowProps) {
   const read = c.readBy.length > 0 && c.readBy.every((r) => r.completed);
+  const faint = read || !c.monitored; // only the number and title: the rest stays readable
   return (
-    <article data-chapter-id={c.id} className={clsx("px-4 py-3", !c.monitored && "opacity-60", next && "bg-accent/5 shadow-[inset_3px_0_0_var(--color-accent)]", found && "shadow-[inset_0_0_0_2px_var(--color-info)]")}>
+    <article data-chapter-id={c.id} className={clsx("px-4 py-3", next && "bg-accent/5 shadow-[inset_3px_0_0_var(--color-accent)]", found && "shadow-[inset_0_0_0_2px_var(--color-info)]")}>
       <div className="flex min-w-0 items-center gap-2">
         {manage && <input className="shrink-0" type="checkbox" checked={selected} onChange={() => onSelect(c.id)} aria-label={`${t("Select")} ${t("Chapter")} ${c.number}`} />}
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-2" onClick={() => onExpand(c.id)} aria-expanded={open}>
           {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-          <span className={clsx("shrink-0 font-mono text-xs", read && "text-muted")}>{c.volume ? `v${c.volume} ` : ""}{c.number}</span>
-          <span className={clsx("min-w-0 flex-1 truncate text-sm", read && "text-muted")}>{c.title || t("Chapter") + " " + c.number}</span>
+          <span className={clsx("shrink-0 font-mono text-xs", faint && "text-muted")}>{c.volume ? `v${c.volume} ` : ""}{c.number}</span>
+          <span className={clsx("min-w-0 flex-1 truncate text-sm", faint && "text-muted")}>{c.title || t("Chapter") + " " + c.number}</span>
         </button>
         {readable(c) && <SaveChapterButton chapterId={c.id} />}
         {readable(c) && (
@@ -331,7 +333,7 @@ function ChapterManagementActions({
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      {showMonitor && <span className="flex items-center gap-2 text-xs text-muted"><Switch checked={c.monitored} onChange={(monitored) => onMonitor(c.id, monitored)} /> {t("Monitored")}</span>}
+      {showMonitor && <Switch checked={c.monitored} onChange={(monitored) => onMonitor(c.id, monitored)} label={<span className="text-xs text-muted">{t("Monitored")}</span>} />}
       {c.job && !["completed", "failed"].includes(c.job.status) && (
         <>
           <Button size="sm" icon={<ArrowUpToLine className="size-3.5" />} onClick={() => onQueueAction(c.job!.id, "top")}>{t("Top")}</Button>

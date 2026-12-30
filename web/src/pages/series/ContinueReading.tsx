@@ -58,7 +58,7 @@ export function ContinueReading() {
                 </div>
                 {!it.next.available && (
                   <div className="absolute bottom-1.5 left-1.5">
-                    <Badge tone="warn" title={t("Streamed from the source; the download is queued when you open it")}>{t("not downloaded")}</Badge>
+                    <Badge tone="cover" title={t("Streamed from the source; the download is queued when you open it")}>{t("not downloaded")}</Badge>
                   </div>
                 )}
               </Link>

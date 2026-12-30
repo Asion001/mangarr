@@ -538,8 +538,8 @@ export function SeriesIndex() {
                   {/* one wrapping row, so the two never cover each other on a narrow cover */}
                   {manage && (!s.monitored || s.stats.missingCount > 0) && (
                     <div className={`pointer-events-none absolute right-1.5 top-1.5 flex flex-wrap gap-1 ${selecting ? "left-9" : "left-1.5"}`}>
-                      {!s.monitored && <Badge>{t("unmonitored")}</Badge>}
-                      {s.stats.missingCount > 0 && <span className="ml-auto flex"><Badge tone="warn">{s.stats.missingCount}{" " + t("missing")}</Badge></span>}
+                      {!s.monitored && <Badge tone="cover">{t("unmonitored")}</Badge>}
+                      {s.stats.missingCount > 0 && <span className="ml-auto flex"><Badge tone="cover">{s.stats.missingCount}{" " + t("missing")}</Badge></span>}
                     </div>
                   )}
                   {s.score != null && (

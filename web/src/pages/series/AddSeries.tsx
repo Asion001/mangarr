@@ -518,7 +518,7 @@ export function AddReviewStep() {
           </div>
         </aside>
       </div>
-      <div className="sticky bottom-0 -mx-4 mt-4 border-t border-border bg-panel/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="sticky bottom-(--tabbar-h) -mx-4 mt-4 border-t border-border bg-panel/95 px-4 py-3 backdrop-blur lg:hidden">
         {queued !== undefined && queued > 0 && <p className="mb-2 text-center text-xs text-muted">{t("Queues {count} chapters now", { count: queued })}</p>}
         {addButtons}
       </div>

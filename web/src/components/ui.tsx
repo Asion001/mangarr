@@ -217,9 +217,27 @@ export function Field({
   /** Environment variable that pins this field (renders it locked). */
   env?: string;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [target, setTarget] = useState<string>();
+  // The control is whatever the page puts in, so it is tied to the label
+  // once it's there: every control without a name of its own gets the
+  // label's, and clicking the label goes to the first.
+  useEffect(() => {
+    const own = Array.from(box.current?.querySelectorAll<HTMLElement>("input:not([type=hidden]),select,textarea") ?? []).filter(
+      (el) => el.closest("[data-field]") === box.current && !el.closest("label"),
+    );
+    for (const el of own) {
+      if (!el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby")) el.setAttribute("aria-labelledby", `${id}label`);
+      if (help && !el.hasAttribute("aria-describedby")) el.setAttribute("aria-describedby", `${id}help`);
+    }
+    const first = own[0];
+    if (first && !first.id) first.id = `${id}control`;
+    setTarget(first?.id);
+  });
   return (
-    <div className={clsx("flex flex-col gap-1.5", className)}>
-      <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
+    <div ref={box} data-field role={target ? undefined : "group"} aria-labelledby={target ? undefined : `${id}label`} className={clsx("flex flex-col gap-1.5", className)}>
+      <label id={`${id}label`} htmlFor={target} className="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
         {label}
         <EnvLock env={env} />
       </label>
@@ -228,7 +246,7 @@ export function Field({
         <p className="text-xs break-all text-warn">{t("Set by") + " "}<code>{env}</code>
         </p>
       )}
-      {help && <p className="text-xs text-muted">{help}</p>}
+      {help && <p id={`${id}help`} className="text-xs text-muted">{help}</p>}
     </div>
   );
 }
@@ -247,7 +265,8 @@ export function Card({ id, title, actions, children, className }: { id?: string;
   );
 }
 
-export function Badge({ tone = "default", children, title }: { tone?: "default" | "ok" | "warn" | "err" | "info" | "accent"; children: ReactNode; title?: string }) {
+/** Badge is a small label. On a picture use tone "cover": the tinted ones can't be read there. */
+export function Badge({ tone = "default", children, title }: { tone?: "default" | "ok" | "warn" | "err" | "info" | "accent" | "cover"; children: ReactNode; title?: string }) {
   return (
     <span
       title={title}
@@ -259,6 +278,7 @@ export function Badge({ tone = "default", children, title }: { tone?: "default" 
         tone === "err" && "bg-err/15 text-err",
         tone === "info" && "bg-info/15 text-info",
         tone === "accent" && "bg-accent/15 text-accent-2",
+        tone === "cover" && "bg-black/80 text-white",
       )}
     >
       {children}
@@ -345,6 +365,7 @@ export function Menu({ label, icon, items, align = "left", up = false, size, cla
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.stopPropagation(); // a dialog around the menu stays open
         setOpen(false);
         root?.querySelector<HTMLButtonElement>("button")?.focus();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -383,6 +404,7 @@ export function Menu({ label, icon, items, align = "left", up = false, size, cla
                 type="button"
                 role="menuitem"
                 onClick={() => {
+                  ref.current?.querySelector("button")?.focus(); // where a dialog opened from here returns to
                   setOpen(false);
                   it.onSelect();
                 }}
@@ -436,7 +458,7 @@ export function SaveBar({ dirty, saving, onSave, onDiscard }: { dirty: boolean; 
   }, [dirty]);
   if (!dirty) return null;
   return (
-    <div role="region" aria-label={t("Unsaved changes")} className="sticky bottom-4 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-panel-2/95 py-3 pl-4 pr-3 shadow-xl backdrop-blur">
+    <div role="region" aria-label={t("Unsaved changes")} className="sticky bottom-[calc(1rem+var(--tabbar-h))] z-10 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-panel-2/95 py-3 pl-4 pr-3 shadow-xl backdrop-blur">
       <span aria-hidden className="size-2 rounded-full bg-warn" />
       <span className="flex-1 text-sm font-medium">{t("Unsaved changes")}</span>
       <Button disabled={saving} onClick={onDiscard}>{t("Discard")}</Button>
@@ -458,38 +480,89 @@ export function PageHeader({ title, subtitle, actions, docTitle }: { title: Reac
   );
 }
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-  footer,
-  size = "md",
-}: {
+type ModalProps = {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
-}) {
+  /**
+   * Ask before Escape, the X or a click outside drops what was changed in
+   * the dialog. On by default when it has a footer (its Save is there);
+   * turn it off once there is nothing left to save.
+   */
+  guard?: boolean;
+};
+
+// openDialogs are the dialogs on screen, the top one last: only it takes keys.
+const openDialogs: HTMLElement[] = [];
+
+export function Modal({ open, ...props }: ModalProps) {
+  return open ? <Dialog {...props} /> : null;
+}
+
+function Dialog({ onClose, title, children, footer, size = "md", guard = !!footer }: Omit<ModalProps, "open">) {
   const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const changed = useRef(false);
+  const [opener] = useState(() => document.activeElement);
+  const leave = () => {
+    if (guard && changed.current && !window.confirm(t("Close without saving your changes?"))) return;
+    onClose();
+  };
+  const latest = useRef(leave);
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    latest.current = leave;
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    openDialogs.push(el);
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (openDialogs.at(-1) !== el) return;
+      if (e.key === "Escape") return latest.current();
+      if (e.key !== "Tab") return;
+      const items = Array.from(el.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,summary,[tabindex="0"]')).filter(
+        (x) => !x.matches(":disabled") && x.tabIndex >= 0 && x.getClientRects().length > 0,
+      );
+      const first = items[0];
+      const last = items.at(-1);
+      const at = document.activeElement;
+      if (!el.contains(at) || (e.shiftKey ? at === first || at === el : at === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-  if (!open) return null;
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      openDialogs.splice(openDialogs.indexOf(el), 1);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [opener]);
+  // only this dialog's own controls count, not those of one opened from it
+  const touched = (target: EventTarget) => {
+    if ((target as Element).closest("[role=dialog]") === box.current) changed.current = true;
+  };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-[8vh]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-[8vh]" onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault(); // the press would take the focus from where closing puts it
+        leave();
+      }}>
       <div
+        ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
+        onChange={(e) => touched(e.target)}
+        onClick={(e) => (e.target as Element).closest("[role=switch],[role=radio]") && touched(e.target)}
         className={clsx(
-          "w-full rounded-xl border border-border bg-panel shadow-2xl",
+          "w-full rounded-xl outline-none border border-border bg-panel shadow-2xl",
           size === "sm" && "max-w-md",
           size === "md" && "max-w-xl",
           size === "lg" && "max-w-3xl",
@@ -498,7 +571,7 @@ export function Modal({
       >
         <header className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <h2 id={titleId} className="font-semibold">{title}</h2>
-          <IconButton title={t("Close")} onClick={onClose}>
+          <IconButton title={t("Close")} onClick={leave}>
             <X className="size-4" />
           </IconButton>
         </header>
@@ -538,6 +611,7 @@ export function Confirm({
       onClose={onClose}
       title={title}
       size="sm"
+      guard={false}
       footer={
         <>
           <Button onClick={onClose}>{translateLabel(cancelLabel)}</Button>
@@ -624,7 +698,7 @@ export function TagInput({ value, onChange, placeholder }: { value: string[]; on
           {value.map((v, i) => (
             <span key={v + i} className="inline-flex max-w-full items-center gap-1 rounded bg-panel-2 px-2 py-1 text-xs">
               <span className="truncate">{v}</span>
-              <button type="button" className="text-muted hover:text-err" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+              <button type="button" aria-label={t("Remove {name}", { name: v })} className="text-muted hover:text-err" onClick={() => onChange(value.filter((_, j) => j !== i))}>
                 <X className="size-3" />
               </button>
             </span>

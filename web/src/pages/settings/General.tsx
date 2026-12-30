@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, EyeOff, KeyRound, Plus, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useTags } from "../../api/queries";
-import { Badge, Button, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, PageHeader, SaveBar, Select, Textarea } from "../../components/ui";
+import { useAccount } from "../../lib/account";
+import { Badge, Button, ButtonLink, Card, EnvLock, ErrorBox, Field, IconButton, Input, Loading, PageHeader, SaveBar, Select, Textarea } from "../../components/ui";
 import { AccentPicker, StartPageOptions } from "../../components/AccentPicker";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
@@ -15,6 +16,7 @@ export function GeneralPage() {
   const { value: g, patch, save, saving, isLoading, error, setValue, lock, dirty, reset } = useSettingsDoc<General>("general");
   const toast = useToast();
   const [showKey, setShowKey] = useState(false);
+  const { account } = useAccount();
   const regen = async () => {
     try {
       const v = await unwrap(api.POST("/api/v1/settings/general/apikey"));
@@ -69,7 +71,11 @@ export function GeneralPage() {
       )}
       <Appearance />
       <Tags />
-      <Password />
+      {account?.kind === "user" && (
+        <Card title={t("Password")}>
+          <ButtonLink to="/account/security" icon={<KeyRound className="size-4" />}>{t("Change password")}</ButtonLink>
+        </Card>
+      )}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={reset} />
     </>
   );
@@ -165,32 +171,6 @@ function Tags() {
       <div className="flex max-w-sm gap-2">
         <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="keep" />
         <Button icon={<Plus className="size-4" />} disabled={!label} onClick={add}>{t("Add")}</Button>
-      </div>
-    </Card>
-  );
-}
-
-function Password() {
-  const toast = useToast();
-  const [pw, setPw] = useState("");
-  const [saving, setSaving] = useState(false);
-  const change = async () => {
-    setSaving(true);
-    try {
-      await unwrap(api.POST("/api/v1/auth/password", { body: { password: pw } }));
-      setPw("");
-      toast.success(tr("Password changed"));
-    } catch (e) {
-      toast.fromError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <Card title={t("Password")}>
-      <div className="flex max-w-sm gap-2">
-        <Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={t("New password")} />
-        <Button disabled={pw.length < 6} loading={saving} onClick={change}>{t("Change")}</Button>
       </div>
     </Card>
   );

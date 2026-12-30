@@ -62,7 +62,7 @@ export function LibraryCard({ item, recommendation = false, grid = false }: { it
     <Link to={`/series/${item.seriesId}`} className={grid ? "group min-w-0" : "group w-36 shrink-0 snap-start sm:w-40"} aria-label={`${t("Open series")}: ${item.title}`}>
       <div className="relative">
         <Cover src={apiUrl(item.coverUrl)} alt={item.title} className="aspect-[2/3] w-full ring-accent/60 transition duration-200 group-hover:-translate-y-1 group-hover:ring-2" />
-        {item.unread > 0 && <span className="absolute right-1.5 top-1.5"><Badge tone="accent">{item.unread} {t("unread")}</Badge></span>}
+        {item.unread > 0 && <span className="absolute right-1.5 top-1.5"><Badge tone="cover">{item.unread} {t("unread")}</Badge></span>}
       </div>
       <div className="mt-2 line-clamp-2 text-sm font-medium leading-tight group-hover:text-accent-2">{item.title}</div>
       <div className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-muted">{detail}</div>
@@ -79,7 +79,7 @@ export function SourceCard({ item, info, preview, grid = false }: { item: Source
     <>
       <span className="relative block">
         <Cover src={item.thumbnailUrl ? apiUrl(item.thumbnailUrl) : undefined} alt={item.title} className="aspect-[2/3] w-full ring-accent/60 transition duration-200 group-hover:-translate-y-1 group-hover:ring-2" />
-        <span className="absolute left-1.5 top-1.5"><Badge tone={item.existingSeriesId ? "ok" : "default"}>{item.existingSeriesId ? t("In library") : languageName(item.language)}</Badge></span>
+        <span className="absolute left-1.5 top-1.5"><Badge tone="cover">{item.existingSeriesId ? t("In library") : languageName(item.language)}</Badge></span>
         {info?.score ? <ScoreBadge score={info.score} className="absolute bottom-1.5 left-1.5 rounded-full bg-black/80 px-2 py-0.5 text-xs text-white" /> : null}
         {opening && <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60 text-white"><Spinner /></span>}
       </span>

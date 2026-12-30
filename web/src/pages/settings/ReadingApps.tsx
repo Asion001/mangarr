@@ -358,6 +358,7 @@ function AddDeviceModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
+      guard={!key}
       title={key ? tr("Device added") : tr("Add a device")}
       footer={
         key ? (

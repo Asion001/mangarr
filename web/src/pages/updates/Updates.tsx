@@ -148,7 +148,7 @@ export function UpdatesPage() {
           t("Initial chapter catalogs are grouped into the new-title event.")
         )}
       </div>
-      <Modal open={sheet} onClose={() => setSheet(false)} title={t("Filters")} footer={<Button variant="primary" onClick={() => setSheet(false)}>{t("Done")}</Button>}>
+      <Modal guard={false} open={sheet} onClose={() => setSheet(false)} title={t("Filters")} footer={<Button variant="primary" onClick={() => setSheet(false)}>{t("Done")}</Button>}>
         <div className="flex flex-col items-stretch gap-3">{controls}</div>
       </Modal>
       {isLoading && <Loading />}
@@ -308,10 +308,10 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
   );
   const people = chapter ? "" : titlePeople(item);
   return (
-    <div className={clsx("flex items-start gap-3 p-3 sm:items-center sm:p-4", !fresh && item.seen && "opacity-70")} {...swipe}>
+    <div className="flex items-start gap-3 p-3 sm:items-center sm:p-4" {...swipe}>
       <span aria-hidden="true" className={clsx("mt-1.5 size-2 shrink-0 rounded-full sm:mt-0", fresh ? "bg-accent" : "bg-transparent")} />
       <Link to={`/series/${item.seriesId}`} className="shrink-0">
-        <Cover src={apiUrl(item.coverUrl)} alt={item.seriesTitle} className="aspect-[2/3] w-12 sm:w-14" />
+        <Cover src={apiUrl(item.coverUrl)} alt={item.seriesTitle} className={clsx("aspect-[2/3] w-12 sm:w-14", !fresh && item.seen && "opacity-70")} />
       </Link>
       <div className="min-w-0 flex-1">
         {fresh && <span className="sr-only">{t("New")}</span>}
@@ -325,7 +325,7 @@ function UpdateRow({ item, onSeen }: { item: Update; onSeen: () => void }) {
           <span className="text-xs text-muted">{relative(item.at)}</span>
         </div>
         <div className="flex items-start gap-2">
-          <Link to={`/series/${item.seriesId}`} className={clsx("line-clamp-2 min-w-0 flex-1 hover:text-accent-2 sm:line-clamp-none", fresh ? "font-semibold" : "font-medium")}>{item.seriesTitle}</Link>
+          <Link to={`/series/${item.seriesId}`} className={clsx("line-clamp-2 min-w-0 flex-1 hover:text-accent-2 sm:line-clamp-none", fresh ? "font-semibold" : "font-medium", !fresh && item.seen && "text-muted")}>{item.seriesTitle}</Link>
           {fresh && seenButton("-mr-1 -mt-1.5 inline-flex size-9 sm:hidden")}
         </div>
         <p className="truncate text-sm text-muted">

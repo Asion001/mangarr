@@ -6,11 +6,11 @@ import { formatName } from "../../lib/names";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Plus, BookOpen, ChevronDown, Eye, EyeOff, FilePen, Languages, HardDrive, MoreHorizontal, Pencil, RefreshCw, Search, Sparkles, Trash2, FileSearch, BookText, Link2, Unlink } from "lucide-react";
-import { apiUrl, type Chapter, type S, type Series } from "../../api/client";
+import { ApiError, apiUrl, type Chapter, type S, type Series } from "../../api/client";
 import { useChapters, usePushCommand, useSeries, useSeriesList } from "../../api/queries";
 import { Cover } from "../../components/Cover";
 import { likelySame, TitleSearch } from "../../components/TitlePicker";
-import { Badge, Button, Confirm, ErrorBox, Loading, Menu, Modal, Switch, type MenuItem } from "../../components/ui";
+import { Badge, Button, ButtonLink, Confirm, EmptyState, ErrorBox, Loading, Menu, Modal, Switch, type MenuItem } from "../../components/ui";
 import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { useToast } from "../../lib/toast";
@@ -78,6 +78,13 @@ export function SeriesDetail() {
   const asksLang = !adds && !s?.preview && can("requests.create") && account?.kind === "user";
 
   if (isLoading) return <Loading />;
+  if (!(id > 0) || (error instanceof ApiError && error.status === 404))
+    return (
+      <EmptyState title={t("This title isn't in the library")} icon={<BookOpen className="size-6" />}>
+        <p className="mb-3">{t("It may have been removed, or the link is wrong.")}</p>
+        <ButtonLink to="/">{t("Open the library")}</ButtonLink>
+      </EmptyState>
+    );
   if (error || !s) return <ErrorBox error={error ?? t("Series not found")} />;
   const readTarget = readTargetOf(chapters, s.reading?.nextUnread);
   const waiting = asksLang ? waitingChapters(chapters) : 0;

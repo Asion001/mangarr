@@ -213,7 +213,7 @@ export function WorkersPage() {
                     {w.pagesDone}{" " + t("pages ·") + " "}{bytes(w.bytesIn)}{" " + t("in")}</div>
                 </Td>
                 <Td>
-                  <Switch checked={w.enabled} onChange={(v) => update(w, { enabled: v })} />
+                  <Switch checked={w.enabled} onChange={(v) => update(w, { enabled: v })} label={<span className="sr-only">{t("Enabled")}</span>} />
                 </Td>
                 <Td className="text-right">
                   <IconButton title={t("Remove")} onClick={() => setRemoving(w)}>
@@ -421,7 +421,7 @@ function ServerRow({ engine, info, status, routed, onUpdate, limits, onLimits }:
       <Td>
         {limits && (
           <span title={t("Off: this server downloads and processes nothing itself, and chapters wait for a worker")}>
-            <Switch checked={!off} onChange={(v) => onLimits({ maxLocalTasks: v ? 0 : -1 })} />
+            <Switch checked={!off} onChange={(v) => onLimits({ maxLocalTasks: v ? 0 : -1 })} label={<span className="sr-only">{t("Enabled")}</span>} />
           </span>
         )}
       </Td>

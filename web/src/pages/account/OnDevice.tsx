@@ -133,10 +133,10 @@ export function OnDevicePage() {
                 <p className="text-xs text-muted">{t("When the app opens, the next unread chapters of each title on Continue reading are saved here, and removed once read. Not on mobile data when the browser can tell; iPhone and iPad only save while the app is open.")}</p>
               </div>
             )}
-            <label className="flex items-center justify-between gap-3 text-sm">
-              {t("Remove chapters I saved once I've read them")}
-              <Switch checked={removeRead} onChange={setRemoveRead} />
-            </label>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span aria-hidden>{t("Remove chapters I saved once I've read them")}</span>
+              <Switch checked={removeRead} onChange={setRemoveRead} label={<span className="sr-only">{t("Remove chapters I saved once I've read them")}</span>} />
+            </div>
             <p className="text-xs text-muted">{t("Saved chapters are a copy in this browser. iOS can still clear them when the device runs low on space, or if you remove the app from the home screen. Chapters the reader saved ahead are removed after you read them.")}</p>
           </div>
         </Card>

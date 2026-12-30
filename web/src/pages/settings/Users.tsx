@@ -651,6 +651,7 @@ function InviteModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
+      guard={!link}
       title={link ? tr("Invite link") : tr("Create an invite link")}
       footer={
         link ? (
