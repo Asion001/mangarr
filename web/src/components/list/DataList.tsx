@@ -69,7 +69,8 @@ export type DataListProps<T> = {
   bulk?: (selection: Selection) => RowAction[];
   /** pageActions are the page's own, beside the search bar and in a phone's menu */
   pageActions?: RowAction[];
-  coverOf?: (row: T) => number | null | undefined;
+  /** coverOf is the title whose cover stands before the name, or a picture's address */
+  coverOf?: (row: T) => number | string | null | undefined;
   titles?: TitleList;
   /** rowTitle is the title a row belongs to, for the count beside each title */
   rowTitle?: (row: T) => string;
@@ -91,8 +92,9 @@ export type DataListProps<T> = {
 
 export const seriesCover = (id: number) => apiUrl(`/api/v1/series/${id}/cover`);
 
-export function SmallCover({ id, className = "w-7" }: { id?: number | null; className?: string }) {
-  return <Cover src={id ? seriesCover(id) : undefined} alt="" className={clsx("aspect-[2/3] shrink-0 rounded-sm", className)} />;
+/** SmallCover is a title's cover by its id, or a picture by its address. */
+export function SmallCover({ id, className = "w-7" }: { id?: number | string | null; className?: string }) {
+  return <Cover src={typeof id === "string" ? id : id ? seriesCover(id) : undefined} alt="" className={clsx("aspect-[2/3] shrink-0 rounded-sm", className)} />;
 }
 
 /** useFill is how tall a box may be to end at the bottom of the window. */

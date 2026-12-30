@@ -1,99 +1,26 @@
-import { label, t as tr, t } from "../../lib/i18n/core";
+import { t as tr, t } from "../../lib/i18n/core";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Download, Library, Play, RefreshCw, Search, Tags } from "lucide-react";
-import { api, apiUrl, unwrap, type S } from "../../api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Download, Play, RefreshCw } from "lucide-react";
+import { api, unwrap, type S } from "../../api/client";
 import { useProfiles, useRootFolders, useUsers } from "../../api/queries";
 import { LibraryButton, LibraryCards } from "../../components/LibraryPicker";
-import { Cover } from "../../components/Cover";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Spinner, Switch, Table, Td, Th } from "../../components/ui";
-import { date, languageName } from "../../lib/format";
-import { useListParam, useQueryParam } from "../../lib/urlState";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, Loading, PageHeader, Select, Spinner, Switch } from "../../components/ui";
+import { date } from "../../lib/format";
 import { useToast } from "../../lib/toast";
-import { MetadataSearch } from "../series/MetadataSearch";
-import { SourceSearchModal } from "../series/SourceSearch";
+import { ImportEntries } from "./ImportEntries";
 import { formatLabel, statusLabel, statusTone } from "./Imports";
 
-type Entry = S["ImportEntryView"];
 type Options = S["ImportOptions"];
 type Patch = S["ImportEntriesPatch"];
-
-const PAGE = 100;
-
-const states = [
-  { value: "", label: "All" },
-  { value: "ready", label: "Ready" },
-  { value: "review", label: "Needs review" },
-  { value: "extension", label: "Needs extension" },
-  { value: "library", label: "In library" },
-  { value: "imported", label: "Imported" },
-  { value: "failed", label: "Failed" },
-] as const;
-
-const stateTone = (s: string) =>
-  s === "ready" || s === "imported" ? "ok" : s === "review" ? "warn" : s === "extension" ? "info" : s === "failed" ? "err" : s === "library" ? "accent" : "default";
-
-const stateLabel = (s: string) => label(states.find((x) => x.value === s)?.label ?? s);
-
-function howLabel(how: string, score?: number) {
-  switch (how) {
-    case "exact":
-      return t("same source");
-    case "rule":
-      return t("converted link");
-    case "path":
-      return t("link checked");
-    case "title":
-      return t("title {pct}%", { pct: Math.round((score ?? 0) * 100) });
-    case "tracker":
-      return t("tracker id");
-    case "lookup":
-      return t("tracker id (converted)");
-    case "manual":
-      return t("picked");
-  }
-  return how;
-}
 
 /** ImportDetailPage reviews how a backup's manga were matched and runs the import. */
 export function ImportDetailPage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();
   const toast = useToast();
-  const [state, setState] = useListParam("state");
-  const [q, setQ] = useQueryParam("q");
-  const [list, setList] = useListParam("list");
-  const [source, setSource] = useListParam("source");
-  const [progress, setProgress] = useListParam("progress");
-  const [sort, setSort] = useListParam("sort");
-  const [pageStr, setPage] = useListParam("page", "1");
-  const page = Number(pageStr) || 1;
   const imp = useQuery({ queryKey: ["import", id], queryFn: () => unwrap(api.GET("/api/v1/imports/{id}", { params: { path: { id } } })) });
-  const entries = useQuery({
-    queryKey: ["import-entries", id, state, q, list, source, progress, sort, page],
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/v1/imports/{id}/entries", {
-          params: {
-            path: { id },
-            query: {
-              state: (state || undefined) as never,
-              q: q || undefined,
-              list: list || undefined,
-              source: source || undefined,
-              progress: (progress || undefined) as never,
-              sort: (sort || undefined) as never,
-              page,
-              pageSize: PAGE,
-            },
-          },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
-  const [pickSource, setPickSource] = useState<Entry | null>(null);
-  const [pickMeta, setPickMeta] = useState<Entry | null>(null);
   const [confirmRun, setConfirmRun] = useState(false);
   const busy = imp.data?.busy || imp.data?.status === "mapping" || imp.data?.status === "running";
 
@@ -137,15 +64,6 @@ export function ImportDetailPage() {
   const d = imp.data!;
   const counts = d.counts;
   const selectedReady = (counts["selected:ready"] ?? 0) + (counts["selected:library"] ?? 0) + (counts["selected:failed"] ?? 0);
-  const items = entries.data?.items ?? [];
-  const total = entries.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE));
-  const filter = { state: (state || undefined) as never, q: q || undefined, list: list || undefined, source: source || undefined, progress: (progress || undefined) as never };
-  // lists and sources of the import, with counts, for the filter menus
-  const lists = Object.entries(entries.data?.lists ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const sources = Object.entries(entries.data?.sources ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const narrowed = [state && stateLabel(state).toLowerCase(), list, source && (source === "-" ? tr("no source") : source), progress && (progress === "started" ? tr("started") : tr("not started"))].filter(Boolean).join(" · ");
-  const pick = (set: (v: string) => void) => (v: string) => (set(v), setPage("1"));
 
   return (
     <>
@@ -180,140 +98,8 @@ export function ImportDetailPage() {
 
       <OptionsCard imp={d} disabled={busy} onSaved={refresh} />
 
-      <div className="mb-3 mt-5 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1">
-          {states.map((s) => (
-            <Button key={s.value} size="sm" variant={state === s.value ? "primary" : "secondary"} onClick={() => (setState(s.value), setPage("1"))}>
-              {label(s.label)} <span className="opacity-70">{s.value ? (counts[s.value] ?? 0) : (counts.all ?? 0)}</span>
-            </Button>
-          ))}
-        </div>
-      </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {(lists.length > 0 || list) && (
-          <Select aria-label={t("List")} className="w-auto max-w-full" value={list} onChange={(e) => pick(setList)(e.target.value)}>
-            <option value="">{d.format === "requests" ? t("Asked by: anyone") : t("List: any")}</option>
-            {lists.map(([name, n]) => (
-              <option key={name} value={name}>
-                {name} ({n})
-              </option>
-            ))}
-          </Select>
-        )}
-        {(sources.length > 1 || source) && (
-          <Select aria-label={t("Source")} className="w-auto max-w-full" value={source} onChange={(e) => pick(setSource)(e.target.value)}>
-            <option value="">{t("Source: any")}</option>
-            {sources.map(([name, n]) => (
-              <option key={name} value={name}>
-                {name === "-" ? tr("No source") : name} ({n})
-              </option>
-            ))}
-          </Select>
-        )}
-        <Select aria-label={t("Progress")} className="w-auto max-w-full" value={progress} onChange={(e) => pick(setProgress)(e.target.value)}>
-          <option value="">{t("Progress: any")}</option>
-          <option value="started">{t("Started reading")}</option>
-          <option value="none">{t("Not started")}</option>
-        </Select>
-        <Select aria-label={t("Sort")} className="w-auto max-w-full" value={sort} onChange={(e) => pick(setSort)(e.target.value)}>
-          <option value="">{t("Sort: order in the file")}</option>
-          <option value="title">{t("Sort: title A–Z")}</option>
-          <option value="read">{t("Sort: most read")}</option>
-          <option value="recent">{t("Sort: read most recently")}</option>
-          <option value="chapters">{t("Sort: most chapters")}</option>
-        </Select>
-        <div className="relative ml-auto w-full max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted" />
-          <Input className="pl-8" placeholder={t("Filter titles…")} defaultValue={q} onChange={(e) => (setQ(e.target.value), setPage("1"))} />
-        </div>
-      </div>
+      <ImportEntries imp={d} busy={!!busy} patch={patch} />
 
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span>
-          {counts.selected ?? 0}{" " + t("of") + " "}{counts.all ?? 0}{" " + t("selected")}</span>
-        <Button size="sm" disabled={busy} onClick={() => patch({ filter, selected: true })}>{t("Select all") + " "}{narrowed} ({total})
-        </Button>
-        <Button size="sm" disabled={busy} onClick={() => patch({ filter, selected: false })}>{t("Deselect them")}</Button>
-        {(counts.review ?? 0) > 0 && (
-          <Button size="sm" icon={<Check className="size-3.5" />} disabled={busy} onClick={() => patch({ filter: { state: "review" }, accept: true })}>{t("Accept all suggestions")}</Button>
-        )}
-      </div>
-
-      {entries.error && <ErrorBox error={entries.error} />}
-      <Table>
-        <thead>
-          <tr>
-            <Th className="w-8" />
-            <Th>{d.format === "account" ? t("Manga in the account") : d.format === "requests" ? t("Requests") : t("Manga in the backup")}</Th>
-            <Th>{t("Source")}</Th>
-            <Th>{t("Metadata")}</Th>
-            <Th>{t("Status")}</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((e) => (
-            <EntryRow
-              key={e.id}
-              e={e}
-              disabled={busy || e.state === "imported"}
-              onSelect={(v) => patch({ ids: [e.id], selected: v })}
-              onAccept={() => patch({ ids: [e.id], accept: true })}
-              onPickSource={() => setPickSource(e)}
-              onPickMeta={() => setPickMeta(e)}
-            />
-          ))}
-          {items.length === 0 && !entries.isLoading && (
-            <tr>
-              <Td colSpan={5} className="py-6 text-center text-muted">{t("Nothing here.")}</Td>
-            </tr>
-          )}
-        </tbody>
-      </Table>
-      {pages > 1 && (
-        <div className="mt-3 flex items-center justify-center gap-2 text-sm">
-          <Button size="sm" disabled={page <= 1} onClick={() => setPage(String(page - 1))}>{t("Previous")}</Button>
-          <span className="text-muted">
-            {page} / {pages}
-          </span>
-          <Button size="sm" disabled={page >= pages} onClick={() => setPage(String(page + 1))}>{t("Next")}</Button>
-        </div>
-      )}
-
-      {pickSource && (
-        <SourceSearchModal
-          title={t("Source for {title}", { title: pickSource.title })}
-          initialQuery={pickSource.title}
-          onClose={() => setPickSource(null)}
-          onPick={(m, g) => {
-            patch({
-              ids: [pickSource.id],
-              source: { moduleId: g.moduleId, sourceId: g.sourceId, sourceName: g.sourceName, lang: g.lang, url: m.url, title: m.title, thumbnailUrl: m.thumbnailUrl, how: "manual" },
-            });
-            setPickSource(null);
-          }}
-        />
-      )}
-      {pickMeta && (
-        <Modal open title={t("Metadata for {title}", { title: pickMeta.title })} size="lg" onClose={() => setPickMeta(null)}>
-          <MetadataSearch
-            initialQuery={pickMeta.title}
-            onPick={(c) => {
-              patch({ ids: [pickMeta.id], metadata: { moduleId: c.moduleId, provider: c.provider, id: c.id, title: c.title, coverUrl: c.coverUrl, how: "manual" } });
-              setPickMeta(null);
-            }}
-          />
-          {pickMeta.metadata && (
-            <Button
-              className="mt-3"
-              size="sm"
-              onClick={() => {
-                patch({ ids: [pickMeta.id], clearMetadata: true });
-                setPickMeta(null);
-              }}
-            >{t("Add without metadata")}</Button>
-          )}
-        </Modal>
-      )}
       <Confirm
         open={confirmRun}
         title={t("Import {count} manga?", { count: selectedReady })}
@@ -333,108 +119,6 @@ export function ImportDetailPage() {
         }}
       />
     </>
-  );
-}
-
-function EntryRow({
-  e,
-  disabled,
-  onSelect,
-  onAccept,
-  onPickSource,
-  onPickMeta,
-}: {
-  e: Entry;
-  disabled: boolean;
-  onSelect: (v: boolean) => void;
-  onAccept: () => void;
-  onPickSource: () => void;
-  onPickMeta: () => void;
-}) {
-  const src = e.source;
-  // proxied (and resized) by the server: backup links are never hotlinked
-  const thumb = apiUrl(`api/v1/imports/${e.importId}/entries/${e.id}/cover`, { v: src ? `${src.sourceId}:${src.url}` : "" });
-  return (
-    <tr className={`hover:bg-panel-2/60 ${e.selected ? "" : "opacity-70"}`}>
-      <Td className="w-8">
-        <input type="checkbox" aria-label={t("Import {title}", { title: e.title })} checked={e.selected} disabled={disabled} onChange={(ev) => onSelect(ev.target.checked)} />
-      </Td>
-      <Td>
-        <div className="flex items-start gap-3">
-          <Cover src={thumb} alt={e.title} className="aspect-[2/3] w-10 shrink-0" />
-          <div className="min-w-0">
-            <div className="font-medium">{e.title}</div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
-              <span>{e.data.sourceName || e.data.sourceId}</span>
-              {e.chapterCount > 0 && (
-                <span>
-                  · {e.readCount}/{e.chapterCount}{" " + t("read")}</span>
-              )}
-              {e.data.readUpTo && (
-                <span>
-                  · {e.data.readUpTo.chapter >= 0 ? t("reached ch.") + " " + e.data.readUpTo.chapter : t("started")}{e.data.readUpTo.page ? ", " + t("page") + " " + e.data.readUpTo.page : ""}</span>
-              )}
-              {!e.data.favorite && <Badge>{t("history only")}</Badge>}
-              {(e.data.categories ?? []).map((c) => (
-                <Badge key={c}>
-                  <Tags className="mr-1 inline size-3" />
-                  {c}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Td>
-      <Td>
-        {src ? (
-          <div className="text-xs">
-            <div className="font-medium text-fg">{src.sourceName}</div>
-            {src.title && src.title !== e.title && <div className="text-muted">“{src.title}”</div>}
-            <Badge tone={src.how === "title" && (src.score ?? 0) < 0.88 ? "warn" : "default"}>{howLabel(src.how, src.score)}</Badge>
-          </div>
-        ) : e.extension ? (
-          <div className="text-xs text-muted">
-            {e.extension.name} ({languageName(e.extension.lang)}{t(") isn't installed")}</div>
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        )}
-        {e.state !== "imported" && (
-          <div className="mt-1 flex gap-1">
-            <Button size="sm" variant="ghost" disabled={disabled} onClick={onPickSource}>
-              {src ? tr("Change") : tr("Pick source")}
-            </Button>
-            {e.state === "review" && src && (
-              <Button size="sm" variant="ghost" icon={<Check className="size-3.5" />} disabled={disabled} onClick={onAccept}>{t("Accept")}</Button>
-            )}
-          </div>
-        )}
-      </Td>
-      <Td>
-        {e.metadata ? (
-          <div className="text-xs">
-            <div className="font-medium text-fg">{e.metadata.title || e.title}</div>
-            <div className="text-muted">
-              {e.metadata.provider} · {howLabel(e.metadata.how, e.metadata.score)}
-            </div>
-          </div>
-        ) : (
-          <span className="text-xs text-muted">{e.state === "library" ? "—" : tr("from the source")}</span>
-        )}
-        {e.state !== "imported" && e.state !== "library" && (
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={onPickMeta}>
-            {e.metadata ? tr("Change") : tr("Pick")}
-          </Button>
-        )}
-      </Td>
-      <Td>
-        <Badge tone={stateTone(e.state)}>{stateLabel(e.state)}</Badge>
-        {e.message && <div className="mt-1 max-w-xs text-xs text-muted">{e.message}</div>}
-        {e.seriesId && (
-          <Link to={`/series/${e.seriesId}`} className="mt-1 inline-flex items-center gap-1 text-xs text-accent-2 hover:underline">
-            <Library className="size-3" />{" " + t("Open series")}</Link>
-        )}
-      </Td>
-    </tr>
   );
 }
 

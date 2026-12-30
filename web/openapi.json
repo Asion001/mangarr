@@ -5458,6 +5458,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "lastReadAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },

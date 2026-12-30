@@ -42,6 +42,8 @@ type ImportEntryView struct {
 	model.ImportEntry
 	ChapterCount int `json:"chapterCount"`
 	ReadCount    int `json:"readCount"`
+	// LastReadAt is when a chapter was last read, when the backup says.
+	LastReadAt *time.Time `json:"lastReadAt,omitempty"`
 }
 
 type ImportEntriesPage struct {
@@ -233,7 +235,8 @@ func (s *Server) registerImports() {
 				sel := in.Selected == "true"
 				f.Selected = &sel
 			}
-			pageSize := min(max(in.PageSize, 1), 500)
+			// the review page takes a whole import at once, to search and sort it in the browser
+			pageSize := min(max(in.PageSize, 1), 20000)
 			items, total, err := s.app.Imports.Entries(ctx, in.ID, f, in.Page, pageSize)
 			if err != nil {
 				return nil, importError(err)
@@ -241,6 +244,9 @@ func (s *Server) registerImports() {
 			views := make([]ImportEntryView, 0, len(items))
 			for _, e := range items {
 				v := ImportEntryView{ImportEntry: e, ChapterCount: len(e.Data.Chapters), ReadCount: e.Data.ReadCount()}
+				if at := imports.LastRead(e.Data); !at.IsZero() {
+					v.LastReadAt = &at
+				}
 				v.Data.Chapters = nil // can be thousands per manga
 				views = append(views, v)
 			}

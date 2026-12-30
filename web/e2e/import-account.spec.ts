@@ -18,8 +18,8 @@ const entry = {
 };
 
 /** mockImports serves the import pages; it records the account request. */
-async function mockImports(page: Page) {
-  const sent: { body?: any; options?: any } = {};
+async function mockImports(page: Page, entries: object[] = [entry]) {
+  const sent: { body?: any; options?: any; patches: any[] } = { patches: [] };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/auth/status")) return route.fulfill({ json: { authenticated: true, authDisabled: true, account: { kind: "anonymous", id: 0, permissions: ["admin"] } } });
@@ -31,7 +31,11 @@ async function mockImports(page: Page) {
     if (path.endsWith("/imports/accounts"))
       return route.fulfill({ json: [{ moduleId: 3, sourceId: "8010", name: "Senkuro", lang: "ru", field: "Sign-in token", secret: true,
         steps: ["Sign in at senkuro.me in a computer browser.", "Copy the value of access_token and paste it here."] }] });
-    if (path.endsWith("/imports/7/entries")) return route.fulfill({ json: { items: [entry], total: 1, page: 1, pageSize: 50 } });
+    if (path.endsWith("/imports/7/entries") && route.request().method() === "PATCH") {
+      sent.patches.push(route.request().postDataJSON());
+      return route.fulfill({ json: { changed: 1 } });
+    }
+    if (path.endsWith("/imports/7/entries")) return route.fulfill({ json: { items: entries, total: entries.length, page: 1, pageSize: 20000 } });
     if (path.endsWith("/imports/7")) return route.fulfill({ json: account });
     if (path.endsWith("/imports")) return route.fulfill({ json: [] });
     if (path.endsWith("/imports/7/options") && route.request().method() === "PUT") {
@@ -43,6 +47,7 @@ async function mockImports(page: Page) {
         { id: 1, name: "Manga", path: "/library/manga", languages: [], languageFolders: true, restricted: false },
         { id: 2, name: "Webtoons", path: "/library/webtoons", languages: ["en", "ko"], languageFolders: false, restricted: true },
       ] });
+    if (path.endsWith("/settings/sources")) return route.fulfill({ json: { quickSearch: { enabled: false } } });
     return route.fulfill({ json: [] });
   });
   return sent;
@@ -67,7 +72,7 @@ test("reads a site account into an import and shows its lists", async ({ page })
 
   await expect(page.getByRole("columnheader", { name: "Manga in the account" })).toBeVisible();
   await expect(page.getByText("reached ch. 112, page 7")).toBeVisible();
-  await expect(page.getByText("Lists", { exact: true })).toBeVisible();
+  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Import options" }) }).getByText("Lists", { exact: true })).toBeVisible();
   await expect(page.getByText("Search by title when a source can't be matched")).toHaveCount(0);
 });
 
@@ -87,4 +92,30 @@ test("picks the import's library and each list's library from cards", async ({ p
   await pop.getByRole("radio", { name: /Manga/ }).click();
   await expect.poll(() => sent.options?.categories?.["Читаю"]?.rootFolderId).toBe(1);
   await expect(pop).toHaveCount(0);
+});
+
+test("reviews what each manga was matched to", async ({ page }) => {
+  const review = { ...entry, id: 2, position: 1, title: "Paper Cranes", state: "review", selected: false, data: { ...entry.data, readUpTo: undefined, categories: ["Брошено"] }, readCount: 0, source: { ...entry.source, title: "Paper Crane", how: "title", score: 0.8 } };
+  const none = { ...review, id: 3, position: 2, title: "Glass Garden", state: "failed", source: undefined, message: "nothing was found" };
+  const sent = await mockImports(page, [entry, review, none]);
+  await page.goto("/import/7");
+  const main = page.getByRole("main");
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
+  await expect(row("Paper Cranes")).toContainText("title 80%");
+  await expect(row("Glass Garden")).toContainText("nothing was found");
+  await row("Paper Cranes").getByRole("button", { name: "Accept" }).click();
+  await expect.poll(() => sent.patches.at(-1)).toEqual({ ids: [2], accept: true });
+  await row("Berserk").getByRole("switch", { name: "Import Berserk" }).click({ force: true });
+  await expect.poll(() => sent.patches.at(-1)).toEqual({ ids: [1], selected: false });
+
+  await main.getByRole("combobox", { name: "Search" }).fill("status!=ready list=Брошено");
+  await expect(main.getByRole("status")).toHaveText("2 of 3 manga");
+  await main.getByRole("button", { name: "Select all 2" }).click();
+  await page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "Import them" }).click();
+  await expect.poll(() => sent.patches.at(-1)).toEqual({ ids: [2, 3], selected: true });
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+
+  await row("Glass Garden").getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Pick source" }).click();
+  await expect(page.getByRole("dialog", { name: "Source for Glass Garden" })).toBeVisible();
 });

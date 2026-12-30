@@ -7139,6 +7139,8 @@ export interface components {
             id: number;
             /** Format: int64 */
             importId: number;
+            /** Format: date-time */
+            lastReadAt?: string;
             message: string;
             metadata?: components["schemas"]["ImportMetadata"];
             /** Format: int64 */

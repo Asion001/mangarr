@@ -65,9 +65,11 @@ export function Popover({ anchor, onClose, children, className, label, role = "d
       const i = items.indexOf(document.activeElement as HTMLElement);
       items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
     };
-    // a list scrolled under a menu would leave it pointing at another row
+    // a list scrolled under a menu would leave it pointing at another row; a
+    // scroll that ended just before it opened reports late and moves nothing
+    const was = opener?.getBoundingClientRect().top ?? 0;
     const scroll = (e: Event) => {
-      if (role === "menu" && !el?.contains(e.target as Node)) close.current();
+      if (role === "menu" && !el?.contains(e.target as Node) && Math.abs((opener?.getBoundingClientRect().top ?? 0) - was) > 2) close.current();
     };
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("keydown", key);

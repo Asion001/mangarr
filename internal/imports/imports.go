@@ -310,8 +310,8 @@ func reached(m backupimport.BackupManga) float64 {
 	return n
 }
 
-// lastRead is when a chapter of the manga was last read (zero when unknown).
-func lastRead(m backupimport.BackupManga) time.Time {
+// LastRead is when a chapter of the manga was last read (zero when unknown).
+func LastRead(m backupimport.BackupManga) time.Time {
 	var at time.Time
 	for _, c := range m.Chapters {
 		if c.ReadAt != nil && c.ReadAt.After(at) {
@@ -331,7 +331,7 @@ func (f EntryFilter) sort(list []model.ImportEntry) {
 	case "read":
 		cmp = func(a, b *model.ImportEntry) int { return compareDesc(reached(a.Data), reached(b.Data)) }
 	case "recent":
-		cmp = func(a, b *model.ImportEntry) int { return lastRead(b.Data).Compare(lastRead(a.Data)) }
+		cmp = func(a, b *model.ImportEntry) int { return LastRead(b.Data).Compare(LastRead(a.Data)) }
 	case "chapters":
 		cmp = func(a, b *model.ImportEntry) int { return compareDesc(len(a.Data.Chapters), len(b.Data.Chapters)) }
 	default:
