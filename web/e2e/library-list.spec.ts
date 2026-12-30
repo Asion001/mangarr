@@ -73,7 +73,8 @@ test("links and choices from before open as typed filters", async ({ page }) => 
   const seen: URLSearchParams[] = [];
   await mock(page, seen);
   await page.goto("/?filter=missing&genre=Action,Drama&genreMatch=any&root=2&requestedBy=5&sort=size");
-  await expect(search(page)).toHaveValue('downloads=missing genre=Action,Drama by=Alex library="My books"');
+  // people and libraries get their names once those are loaded, so the order can differ
+  await expect.poll(async () => (await search(page).inputValue()).match(/\w+=(?:"[^"]*"|\S)+/g)?.sort()).toEqual(["by=Alex", "downloads=missing", "genre=Action,Drama", 'library="My books"']);
   await expect.poll(last(seen, "sort")).toBe("size");
   await expect.poll(last(seen, "order")).toBe("desc");
   await page.goto("/?list=7");
