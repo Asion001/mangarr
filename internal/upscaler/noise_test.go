@@ -1,6 +1,10 @@
 package upscaler
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 // Real-CUGAN ships the light denoise models only at 2x; asking for one at
 // 3x or 4x crashes the tool, so those scales fall back to a model it has.
@@ -20,5 +24,21 @@ func TestRealCUGANNoiseAtScale(t *testing.T) {
 	w, _ := findEngine("waifu2x-cunet")
 	if got := w.noiseAt(4, 1); got != 1 {
 		t.Errorf("waifu2x 4x noise 1: got %d", got)
+	}
+}
+
+// OpenComic ships one model file per scale and needs its input padded.
+func TestOpenComicArguments(t *testing.T) {
+	r, e, log := fakeTool(t, "exit 0")
+	oc, ok := findEngine("opencomic-fast")
+	if !ok {
+		t.Fatal("no opencomic engine")
+	}
+	e.ModelName, e.Args = oc.ModelName, oc.Args
+	if err := r.Run(context.Background(), e, t.TempDir(), t.TempDir(), 3, 1); err != nil {
+		t.Fatal(err)
+	}
+	if c := calls(t, log); len(c) != 1 || !strings.Contains(c[0], "-n opencomic-ai-upscale-3x-fast-v3 -A 8") {
+		t.Fatalf("calls %q", c)
 	}
 }

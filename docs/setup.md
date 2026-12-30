@@ -699,7 +699,9 @@ threshold (default 1400 px) with waifu2x / Real-CUGAN / Real-ESRGAN.
 2. Pick a model: `realesr-animevideov3` is fastest (good for colour
    webtoons), `waifu2x-cunet` cleans black & white manga well and keeps its
    screentone dots, `realcugan` is sharper but can blur fine screentone into
-   flat gray. A profile can use one model for black & white pages and another
+   flat gray. `opencomic-fast` and `opencomic-balanced` are newer models for
+   black & white manga, offered as a test; balanced has the cleanest lines and
+   is the slower one. They need a GPU. A profile can use one model for black & white pages and another
    for color ones (each page is checked for color): new profiles start with
    `waifu2x-cunet` for black & white and `realesr-animevideov3` for color.
    System → Compare models runs several models on the same pages of a chapter
@@ -849,7 +851,7 @@ Notes:
 A gaming PC makes a good upscaler, and it doesn't need Docker. Each release
 has a `mangarr-worker` zip for Windows (x64), macOS (Apple silicon) and
 Linux (x64): the program, with the waifu2x / Real-CUGAN / Real-ESRGAN
-upscalers in an `upscalers` folder and the native encoders (`avifenc`,
+/ OpenComic upscalers in an `upscalers` folder and the native encoders (`avifenc`,
 `cwebp`, and `cjxl` on Linux) in an `encoders` folder next to it (Windows's
 `avifenc` needs the Visual C++ runtime; without it the worker falls back to
 the slower built-in encoder). The upscalers use the computer's own GPU
@@ -901,7 +903,8 @@ platform, checks it against the `.sha256` published next to it, runs the new
 program once to check it starts and reports the expected build, and only
 then puts it and the zip's `encoders` folder in place of the old ones (kept
 next to them as `mangarr-worker.old` and `encoders.old`) and restarts. The
-`upscalers` folder is left as it is. The status page shows *Updating*
+`upscalers` folder is left as it is, except that the OpenComic models are
+added when it has none. The status page shows *Updating*
 meanwhile and reconnects on its own. If the new build starts three times
 without reaching the server, the old program and encoders are put back and
 that build is not tried again on that machine (`mangarr-worker.skip` next to

@@ -87,6 +87,7 @@ ARG WAIFU2X_VERSION=20250915
 ARG REALCUGAN_VERSION=20220728
 ARG REALESRGAN_RELEASE=v0.2.5.0
 ARG REALESRGAN_VERSION=20220424
+COPY scripts/fetch-opencomic.sh /usr/local/bin/
 RUN set -eux; mkdir -p /opt/upscalers; \
     if [ "$TARGETARCH" != "amd64" ]; then echo "no ncnn upscalers for $TARGETARCH"; exit 0; fi; \
     apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip; \
@@ -98,6 +99,7 @@ RUN set -eux; mkdir -p /opt/upscalers; \
     curl -fsSL -o r.zip "https://github.com/xinntao/Real-ESRGAN/releases/download/${REALESRGAN_RELEASE}/realesrgan-ncnn-vulkan-${REALESRGAN_VERSION}-ubuntu.zip"; \
     mkdir -p /opt/upscalers/realesrgan; unzip -q r.zip -d /opt/upscalers/realesrgan; \
     chmod +x /opt/upscalers/*/*-ncnn-vulkan; \
+    fetch-opencomic.sh linux /opt/upscalers/opencomic; \
     rm -rf /var/lib/apt/lists/* /tmp/*
 
 # ---- slim: server only ------------------------------------------------------------

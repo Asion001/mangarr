@@ -29,13 +29,20 @@ type Engine struct {
 	Tool        string `json:"-"` // folder under ToolsDir
 	Binary      string `json:"-"`
 	ModelDir    string `json:"-"`
-	ModelName   string `json:"-"` // realesrgan -n
+	ModelName   string `json:"-"` // -n of tools with named models; "%d" is the scale
+	// Args are extra arguments the model always needs.
+	Args []string `json:"-"`
 	// Test marks a model that is new here and offered to try out.
 	Test        bool  `json:"test,omitempty"`
 	Scales      []int `json:"scales"`
 	NoiseLevels []int `json:"noiseLevels,omitempty"`
 	// ScaleNoise narrows NoiseLevels at scales that ship fewer models.
 	ScaleNoise map[int][]int `json:"-"`
+}
+
+// modelName is the tool's name for the model at a scale.
+func (e Engine) modelName(scale int) string {
+	return strings.ReplaceAll(e.ModelName, "%d", strconv.Itoa(scale))
 }
 
 // noiseAt is the noise level the engine runs with at a scale: the one asked
@@ -70,6 +77,11 @@ var Catalog = []Engine{
 		Tool: "realesrgan", Binary: "realesrgan-ncnn-vulkan", ModelDir: "models", ModelName: "realesr-animevideov3", Scales: []int{2, 3, 4}},
 	{Name: "realesrgan-x4plus-anime", Description: "Real-ESRGAN x4plus anime – slow, strongest restoration",
 		Tool: "realesrgan", Binary: "realesrgan-ncnn-vulkan", ModelDir: "models", ModelName: "realesrgan-x4plus-anime", Scales: []int{4}},
+	// these take pages whose sides divide by 8, which -A pads for
+	{Name: "opencomic-fast", Description: "OpenComic AI v3 fast – keeps screentone dots and hatching in black & white manga", Test: true,
+		Tool: "opencomic", Binary: "upscayl-bin", ModelDir: "models", ModelName: "opencomic-ai-upscale-%dx-fast-v3", Args: []string{"-A", "8"}, Scales: []int{2, 3, 4}},
+	{Name: "opencomic-balanced", Description: "OpenComic AI v3 balanced – cleanest lines and screentone, slower than fast", Test: true,
+		Tool: "opencomic", Binary: "upscayl-bin", ModelDir: "models", ModelName: "opencomic-ai-upscale-%dx-balanced-v3", Args: []string{"-A", "8"}, Scales: []int{2, 3, 4}},
 }
 
 func findEngine(name string) (Engine, bool) {
@@ -180,10 +192,11 @@ func (r CLIRunner) run(ctx context.Context, e Engine, inDir, outDir string, scal
 	args := []string{"-i", inDir, "-o", outDir, "-s", strconv.Itoa(scale), "-f", "png",
 		"-m", filepath.Join(r.ToolsDir, e.Tool, e.ModelDir)}
 	if e.ModelName != "" {
-		args = append(args, "-n", e.ModelName)
+		args = append(args, "-n", e.modelName(scale))
 	} else if len(e.NoiseLevels) > 0 {
 		args = append(args, "-n", strconv.Itoa(e.noiseAt(scale, noise)))
 	}
+	args = append(args, e.Args...)
 	if device != "" && device != "auto" {
 		args = append(args, "-g", device)
 	}
@@ -293,7 +306,7 @@ func (r CLIRunner) Devices(ctx context.Context) []string {
 		_ = os.Mkdir(out, 0o755)
 		args := []string{"-i", in, "-o", out, "-m", filepath.Join(r.ToolsDir, e.Tool, e.ModelDir), "-s", strconv.Itoa(e.Scales[0])}
 		if e.ModelName != "" {
-			args = append(args, "-n", e.ModelName)
+			args = append(args, "-n", e.modelName(e.Scales[0]))
 		}
 		cmd := exec.CommandContext(ctx, r.bin(e), args...)
 		cmd.Dir = filepath.Join(r.ToolsDir, e.Tool)

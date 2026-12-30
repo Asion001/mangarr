@@ -46,6 +46,8 @@ models unchanged, as the projects publish them:
 | realcugan-ncnn-vulkan, with Real-CUGAN models | MIT | https://github.com/nihui/realcugan-ncnn-vulkan, https://github.com/bilibili/ailab |
 | realesrgan-ncnn-vulkan | MIT | https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan |
 | Real-ESRGAN models | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
+| upscayl-bin (upscayl-ncnn, the fork for OpenComic) | AGPL-3.0 | https://github.com/ollm/upscayl-ncnn, built at https://github.com/ollm/opencomic-ai-bin |
+| OpenComic AI models, © 2025 Oleguer Llopart Mora | CC BY 4.0 | https://github.com/ollm/opencomic-ai-models |
 | ncnn (linked into the upscalers) | BSD-3-Clause | https://github.com/Tencent/ncnn |
 | avifenc (libavif) | BSD-2-Clause | https://github.com/AOMediaCodec/libavif |
 | cwebp (libwebp), worker zips | BSD-3-Clause | https://chromium.googlesource.com/webm/libwebp |

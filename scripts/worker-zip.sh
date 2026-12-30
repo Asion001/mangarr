@@ -58,6 +58,9 @@ fetch() { # url, folder: unzip a release into upscalers/<folder>, without its to
 fetch "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/$WAIFU2X_VERSION/waifu2x-ncnn-vulkan-$WAIFU2X_VERSION-$plat.zip" waifu2x
 fetch "https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/$REALCUGAN_VERSION/realcugan-ncnn-vulkan-$REALCUGAN_VERSION-$cugan.zip" realcugan
 fetch "https://github.com/xinntao/Real-ESRGAN/releases/download/$REALESRGAN_RELEASE/realesrgan-ncnn-vulkan-$REALESRGAN_VERSION-$esr.zip" realesrgan
+./scripts/fetch-opencomic.sh "$goos" "$dir/upscalers/opencomic"
+# upscayl-bin.exe needs the OpenMP library the other tools come with
+[ "$goos" != windows ] || cp "$dir/upscalers/waifu2x/vcomp140.dll" "$dir/upscalers/opencomic/"
 # only the models mangarr offers (internal/upscaler/engines.go)
 rm -rf "$dir/upscalers/waifu2x/models-upconv_7_photo" "$dir/upscalers/realcugan/models-pro" "$dir/upscalers/realcugan/models-nose" \
   "$dir/upscalers/realesrgan/models/realesrgan-x4plus."*
@@ -106,7 +109,7 @@ mangarr worker
    (http://127.0.0.1:8790): enter the server address and the key there.
 
 The upscalers folder holds waifu2x, Real-CUGAN and Real-ESRGAN (ncnn/Vulkan
-builds by nihui and xinntao); the encoders folder holds avifenc (libavif),
+builds by nihui and xinntao) and OpenComic AI (by ollm); the encoders folder holds avifenc (libavif),
 cwebp (libwebp) and on Linux cjxl (libjxl); the onnxruntime folder holds
 ONNX Runtime, which finds moods in pages for soundtracks (the Moods role;
 the model, about 150 MB, is downloaded the first time). Keep the folders

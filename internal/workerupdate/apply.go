@@ -38,7 +38,8 @@ const (
 
 // encoders is the folder of native encoders the zip carries next to the
 // program (scripts/worker-zip.sh), replaced along with it. The upscalers
-// are left as they are: they change rarely and are far larger.
+// are left as they are: they change rarely and are far larger. One that is
+// new is added (newUpscalers).
 const encoders = "encoders"
 
 // ortFolder is the ONNX Runtime folder the zip carries for finding moods in
@@ -47,6 +48,10 @@ const encoders = "encoders"
 // encoders from updates, but never replaced: the running program may have
 // the library loaded.
 const ortFolder = "onnxruntime"
+
+// newUpscalers came to the zip's upscalers folder after workers were
+// already out; they are added when that folder is there without them.
+var newUpscalers = []string{"upscalers/opencomic"}
 
 // maxStarts is how often an updated program may start without connecting
 // before the one it replaced is put back.
@@ -135,20 +140,25 @@ func Apply(ctx context.Context, client *http.Client, o Offer, exe string, curren
 	if err := swap(exe, next, staged, Marker{From: current.String(), To: o.ID()}); err != nil {
 		return err
 	}
-	addRuntime(zr, dir)
+	addMissing(zr, dir, ortFolder)
+	if _, err := os.Stat(filepath.Join(dir, "upscalers")); err == nil {
+		for _, folder := range newUpscalers {
+			addMissing(zr, dir, folder)
+		}
+	}
 	return nil
 }
 
-// addRuntime puts the zip's onnxruntime folder next to the program when
-// there is none yet. It is best effort: without it the worker still runs,
-// it just doesn't offer to find moods.
-func addRuntime(zr *zip.Reader, dir string) {
-	dst := filepath.Join(dir, ortFolder)
+// addMissing puts a folder of the zip next to the program when there is
+// none yet. It is best effort: without it the worker still runs, it just
+// doesn't offer what the folder is for.
+func addMissing(zr *zip.Reader, dir, folder string) {
+	dst := filepath.Join(dir, filepath.FromSlash(folder))
 	if _, err := os.Stat(dst); err == nil || !errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 	staged := dst + newSuffix
-	found, err := extractFolder(zr, ortFolder, staged)
+	found, err := extractFolder(zr, folder, staged)
 	if err != nil || !found || os.Rename(staged, dst) != nil {
 		_ = os.RemoveAll(staged)
 	}
@@ -221,27 +231,26 @@ func extract(zr *zip.Reader, name, dst string) error {
 	return fmt.Errorf("the zip has no %s in it", name)
 }
 
-// extractFolder writes the files of the zip's top-level folder (inside its
-// one top folder, as the release lays it out) into dst, and reports whether
-// it had any.
+// extractFolder writes the files of a folder of the zip (inside its one top
+// folder, as the release lays it out) into dst, folders in it included, and
+// reports whether it had any.
 func extractFolder(zr *zip.Reader, folder, dst string) (bool, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return false, err
 	}
 	found := false
 	for _, zf := range zr.File {
-		parts := strings.Split(zf.Name, "/")
-		if zf.FileInfo().IsDir() || len(parts) != 3 || parts[1] != folder || parts[2] == "" ||
-			parts[2] == "." || parts[2] == ".." || strings.ContainsAny(parts[2], `\:`) {
+		_, inTop, _ := strings.Cut(zf.Name, "/")
+		name, in := strings.CutPrefix(inTop, folder+"/")
+		if zf.FileInfo().IsDir() || !in || strings.ContainsAny(name, `\:`) || !filepath.IsLocal(name) {
 			continue
 		}
-		if !found {
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				return false, err
-			}
-			found = true
+		to := filepath.Join(dst, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return false, err
 		}
-		if err := writeFile(zf, filepath.Join(dst, parts[2])); err != nil {
+		found = true
+		if err := writeFile(zf, to); err != nil {
 			return false, err
 		}
 	}

@@ -101,6 +101,9 @@ func publish(t *testing.T, program []byte, sum string) *httptest.Server {
 		"mangarr-worker-test/mangarr-worker":                        program,
 		"mangarr-worker-test/README.txt":                            []byte("hi"),
 		"mangarr-worker-test/upscalers/waifu2x/waifu2x-ncnn-vulkan": []byte("x"),
+		"mangarr-worker-test/upscalers/opencomic/upscayl-bin":       []byte("new tool"),
+		"mangarr-worker-test/upscalers/opencomic/models/2x.bin":     []byte("model"),
+		"mangarr-worker-test/upscalers/opencomic/../../escaped":     []byte("no"),
 		"mangarr-worker-test/encoders/avifenc":                      []byte("new avifenc"),
 		"mangarr-worker-test/encoders/cwebp":                        []byte("new cwebp"),
 		"mangarr-worker-test/onnxruntime/libonnxruntime.so":         []byte("new ort"),
@@ -202,6 +205,45 @@ func TestApplyKeepsRuntime(t *testing.T) {
 	}
 	if got := strings.Join(encoderFiles(t, exe, "onnxruntime"), ","); got != "libonnxruntime.so=old ort" {
 		t.Errorf("onnxruntime: %s", got)
+	}
+}
+
+// TestApplyAddsNewUpscalers: an upscaler that came after the worker was
+// installed is added to its upscalers folder, and what is there is kept.
+func TestApplyAddsNewUpscalers(t *testing.T) {
+	exe := installed(t)
+	tools := filepath.Join(filepath.Dir(exe), "upscalers")
+	update := func() {
+		t.Helper()
+		srv := publish(t, script("v1.3.0"), "")
+		if err := Apply(context.Background(), srv.Client(), offerFrom(srv), exe, running); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update()
+	if _, err := os.Stat(tools); err == nil {
+		t.Fatal("a worker without an upscalers folder got one")
+	}
+	if err := os.MkdirAll(filepath.Join(tools, "waifu2x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	update()
+	if got, _ := os.ReadFile(filepath.Join(tools, "opencomic", "models", "2x.bin")); string(got) != "model" {
+		t.Errorf("the model is %q", got)
+	}
+	if got := encoderFiles(t, exe, "upscalers/waifu2x"); len(got) != 0 {
+		t.Errorf("waifu2x was changed: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(exe), "escaped")); err == nil {
+		t.Error("a file landed outside its folder")
+	}
+	tool := filepath.Join(tools, "opencomic", "upscayl-bin")
+	if err := os.WriteFile(tool, []byte("mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	update()
+	if got, _ := os.ReadFile(tool); string(got) != "mine" {
+		t.Errorf("the tool there was replaced by %q", got)
 	}
 }
 

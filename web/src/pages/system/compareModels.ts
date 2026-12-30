@@ -5,6 +5,8 @@ const names: Record<string, string> = {
   realcugan: "Real-CUGAN",
   "realesr-animevideov3": "Real-ESRGAN AnimeVideo",
   "realesrgan-x4plus-anime": "Real-ESRGAN x4plus",
+  "opencomic-fast": "OpenComic Fast",
+  "opencomic-balanced": "OpenComic Balanced",
 };
 export const modelLabel = (name: string) => names[name] ?? name;
 
