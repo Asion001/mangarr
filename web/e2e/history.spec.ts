@@ -24,7 +24,7 @@ async function mock(page: Page) {
     if (path.endsWith("/history")) {
       requests.push(url);
       const types = url.searchParams.getAll("eventType").flatMap((v) => v.split(","));
-      const q = url.searchParams.get("q")?.toLowerCase();
+      const q = url.searchParams.get("q")?.toLowerCase().replace(/\S+[=<>]\S+/g, "").trim();
       const found = items.filter((h) => (!types.length || types.includes(h.eventType)) && (!q || h.seriesTitle.toLowerCase().includes(q)));
       return route.fulfill({ json: { items: found, total: found.length, page: 1, pageSize: 50 } });
     }
@@ -35,56 +35,58 @@ async function mock(page: Page) {
   return requests;
 }
 
-test("history reads in plain words, by day", async ({ page }, testInfo) => {
+test("history stands in days and titles, in plain words", async ({ page }, testInfo) => {
   const requests = await mock(page);
   await page.goto("/activity/history");
-  await expect(page.getByRole("heading", { name: "Today", level: 2 })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveCount(2);
-  const row = (title: string) => page.getByRole("row").filter({ hasText: title });
-  await expect(row("Paper Lanterns")).toContainText(/Downloaded.*Chapter 40.*Source A.*Mika.*by request/);
-  await expect(row("Salt and Cedar")).toContainText(/Processed.*24 pages.*Tove.*while reading/);
-  await expect(row("Harbour Nine")).toContainText(/Failed.*The source did not answer.*Not recorded/);
-  await expect(row("Night Ferry")).toContainText(/Removed.*File missing on disk.*Automatic/);
+  const row = (text: string | RegExp) => page.getByRole("row").filter({ hasText: text });
+  await expect(row(/Today.*2 events/)).toBeVisible();
+  await expect(row(/Paper Lanterns.*1 event/)).toBeVisible();
+  await expect(row("Chapter 40")).toContainText(/11:52.*Downloaded.*Chapter 40.*Source A.*Mika.*by request/);
+  await expect(row("Chapter 107")).toContainText(/Processed.*24 pages.*Tove.*while reading/);
+  await expect(row("Chapter 5")).toContainText(/Failed.*The source did not answer.*Not recorded/);
+  await expect(row("Chapter 2")).toContainText(/Removed.*File missing on disk.*Automatic/);
+  // days and titles are put together by the server, on the viewer's clock
+  expect(requests.at(-1)?.searchParams.get("sort")).toBe("-day,title");
+  expect(requests.at(-1)?.searchParams.has("utcOffset")).toBe(true);
   // the steps on the way are left out until asked for
   expect(requests.at(-1)?.searchParams.getAll("skipType").join()).toContain("grabbed");
   await page.screenshot({ path: testInfo.outputPath("history.png") });
-  await page.getByText("Show every step").click();
+  await page.getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Show every step" }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.has("skipType")).toBe(false);
 });
 
-test("history is searched and filtered, and the filters live in the address", async ({ page }) => {
+test("history is searched and filtered by typing, and the text lives in the address", async ({ page }) => {
   const requests = await mock(page);
   await page.goto("/activity/history");
-  await page.getByRole("searchbox", { name: "Search title or chapter" }).fill("salt");
-  await expect(page.getByRole("row")).toHaveCount(2); // the header and one event
+  const search = page.getByRole("combobox", { name: "Search" });
+  await search.fill("salt");
+  await expect(page.getByText("Chapter 107")).toBeVisible();
+  await expect(page.getByText("Chapter 40")).toHaveCount(0);
   await expect(page).toHaveURL(/q=salt/);
-  await page.getByRole("button", { name: "Failed", exact: true }).click();
-  await expect(page.getByText("Nothing matches these filters")).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await page.getByRole("combobox", { name: "Requested by" }).selectOption("Mika");
-  await page.getByRole("combobox", { name: "Time" }).selectOption("Last 7 days");
-  await expect.poll(() => requests.at(-1)?.search).toMatch(/requestedBy=5/);
-  await expect.poll(() => requests.at(-1)?.search).toMatch(/days=7/);
-  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await search.fill("event=found by=mika days<7");
+  // a person is asked for by id, and a step that is named is shown
+  await expect.poll(() => requests.at(-1)?.searchParams.get("q")).toBe("event=found by=5 days<7");
+  expect(requests.at(-1)?.searchParams.has("skipType")).toBe(false);
 });
 
-test("a title's history link shows that title until it is cleared", async ({ page }) => {
+test("older links to history keep working", async ({ page }) => {
   const requests = await mock(page);
-  await page.goto("/activity/history?series=3");
-  await expect.poll(() => requests.at(-1)?.searchParams.get("seriesId")).toBe("3");
-  await page.getByRole("button", { name: "Title: Harbour Nine" }).click();
-  await expect(page).not.toHaveURL(/series=/);
+  await page.goto("/activity/history?event=removed&by=5&days=7&series=3");
+  await expect.poll(() => requests.at(-1)?.searchParams.get("q")).toContain("series=3");
+  const q = requests.at(-1)!.searchParams.get("q")!;
+  expect(q).toContain("event=deleted,cleaned");
+  expect(q).toContain("by=5");
+  expect(q).toContain("days<7");
+  await expect(page.getByRole("combobox", { name: "Search" })).toHaveValue(/series="Harbour Nine"/);
 });
 
-test("on a phone history is cards that fit the screen", async ({ page }, testInfo) => {
+test("on a phone history is rows by day that fit the screen", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(page);
   await page.goto("/activity/history");
-  await expect(page.getByRole("listitem").filter({ hasText: "Paper Lanterns" })).toContainText("Mika, by request");
-  await page.getByRole("combobox", { name: "What happened" }).selectOption("Failed");
-  await expect(page.getByRole("listitem").filter({ hasText: "Paper Lanterns" })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "What happened" }).selectOption("Everything");
-  await expect(page.getByRole("listitem").filter({ hasText: "Paper Lanterns" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: /Paper Lanterns.*Chapter 40/ })).toContainText(/Downloaded/);
   await page.screenshot({ path: testInfo.outputPath("history-phone.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

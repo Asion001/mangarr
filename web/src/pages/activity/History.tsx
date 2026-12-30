@@ -1,229 +1,188 @@
+import { BookOpen, Footprints } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { api, unwrap, type History } from "../../api/client";
 import { useSeriesList } from "../../api/queries";
-import { Badge, Button, EmptyState, ErrorBox, Loading, PageHeader, Select, Switch, Table, Td, Th } from "../../components/ui";
+import { DataList } from "../../components/list/DataList";
+import { Badge, EmptyState } from "../../components/ui";
+import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, dateTime } from "../../lib/format";
 import { getLocale, t } from "../../lib/i18n/core";
-import { how, Requester } from "../../lib/requester";
-import { useListParam, useQueryParam } from "../../lib/urlState";
-import { RequesterSelect, SearchBox, useHistoryFilters } from "./filters";
+import { joinValues, parseQuery, type FilterField } from "../../lib/listQuery";
+import { useListView, type Column, type Grouping } from "../../lib/listView";
+import { how, Requester, requesterName } from "../../lib/requester";
+import { useListParam } from "../../lib/urlState";
+import { useOldFilters } from "../../lib/useOldFilters";
+import { useServerList } from "../../lib/useServerList";
 
-type Tone = "ok" | "warn" | "err" | "info" | "default" | "accent";
-type Sort = "newest" | "oldest" | "series";
+type Tone = "ok" | "warn" | "err" | "info" | "default";
 
-/** What each event is called, and its colour. */
-function eventLabel(event: string): { name: string; tone: Tone } {
-  switch (event) {
-    case "imported": return { name: t("Downloaded"), tone: "ok" };
-    case "upgraded": return { name: t("Upgraded"), tone: "info" };
-    case "failed": return { name: t("Failed"), tone: "err" };
-    case "blocklisted": return { name: t("Blocklisted"), tone: "err" };
-    case "processed": return { name: t("Processed"), tone: "accent" };
-    case "upscaled": return { name: t("Upscaled"), tone: "accent" };
-    case "deleted": return { name: t("Removed"), tone: "warn" };
-    case "cleaned": return { name: t("Cleaned up"), tone: "warn" };
-    case "restored": return { name: t("Restored"), tone: "info" };
-    case "moved": return { name: t("Moved"), tone: "info" };
-    case "renamed": return { name: t("Renamed"), tone: "info" };
-    case "progressRestored": return { name: t("Progress restored"), tone: "ok" };
-    case "unparsed": return { name: t("Number not recognized"), tone: "warn" };
-    case "grabbed": return { name: t("Queued"), tone: "default" };
-    case "readAhead": return { name: t("Read ahead"), tone: "info" };
-    case "found": return { name: t("Found"), tone: "default" };
-  }
-  return { name: event, tone: "default" };
-}
+/** What each event is called, and its color. */
+const events = (): Record<string, { name: string; tone: Tone }> => ({
+  imported: { name: t("Downloaded"), tone: "ok" },
+  upgraded: { name: t("Upgraded"), tone: "info" },
+  failed: { name: t("Failed"), tone: "err" },
+  blocklisted: { name: t("Blocklisted"), tone: "err" },
+  processed: { name: t("Processed"), tone: "info" },
+  upscaled: { name: t("Upscaled"), tone: "info" },
+  deleted: { name: t("Removed"), tone: "warn" },
+  cleaned: { name: t("Cleaned up"), tone: "warn" },
+  restored: { name: t("Restored"), tone: "info" },
+  moved: { name: t("Moved"), tone: "info" },
+  renamed: { name: t("Renamed"), tone: "info" },
+  progressRestored: { name: t("Progress restored"), tone: "ok" },
+  unparsed: { name: t("Number not recognized"), tone: "warn" },
+  grabbed: { name: t("Queued"), tone: "default" },
+  readAhead: { name: t("Read ahead"), tone: "info" },
+  found: { name: t("Found"), tone: "default" },
+});
 
 // the steps on the way to a download; hidden until asked for
 const steps = ["grabbed", "readAhead", "found"];
-const kinds = {
+// what older links call them: ?event=removed
+const kinds: Record<string, string[]> = {
   downloaded: ["imported", "upgraded"],
   failed: ["failed", "blocklisted"],
   processed: ["processed", "upscaled"],
   removed: ["deleted", "cleaned"],
   other: ["restored", "moved", "renamed", "progressRestored", "unparsed"],
 };
-type Kind = keyof typeof kinds;
+
+const eventsCount = (n: number) => (n === 1 ? t("1 event") : t("{count} events", { count: n.toLocaleString() }));
+
+const reason = (h: History) => {
+  const d = h.data ?? {};
+  const known: Record<string, string> = { "file missing on disk": t("File missing on disk"), manual: t("Deleted by hand") };
+  return d.error || (d.reason ? known[d.reason] ?? d.reason : "");
+};
 
 /** details says what matters about an event in words. */
 function details(h: History): string {
   const d = h.data ?? {};
-  const reasons: Record<string, string> = { "file missing on disk": t("File missing on disk"), manual: t("Deleted by hand") };
   const size = Number(d.size) || 0;
   const before = Number(d.sizeOriginal) || 0;
   const processed = h.eventType === "processed" || h.eventType === "upscaled";
   return [
-    d.error,
-    d.reason && (reasons[d.reason] ?? d.reason),
+    reason(h),
     d.source,
     d.scanlator,
-    d.from && d.to ? `${d.from} → ${d.to}` : "",
+    d.from && d.to ? t("{from} to {to}", { from: d.from, to: d.to }) : "",
     processed && Number(d.pages) > 0 ? t("{count} pages", { count: d.pages }) : "",
-    processed && before > 0 && size > 0 && before !== size ? `${bytes(before)} → ${bytes(size)}` : "",
-  ].filter(Boolean).join(" · ");
+    processed && before > 0 && size > 0 && before !== size ? t("{from} to {to}", { from: bytes(before), to: bytes(size) }) : size > 0 ? bytes(size) : "",
+  ].filter(Boolean).join(", ");
 }
 
-/** days groups rows that follow each other by their day. */
-function days(items: History[]) {
-  const today = new Date().toDateString();
-  const out: { key: string; name: string; items: History[] }[] = [];
-  for (const h of items) {
-    const at = new Date(h.createdAt);
-    const key = at.toDateString();
-    const last = out.at(-1);
-    if (last?.key === key) last.items.push(h);
-    else {
-      const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric" as const;
-      out.push({ key, items: [h], name: key === today ? t("Today") : at.toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long", year }) });
-    }
-  }
-  return out;
+/** dayName is an event's day: "Today", "Yesterday", "Monday, 21 December". */
+function dayName(iso: string): string {
+  const at = new Date(iso);
+  const today = new Date();
+  if (at.toDateString() === today.toDateString()) return t("Today");
+  if (at.toDateString() === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString()) return t("Yesterday");
+  const year = at.getFullYear() === today.getFullYear() ? undefined : "numeric" as const;
+  return at.toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long", year });
 }
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
 
 export function HistoryPage() {
-  const [pageParam, setPageParam] = useListParam("page", "1");
-  const [q, setQ] = useQueryParam("q");
-  const [kindParam, setKind] = useListParam("event");
-  const [by, setBy] = useListParam("by");
-  const [since, setSince] = useListParam("days");
-  const [stepsParam, setSteps] = useListParam("steps");
-  // one title's history, from the link on its page
-  const [seriesParam, setSeries] = useListParam("series");
-  const [sortParam, setSort] = useListParam("sort", "newest");
-  const page = Math.max(1, Number(pageParam) || 1);
-  const seriesId = Number(seriesParam) || undefined;
-  const sort: Sort = sortParam === "oldest" || sortParam === "series" ? sortParam : "newest";
-  const kind = kindParam in kinds ? (kindParam as Kind) : undefined;
-  const everyStep = stepsParam === "all";
-  const change = (set: (v: string) => void) => (v: string) => (set(v), setPageParam("1"));
-  const { data: filters } = useHistoryFilters();
+  const { data: known } = useQuery({ queryKey: ["history", "filters"], queryFn: () => unwrap(api.GET("/api/v1/history/filters")) });
   const { data: series } = useSeriesList();
-  const query = {
-    page, pageSize: 50, sort, seriesId, q: q || undefined, requestedBy: by || undefined, days: Number(since) || undefined,
-    eventType: kind && kinds[kind], skipType: everyStep || kind ? undefined : steps,
-  };
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["history", query],
-    queryFn: () => unwrap(api.GET("/api/v1/history", { params: { query } })),
-    placeholderData: (prev) => prev,
-  });
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const filtered = !!(q || kind || by || since || seriesId);
-  const clear = () => [setQ, setKind, setBy, setSince, setSeries].forEach((set) => change(set)(""));
-  const kindNames: [Kind | "", string][] = [["", t("Everything")], ["downloaded", t("Downloaded")], ["failed", t("Failed")], ["processed", t("Processed")], ["removed", t("Removed")], ["other", t("Other")]];
-  // by title the rows of one day are not together, so each shows its date
-  const groups = data ? (sort === "series" ? [{ key: "all", name: "", items: data.items }] : days(data.items)) : [];
-  const when = (h: History) => (sort === "series" ? dateTime(h.createdAt) : new Date(h.createdAt).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }));
+  const [stepsParam, setSteps] = useListParam("steps");
+  const names = events();
+  const eventOf = (h: History) => names[h.eventType] ?? { name: h.eventType, tone: "default" as const };
+  const hows = [
+    { value: "manual", label: t("By hand") },
+    { value: "reading", label: t("While reading") },
+    { value: "request", label: t("By request") },
+    { value: "apikey", label: t("API key") },
+    { value: "auto", label: t("Automatic") },
+  ];
+  const text = (key: string) => (h: History) => h.data?.[key] ?? "";
+  const size = (key: string) => (h: History) => (Number(h.data?.[key]) > 0 ? bytes(Number(h.data?.[key])) : "");
   const seriesName = (h: History) => h.seriesTitle || t("Removed title");
-  const what = (h: History) => (h.chapter ? t("Chapter {n}", { n: h.chapter }) : h.sourceTitle);
+  const chapter = (h: History) => (h.chapter ? t("Chapter {n}", { n: h.chapter }) : h.sourceTitle);
+
+  const filters: FilterField<History>[] = [
+    { key: "event", label: t("What happened"), kind: "choice", options: Object.entries(names).map(([value, e]) => ({ value, label: e.name })) },
+    { key: "days", label: t("Days ago"), kind: "days", hint: "<7" },
+    { key: "by", label: t("Requested by"), kind: "choice", options: (known?.requesters ?? []).map((o) => ({ value: requesterName(o.by), label: requesterName(o.by), send: o.value })) },
+    { key: "source", label: t("Source"), kind: "choice", options: (known?.sources ?? []).map((o) => ({ value: o.value, label: o.name })) },
+    { key: "title", label: t("Title"), kind: "text" },
+    { key: "chapter", label: t("Chapter"), kind: "number", hint: ">24 <35" },
+    { key: "size", label: t("Size"), kind: "size", hint: ">20mb" },
+    { key: "how", label: t("How it was requested"), kind: "choice", options: hows },
+    { key: "upscaled", label: t("Upscaled"), kind: "choice", options: [{ value: "yes", label: t("Yes") }, { value: "no", label: t("No") }] },
+    { key: "scanlator", label: t("Scanlator"), kind: "text" },
+    { key: "error", label: t("Error"), kind: "text" },
+    { key: "series", label: t("One title"), kind: "choice", options: (series ?? []).map((s) => ({ value: s.title, label: s.title, send: String(s.id) })) },
+  ];
+  useOldFilters(["event", "by", "days", "series"], (name, value) => {
+    if (name === "event") return ["event", joinValues(kinds[value] ?? value.split(",").filter(Boolean), false)];
+    if (name === "days") return ["days", value ? [`<${value}`] : []];
+    // a name when it means this one alone; two editions can share it
+    if (name === "series") {
+      if (!series) return undefined;
+      const title = series.find((s) => String(s.id) === value)?.title;
+      return ["series", joinValues([title && series.filter((s) => s.title === title).length === 1 ? title : value], false)];
+    }
+    if (!known) return undefined;
+    const who = known.requesters?.find((o) => o.value === value);
+    return ["by", joinValues([who ? requesterName(who.by) : value].filter(Boolean), false)];
+  });
+
+  // the title column steps aside while rows stand under their titles
+  const columns: Column<History>[] = [
+    { id: "time", label: t("Time"), text: (h) => clock(h.createdAt), cell: (h) => <time dateTime={h.createdAt} title={dateTime(h.createdAt)} className="whitespace-nowrap font-normal text-muted">{byDay ? clock(h.createdAt) : dateTime(h.createdAt)}</time>, sort: "server", desc: true },
+    { id: "event", label: t("What happened"), text: (h) => eventOf(h).name, cell: (h) => <Badge tone={eventOf(h).tone}>{eventOf(h).name}</Badge>, sort: "server", badge: true, className: "whitespace-nowrap" },
+    { id: "title", label: t("Title"), text: seriesName, sort: "server", className: "max-w-xs truncate" },
+    { id: "chapter", label: t("Chapter"), text: chapter, sort: "server", className: "text-fg" },
+    { id: "details", label: t("Details"), text: details, cell: (h) => <span className="line-clamp-2 max-w-md break-words" title={details(h)}>{details(h)}</span>, tone: (h) => (h.eventType === "failed" ? "text-err" : undefined) },
+    { id: "by", label: t("Requested by"), text: (h) => requesterName(h.requestedBy), cell: (h) => <><Requester by={h.requestedBy} />{how(h.requestedBy) && <span className="block text-xs text-muted">{how(h.requestedBy)}</span>}</>, sort: "server", className: "whitespace-nowrap" },
+    { id: "how", label: t("How it was requested"), text: (h) => hows.find((x) => x.value === h.requestedBy?.via)?.label ?? "", sort: "server", className: "whitespace-nowrap" },
+    { id: "release", label: t("Release name"), text: (h) => h.sourceTitle, sort: "server", className: "max-w-xs truncate" },
+    { id: "source", label: t("Source"), text: text("source"), sort: "server", className: "whitespace-nowrap" },
+    { id: "scanlator", label: t("Scanlator"), text: text("scanlator"), sort: "server" },
+    { id: "size", label: t("Size"), text: size("size"), sort: "server", desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "sizeoriginal", label: t("Size as downloaded"), text: size("sizeOriginal"), sort: "server", desc: true, right: true, className: "whitespace-nowrap" },
+    { id: "pages", label: t("Pages"), text: text("pages"), sort: "server", desc: true, right: true },
+    { id: "upscaled", label: t("Upscaled"), text: (h) => (h.eventType === "upscaled" || h.data?.upscaled === "true" ? t("Yes") : ""), sort: "server", desc: true },
+    { id: "file", label: t("File"), text: text("path"), sort: "server", className: "max-w-md break-all text-xs" },
+    { id: "error", label: t("Error"), text: reason, sort: "server", className: "max-w-md text-xs text-err", tone: () => "text-err" },
+  ];
+  const groupings: Grouping<History>[] = [
+    { id: "day", label: t("Day"), key: (h) => new Date(h.createdAt).toDateString(), head: (h) => dayName(h.createdAt), desc: true },
+    { id: "title", label: t("Title"), key: (h) => String(h.seriesId), head: seriesName, coverOf: (h) => h.seriesId },
+    { id: "event", label: t("What happened"), key: (h) => h.eventType, head: (h) => eventOf(h).name },
+    { id: "by", label: t("Requested by"), key: (h) => requesterName(h.requestedBy), head: (h) => requesterName(h.requestedBy) },
+    { id: "source", label: t("Source"), key: text("source"), head: (h) => h.data?.source || t("No source") },
+  ];
+  const view = useListView({ id: "history", columns, shown: ["event", "title", "chapter", "details", "by"], phoneShown: ["event", "chapter", "details", "by"], groupings, group: ["day", "title"], phoneGroup: ["day"], usual: "-time" });
+  const byDay = view.groups.some((g) => g.id === "day");
+
+  const everyStep = stepsParam === "all";
+  const asksForEvents = parseQuery(view.text, filters).rules.some((r) => r.key === "event");
+  const skipType = everyStep || asksForEvents ? undefined : steps;
+  const source = useServerList<History>(view, {
+    queryKey: ["history", everyStep, asksForEvents],
+    load: (s) => unwrap(api.GET("/api/v1/history", { params: { query: { ...s, skipType, utcOffset: -new Date().getTimezoneOffset() } } })),
+    keys: async () => [],
+    filters,
+  });
+  useDocumentTitle(t("History"));
+
   return (
-    <>
-      <PageHeader title={t("History")} subtitle={t("What was downloaded, processed and removed")} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchBox value={q} onChange={change(setQ)} />
-        <Select className="min-w-0 flex-1 sm:hidden" aria-label={t("What happened")} value={kind ?? ""} onChange={(e) => change(setKind)(e.target.value)}>
-          {kindNames.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </Select>
-        <RequesterSelect options={filters?.requesters} value={by} onChange={change(setBy)} />
-        <Select className="hidden sm:block sm:w-auto" aria-label={t("Time")} value={since} onChange={(e) => change(setSince)(e.target.value)}>
-          <option value="">{t("Any time")}</option>
-          <option value="1">{t("Last 24 hours")}</option>
-          <option value="7">{t("Last 7 days")}</option>
-          <option value="30">{t("Last 30 days")}</option>
-          <option value="365">{t("Last year")}</option>
-        </Select>
-        <Select className="hidden sm:block sm:w-auto" aria-label={t("Sort")} value={sort} onChange={(e) => change(setSort)(e.target.value)}>
-          <option value="newest">{t("Newest first")}</option>
-          <option value="oldest">{t("Oldest first")}</option>
-          <option value="series">{t("By title")}</option>
-        </Select>
-        <span className="hidden sm:flex sm:items-center"><Switch checked={everyStep} onChange={(on) => change(setSteps)(on ? "all" : "")} label={t("Show every step")} /></span>
-      </div>
-      <div className={`mb-4 flex-wrap gap-2 ${seriesId ? "flex" : "hidden sm:flex"}`}>
-        {kindNames.map(([value, name]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={(kind ?? "") === value}
-            onClick={() => change(setKind)(value)}
-            className={`hidden rounded-full border px-3 py-1 text-xs sm:block ${(kind ?? "") === value ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg"}`}
-          >{name}</button>
-        ))}
-        {seriesId && (
-          <button type="button" onClick={() => change(setSeries)("")} title={t("Show every title")} className="rounded-full border border-accent bg-accent/15 px-3 py-1 text-xs text-fg">
-            {t("Title: {name}", { name: series?.find((s) => s.id === seriesId)?.title ?? `#${seriesId}` })} ×
-          </button>
-        )}
-      </div>
-      {isLoading && <Loading />}
-      {error && <ErrorBox error={error} />}
-      {data && data.total === 0 && (
-        <EmptyState title={filtered ? t("Nothing matches these filters") : t("Nothing happened yet")}>
-          {filtered && <Button size="sm" onClick={clear}>{t("Clear filters")}</Button>}
-        </EmptyState>
-      )}
-      {groups.map((group) => (
-        <section key={group.key} className="mb-5">
-          {group.name && <h2 className="mb-2 text-sm font-semibold">{group.name}</h2>}
-          <ul className="flex flex-col gap-2 md:hidden">
-            {group.items.map((h) => (
-              <li key={h.id} className="rounded-lg border border-border bg-panel p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <Link to={`/series/${h.seriesId}`} className="block truncate font-medium hover:text-accent-2">{seriesName(h)}</Link>
-                    <div className="truncate text-sm text-muted">{what(h)}</div>
-                  </div>
-                  <span className="shrink-0 text-sm text-muted">{when(h)}</span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                  <Badge tone={eventLabel(h.eventType).tone}>{eventLabel(h.eventType).name}</Badge>
-                  <span className="min-w-0 break-words"><Requester by={h.requestedBy} />{how(h.requestedBy) && `, ${how(h.requestedBy)}`}{details(h) && ` · ${details(h)}`}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden md:block">
-            <Table className="[&>table]:min-w-[52rem] [&>table]:table-fixed">
-              <thead>
-                <tr>
-                  <Th className={sort === "series" ? "w-[17%]" : "w-[10%]"}>{t("Time")}</Th>
-                  <Th className="w-[17%]">{t("What happened")}</Th>
-                  <Th>{t("Title")}</Th>
-                  <Th className="w-[27%]">{t("Details")}</Th>
-                  <Th className="w-[17%]">{t("Requested by")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {group.items.map((h) => (
-                  <tr key={h.id}>
-                    <Td className="text-muted"><time dateTime={h.createdAt} title={dateTime(h.createdAt)}>{when(h)}</time></Td>
-                    <Td><Badge tone={eventLabel(h.eventType).tone}>{eventLabel(h.eventType).name}</Badge></Td>
-                    <Td>
-                      <Link to={`/series/${h.seriesId}`} className="font-medium hover:text-accent-2">{seriesName(h)}</Link>
-                      <div className="truncate text-muted" title={h.sourceTitle || undefined}>{what(h)}</div>
-                    </Td>
-                    <Td className={`break-words ${h.eventType === "failed" ? "text-fg" : "text-muted"}`}><span className="line-clamp-3" title={details(h)}>{details(h)}</span></Td>
-                    <Td>
-                      <Requester by={h.requestedBy} />
-                      {how(h.requestedBy) && <div className="text-xs text-muted">{how(h.requestedBy)}</div>}
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </section>
-      ))}
-      {data && pages > 1 && (
-        <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-          <Button size="sm" disabled={page <= 1} onClick={() => setPageParam(String(page - 1))}>{t("Previous")}</Button>
-          <span className="text-muted">
-            {page} / {pages}
-          </span>
-          <Button size="sm" disabled={page >= pages} onClick={() => setPageParam(String(page + 1))}>{t("Next")}</Button>
-        </div>
-      )}
-    </>
+    <DataList
+      view={view}
+      source={source}
+      rowKey={(h) => String(h.id)}
+      seriesName={seriesName}
+      coverOf={(h) => h.seriesId}
+      label={t("History")}
+      count={eventsCount}
+      filters={filters}
+      placeholder={view.phone ? t("Find a title or chapter") : t("Search, or type a filter like {example}", { example: "event=failed days<7" })}
+      actions={(h) => (h.seriesId ? [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${h.seriesId}` }] : [])}
+      pageActions={[{ label: everyStep ? t("Hide the steps in between") : t("Show every step"), icon: <Footprints />, run: () => setSteps(everyStep ? "" : "all") }]}
+      empty={<EmptyState title={t("Nothing happened yet")} />}
+    />
   );
 }

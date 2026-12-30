@@ -55,5 +55,36 @@ func TestListFiltersAndSorts(t *testing.T) {
 		assertFirst(Query{Sort: "series"}, alpha.ID)
 		assertFirst(Query{Sort: "event"}, zulu.ID)
 		assertFirst(Query{SeriesID: alpha.ID}, alpha.ID)
+
+		// typed filters and column sorts, with details older events don't have
+		if err := Record(ctx, d, alpha.ID, nil, model.HistoryUpscaled, "", map[string]string{"source": "Harbor Manga", "size": "31457280", "sizeOriginal": "41457280", "pages": "24", "upscaled": "true", "path": "a.cbz"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.NewUpdate().TableExpr("history").Set("created_at = ?", now.AddDate(0, 0, -3)).Where("event_type = ?", model.HistoryFailed).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for search, want := range map[string]int{
+			"": 3, "event=imported,failed": 2, "size>20mb": 1, "size<20mb": 0, "source=\"harbor manga\"": 1, "upscaled=yes": 1, "upscaled!=yes": 2,
+			"title=alp": 2, "days<2": 2, "days>2 zulu": 1, "release=zulu": 1, "by=auto": 3, "by=unknown": 0, "pages=24": 1,
+		} {
+			page, err := List(ctx, d, Query{Search: search})
+			if err != nil {
+				t.Fatalf("%q: %v", search, err)
+			}
+			if page.Total != want || page.All != 3 {
+				t.Errorf("%q finds %d of %d, want %d of 3", search, page.Total, page.All, want)
+			}
+		}
+		for name := range columns {
+			if _, err := List(ctx, d, Query{Sort: "-" + name + ",time"}); err != nil {
+				t.Errorf("sort by %s: %v", name, err)
+			}
+		}
+		assertFirst(Query{Sort: "-day,title,-time", UTCOffset: 120}, alpha.ID)
+		assertFirst(Query{Sort: "day,title", UTCOffset: -300}, zulu.ID)
+		assertFirst(Query{Sort: "-size"}, alpha.ID)
+		if names, err := Sources(ctx, d); err != nil || len(names) != 1 || names[0] != "Harbor Manga" {
+			t.Errorf("sources = %v, %v", names, err)
+		}
 	})
 }

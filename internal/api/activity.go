@@ -28,6 +28,7 @@ type WantedItem struct {
 type WantedPage struct {
 	Items    []WantedItem `json:"items"`
 	Total    int          `json:"total"`
+	All      int          `json:"all" doc:"Wanted chapters without the search"`
 	Page     int          `json:"page"`
 	PageSize int          `json:"pageSize"`
 }
@@ -301,18 +302,19 @@ func (s *Server) registerActivity() {
 			ChapterID   int64    `query:"chapterId"`
 			EventType   []string `query:"eventType,explode" doc:"Only these events (repeat the parameter or separate with commas)"`
 			SkipType    []string `query:"skipType,explode" doc:"Leave these events out"`
-			Query       string   `query:"q" doc:"Words from the series' names, or chapter numbers"`
+			Query       string   `query:"q" maxLength:"2000" doc:"Words from the series' names, chapter numbers, and filters like event=failed days<7"`
 			RequestedBy string   `query:"requestedBy" maxLength:"20" doc:"A user id, or auto, apikey, admin or unknown"`
 			Days        int      `query:"days" minimum:"0" maximum:"36500" doc:"Only the last days; 0 = any time"`
-			Sort        string   `query:"sort" default:"newest" enum:"newest,oldest,series,event"`
+			Sort        string   `query:"sort" default:"newest" maxLength:"200" doc:"newest, oldest, series, event, or columns separated by commas, - for descending"`
+			UTCOffset   int      `query:"utcOffset" minimum:"-900" maximum:"900" doc:"Minutes the viewer's clock is ahead of UTC, for sorting by day"`
 			Page        int      `query:"page" default:"1"`
 			PageSize    int      `query:"pageSize" default:"50"`
 		}) (*struct{ Body *history.Page }, error) {
-			if !maySeeRequester(ctx, in.RequestedBy) {
+			if !maySeeRequester(ctx, in.RequestedBy) || !maySeeRequesters(ctx, history.TypedRequesters(in.Query)) {
 				return nil, huma.Error403Forbidden("you can only look for your own")
 			}
 			q := history.Query{SeriesID: in.SeriesID, ChapterID: in.ChapterID, EventTypes: splitList(in.EventType), SkipTypes: splitList(in.SkipType),
-				Search: in.Query, RequestedBy: in.RequestedBy, Sort: in.Sort, Page: in.Page, PageSize: in.PageSize}
+				Search: in.Query, RequestedBy: in.RequestedBy, Sort: in.Sort, UTCOffset: in.UTCOffset, Page: in.Page, PageSize: in.PageSize}
 			if in.Days > 0 {
 				q.Since = time.Now().UTC().Add(-time.Duration(in.Days) * 24 * time.Hour)
 			}
@@ -335,13 +337,20 @@ func (s *Server) registerActivity() {
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "history-filters", Method: http.MethodGet, Path: "/api/v1/history/filters", Tags: tags,
-		Summary: "The people history can be filtered by"},
+		Summary: "The people and catalogs history can be filtered by"},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body ActivityFilters }, error) {
 			by, err := history.Requesters(ctx, s.app.DB)
 			if err != nil {
 				return nil, toHTTPError(err)
 			}
 			out := ActivityFilters{Sources: []downloads.QueueSource{}}
+			names, err := history.Sources(ctx, s.app.DB)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			for _, name := range names {
+				out.Sources = append(out.Sources, downloads.QueueSource{Value: name, Name: name})
+			}
 			if out.Requesters, err = s.requesterOptions(ctx, by); err != nil {
 				return nil, toHTTPError(err)
 			}
@@ -371,34 +380,7 @@ func (s *Server) registerActivity() {
 			return nil, toHTTPError(err)
 		})
 
-	huma.Register(s.api, huma.Operation{OperationID: "wanted-missing", Method: http.MethodGet, Path: "/api/v1/wanted/missing", Tags: tags,
-		Summary: "Monitored chapters of monitored series without a file"},
-		func(ctx context.Context, in *struct {
-			Page     int `query:"page" default:"1"`
-			PageSize int `query:"pageSize" default:"50"`
-		}) (*struct{ Body WantedPage }, error) {
-			if in.Page < 1 {
-				in.Page = 1
-			}
-			if in.PageSize <= 0 || in.PageSize > 500 {
-				in.PageSize = 50
-			}
-			var items []WantedItem
-			q := s.app.DB.NewSelect().TableExpr("chapters AS c").
-				ColumnExpr("c.*, s.title AS series_title").
-				ColumnExpr("(SELECT COUNT(*) FROM chapter_releases r WHERE r.chapter_id = c.id AND r.removed = ?) AS releases", false).
-				Join("JOIN series AS s ON s.id = c.series_id").
-				Where("s.monitored = ? AND c.monitored = ? AND c.file_id IS NULL AND c.state <> ?", true, true, model.ChapterCleaned)
-			total, err := q.Count(ctx)
-			if err != nil {
-				return nil, toHTTPError(err)
-			}
-			err = q.OrderExpr("c.release_date DESC NULLS LAST, c.id DESC").Limit(int64(in.PageSize)).Offset(int64((in.Page-1)*in.PageSize)).Scan(ctx, &items)
-			if items == nil {
-				items = []WantedItem{}
-			}
-			return &struct{ Body WantedPage }{WantedPage{Items: items, Total: int(total), Page: in.Page, PageSize: in.PageSize}}, toHTTPError(err)
-		})
+	s.registerWanted(tags)
 
 	huma.Register(s.api, huma.Operation{OperationID: "calendar", Method: http.MethodGet, Path: "/api/v1/calendar", Tags: tags,
 		Summary: "Chapters released in a date range (by source upload date)"},

@@ -903,7 +903,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The people history can be filtered by */
+        /** The people and catalogs history can be filtered by */
         get: operations["history-filters"];
         put?: never;
         post?: never;
@@ -5183,6 +5183,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wanted/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ids of every wanted chapter a search finds, to select all of them */
+        get: operations["wanted-keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wanted/missing": {
         parameters: {
             query?: never;
@@ -5192,6 +5209,23 @@ export interface paths {
         };
         /** Monitored chapters of monitored series without a file */
         get: operations["wanted-missing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wanted/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The titles with wanted chapters a search finds, the newest chapter first */
+        get: operations["wanted-titles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8081,6 +8115,11 @@ export interface components {
             languages: string[];
         };
         Page: {
+            /**
+             * Format: int64
+             * @description Events without the search
+             */
+            all: number;
             items: components["schemas"]["HistoryItem"][];
             /** Format: int64 */
             page: number;
@@ -10586,7 +10625,18 @@ export interface components {
             updatedAt: string;
             volume: string;
         };
+        WantedKey: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            seriesId: number;
+        };
         WantedPage: {
+            /**
+             * Format: int64
+             * @description Wanted chapters without the search
+             */
+            all: number;
             items: components["schemas"]["WantedItem"][];
             /** Format: int64 */
             page: number;
@@ -10594,6 +10644,23 @@ export interface components {
             pageSize: number;
             /** Format: int64 */
             total: number;
+        };
+        WantedTitle: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Chapters no source has
+             */
+            noSource: number;
+            /**
+             * Format: date-time
+             * @description When the newest came out
+             */
+            releaseDate?: string;
+            /** Format: int64 */
+            seriesId: number;
+            title: string;
         };
         WatchLink: {
             /** @enum {string} */
@@ -12787,13 +12854,16 @@ export interface operations {
                 eventType?: string[];
                 /** @description Leave these events out */
                 skipType?: string[];
-                /** @description Words from the series' names, or chapter numbers */
+                /** @description Words from the series' names, chapter numbers, and filters like event=failed days<7 */
                 q?: string;
                 /** @description A user id, or auto, apikey, admin or unknown */
                 requestedBy?: string;
                 /** @description Only the last days; 0 = any time */
                 days?: number;
-                sort?: "newest" | "oldest" | "series" | "event";
+                /** @description newest, oldest, series, event, or columns separated by commas, - for descending */
+                sort?: string;
+                /** @description Minutes the viewer's clock is ahead of UTC, for sorting by day */
+                utcOffset?: number;
                 page?: number;
                 pageSize?: number;
             };
@@ -22867,9 +22937,47 @@ export interface operations {
             };
         };
     };
+    "wanted-keys": {
+        parameters: {
+            query?: {
+                seriesId?: number;
+                /** @description Words from the series' names, chapter numbers, and filters like releases=0 chapter>24 */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedKey"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "wanted-missing": {
         parameters: {
             query?: {
+                seriesId?: number;
+                /** @description Words from the series' names, chapter numbers, and filters like releases=0 chapter>24 */
+                q?: string;
+                /** @description Columns to order by, separated by commas, - for descending */
+                sort?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -22886,6 +22994,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WantedPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "wanted-titles": {
+        parameters: {
+            query?: {
+                seriesId?: number;
+                /** @description Words from the series' names, chapter numbers, and filters like releases=0 chapter>24 */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedTitle"][];
                 };
             };
             /** @description Error */

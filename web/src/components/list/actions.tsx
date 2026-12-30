@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import clsx from "clsx";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { t } from "../../lib/i18n/core";
-import { Button, IconButton, sheetRow } from "../ui";
+import { Button, ButtonLink, buttonClass, IconButton, sheetRow } from "../ui";
 
 /** RowAction is something to do with a row, a title or a selection, drawn as a button, in a menu or in a phone's sheet. */
 export type RowAction = {
@@ -17,6 +17,8 @@ export type RowAction = {
   danger?: boolean;
   /** main actions are buttons of their own; the others wait in the menu */
   main?: boolean;
+  /** primary is the one thing a page is for, in the accent color */
+  primary?: boolean;
   disabled?: boolean;
   /** items make it a menu */
   items?: RowAction[];
@@ -122,7 +124,7 @@ export function ActionButton({ action: a, size = "sm", className, variant }: { a
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   className = clsx("[&_svg]:size-4 [&_svg]:shrink-0", className);
-  const look = variant ?? (a.danger ? "danger" : "secondary");
+  const look = variant ?? (a.danger ? "danger" : a.primary ? "primary" : "secondary");
   if (a.items) {
     return (
       <span ref={wrap} className={clsx("inline-flex", className?.includes("flex-1") && "flex-1")}>
@@ -131,9 +133,8 @@ export function ActionButton({ action: a, size = "sm", className, variant }: { a
       </span>
     );
   }
-  const cls = clsx("inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-panel-2 font-medium text-fg hover:bg-border", size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm", className);
-  if (a.to) return <Link to={a.to} className={cls}>{a.icon}{a.label}</Link>;
-  if (a.href) return <a href={a.href} download className={cls}>{a.icon}{a.label}</a>;
+  if (a.to) return <ButtonLink to={a.to} size={size} variant={look} icon={a.icon} className={className}>{a.label}</ButtonLink>;
+  if (a.href) return <a href={a.href} download className={buttonClass(look, size, className)}>{a.icon}{a.label}</a>;
   return <Button size={size} variant={look} className={className} icon={a.icon} disabled={a.disabled} onClick={() => a.run?.()}>{a.label}</Button>;
 }
 
@@ -154,11 +155,12 @@ export function RowActions({ actions }: { actions: RowAction[] }) {
 /** SheetActions lists actions in a phone's sheet, the first main one as a wide button. */
 export function SheetActions({ actions, done }: { actions: RowAction[]; done: () => void }) {
   const flat = actions.flatMap((a) => a.items ?? [a]);
-  const main = flat.find((a) => a.main && a.run);
+  const main = flat.find((a) => a.main && (a.run || a.to));
   const cls = (a: RowAction) => clsx(sheetRow, "[&_svg]:size-5 [&_svg]:shrink-0", a.danger && "text-err");
   return (
     <div className="flex flex-col">
-      {main && <Button variant="primary" className="mb-2 h-12! w-full text-base!" disabled={main.disabled} onClick={() => { done(); main.run?.(); }}>{main.icon}{main.label}</Button>}
+      {main?.to && <ButtonLink to={main.to} variant="primary" className="mb-2 h-12! w-full text-base! [&_svg]:size-5" icon={main.icon} onClick={done}>{main.label}</ButtonLink>}
+      {main?.run && <Button variant="primary" className="mb-2 h-12! w-full text-base!" disabled={main.disabled} onClick={() => { done(); main.run?.(); }}>{main.icon}{main.label}</Button>}
       {flat.filter((a) => a !== main).map((a) =>
         a.to ? (
           <Link key={a.label} to={a.to} className={cls(a)} onClick={done}>{a.icon}{a.label}</Link>

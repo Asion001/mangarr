@@ -9,7 +9,7 @@ import { ChevronDown, Download, Eye, EyeOff, Loader2, Lock, X, Plus, Trash2 } fr
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 /** buttonClass is how a Button looks, for things that aren't buttons (links). */
-function buttonClass(variant: Variant, size: "sm" | "md", className?: string) {
+export function buttonClass(variant: Variant, size: "sm" | "md", className?: string) {
   return clsx(
     "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
     size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm",

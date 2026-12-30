@@ -30,6 +30,8 @@ export type ListConfig<T> = {
   groupings?: Grouping<T>[];
   /** group is how the list is grouped at first, outside first */
   group?: string[];
+  /** phoneGroup is the same for phones, when they differ */
+  phoneGroup?: string[];
   /** usual is the usual order's column ("-time"), when a column shows it */
   usual?: string;
   /** titles: titles can stand on the left, with one's rows beside them */
@@ -54,7 +56,7 @@ export function useListView<T>(config: ListConfig<T>) {
   const wanted = saved.columns?.length ? saved.columns : usualColumns;
   const optional = wanted.map((id) => rest.find((c) => c.id === id)).filter((c): c is Column<T> => !!c);
   const groupings = config.groupings ?? [];
-  const groupIds = saved.group ? (saved.group === "-" ? [] : saved.group.split(",")) : config.group ?? [];
+  const groupIds = saved.group ? (saved.group === "-" ? [] : saved.group.split(",")) : (device === "phone" && config.phoneGroup) || config.group || [];
   const groups = groupIds.map((id) => groupings.find((g) => g.id === id)).filter((g): g is Grouping<T> => !!g).slice(0, maxGroups);
   const sort = config.columns.some((c) => c.sort && c.id === (saved.sort ?? "").replace(/^-/, "")) ? saved.sort! : "";
 
@@ -77,6 +79,8 @@ export function useListView<T>(config: ListConfig<T>) {
     phone: device === "phone",
     /** columns are the ones shown, the name first */
     columns: [name, ...optional],
+    /** drawn leaves out the title when the rows stand under it */
+    drawn: [name, ...optional.filter((c) => c.id !== "title" || !groups.some((g) => g.id === "title"))],
     more: rest.filter((c) => !optional.includes(c)),
     setColumns: (ids: string[]) => save({ columns: [name.id, ...ids] }),
     resetColumns: () => save({ columns: undefined, scroll: undefined }),

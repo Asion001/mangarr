@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, BookOpen, ListOrdered, Pause, Play, RotateCw, Trash2 } from "lucide-react";
 import { api, unwrap, type Job, type S } from "../../api/client";
 import type { RowAction } from "../../components/list/actions";
@@ -10,7 +9,7 @@ import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { dateTime, relative } from "../../lib/format";
 import { t } from "../../lib/i18n/core";
-import { joinValues, setRules, type FilterField } from "../../lib/listQuery";
+import type { FilterField } from "../../lib/listQuery";
 import { useListView, type Column, type Grouping } from "../../lib/listView";
 import { describe, eta, useLiveProgress, type LiveProgress } from "../../lib/liveProgress";
 import { throughput } from "../../lib/processingMetrics";
@@ -18,8 +17,12 @@ import { isPending, isRunning, section, sections } from "../../lib/queueOrder";
 import { asked, Requester, requesterName } from "../../lib/requester";
 import { useToast } from "../../lib/toast";
 import { useQueryParam } from "../../lib/urlState";
+import { useOldFilters } from "../../lib/useOldFilters";
 import { useCurrentTitle, useServerList, useServerText } from "../../lib/useServerList";
-import { useQueueFilters } from "./filters";
+
+/** useQueueFilters: the people and catalogs the queue can be filtered by. */
+const useQueueFilters = (kind: "download" | "reprocess") =>
+  useQuery({ queryKey: ["queue", "filters", kind], queryFn: () => unwrap(api.GET("/api/v1/queue/filters", { params: { query: { kind } } })), placeholderData: (prev) => prev });
 
 // Finished chapters live in History, so the queue shows only what still
 // needs something: waiting, running and failed jobs.
@@ -40,31 +43,12 @@ function nowText(x: Title) {
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** useOldLinks turns the filters older links carry (?status=failed&source=…) into search text. */
-function useOldLinks() {
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const old = ["status", "source", "by"].filter((k) => params.has(k));
-    if (!old.length) return;
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      let q = next.get("q") ?? "";
-      for (const k of old) {
-        q = setRules(q, k, joinValues((next.get(k) ?? "").split(",").filter(Boolean), false));
-        next.delete(k);
-      }
-      if (q) next.set("q", q);
-      return next;
-    }, { replace: true });
-  }, [params, setParams]);
-}
-
 export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
   const qc = useQueryClient();
   const toast = useToast();
   // watching without queue.manage: the queue as it is, nothing to change
   const manage = useAccount().can("queue.manage");
-  useOldLinks();
+  useOldFilters(["status", "source", "by"]);
   const kind = mode === "processing" ? "reprocess" as const : "download" as const;
   const name = mode === "processing" ? t("Processing queue") : t("Download queue");
   const live = useLiveProgress();

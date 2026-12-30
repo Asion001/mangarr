@@ -199,6 +199,8 @@ var operationPermissions = map[string][]string{
 	"blocklist-list":           {access.QueueManage},
 	"blocklist-delete":         {access.QueueManage},
 	"wanted-missing":           {access.LibraryEdit},
+	"wanted-titles":            {access.LibraryEdit},
+	"wanted-keys":              {access.LibraryEdit},
 	"calendar":                 {access.LibraryEdit},
 	"sources-list":             {access.LibraryAdd, access.LibraryEdit, access.RequestsManage},
 	"sources-search":           {access.LibraryAdd, access.LibraryEdit, access.RequestsManage},

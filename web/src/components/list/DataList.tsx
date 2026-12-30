@@ -40,12 +40,14 @@ export type TitleList = {
   keys: (id: string) => Promise<RowKey[]>;
 };
 
-export type Selection = { keys: string[]; clear: () => void };
+export type Selection = { keys: string[]; /** rows are the same with the title each belongs to */ rows: RowKey[]; clear: () => void };
 
 export type DataListProps<T> = {
   view: ListView<T>;
   source: ListSource<T>;
   rowKey: (row: T) => string;
+  /** heading is the page's name beside the search, for pages without tabs above */
+  heading?: string;
   /** label names the list for screen readers */
   label: string;
   /** count says a number of rows in words: "192 chapters" */
@@ -189,7 +191,7 @@ export function DataList<T>(props: DataListProps<T>) {
   const alone = !props.seriesName || props.view.groups.some((g) => g.id === "title");
   const coverOf = props.seriesName && alone ? undefined : props.coverOf;
   const seriesName = alone ? undefined : props.seriesName;
-  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, empty, tint, detail, focus, fill = true, className } = props;
+  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, empty, heading, tint, detail, focus, fill = true, className } = props;
   const { phone, device } = view;
   const toast = useToast();
   const [panel, setPanel] = useState(false);
@@ -263,7 +265,7 @@ export function DataList<T>(props: DataListProps<T>) {
     return () => { live = false; };
   }, [view.text, selected, source.found]);
 
-  const selection: Selection = { keys: [...selected.keys()], clear };
+  const selection: Selection = { keys: [...selected.keys()], rows: [...selected].map(([key, of]) => ({ key, of })), clear };
   const bulkActions = selected.size && bulk ? bulk(selection) : [];
   const selectable = !!bulk;
   const foundText = t("{found} of {total}", { found: source.found.toLocaleString(), total: count(source.total) });
@@ -289,7 +291,7 @@ export function DataList<T>(props: DataListProps<T>) {
 
   const nothing = !source.loading && !source.error && source.total === 0 && !view.text;
   const [frame, height] = useFill(fill && !phone && !nothing);
-  if (nothing) return <>{pageActions.length > 0 && <div className="mb-3 flex justify-end gap-2">{pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}</div>}{empty}</>;
+  if (nothing) return <>{heading && !phone && <h1 className="mb-3 text-xl font-semibold">{heading}</h1>}{pageActions.length > 0 && <div className="mb-3 flex justify-end gap-2">{pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}</div>}{empty}</>;
 
   const selectedText = [...perTitle].filter(([id]) => id).map(([id, n]) => {
     const item = titles?.items.find((i) => i.id === id);
@@ -317,8 +319,8 @@ export function DataList<T>(props: DataListProps<T>) {
     if (view.endless) return pickAll();
     change(source.rows.map((r) => ({ key: rowKey(r), of: of(r) })), true);
   };
-  const [name, ...cols] = view.columns;
-  const span = view.columns.length + (selectable ? 1 : 0) + 1;
+  const [name, ...cols] = view.drawn;
+  const span = view.drawn.length + (selectable ? 1 : 0) + 1;
   const sorted = view.sort || view.config.usual || "";
   const head = (c: Column<T>, i: number) => {
     const on = sorted.replace(/^-/, "") === c.id;
@@ -377,7 +379,7 @@ export function DataList<T>(props: DataListProps<T>) {
             <Fragment key={e.key}>
             <tr data-row={e.key} aria-selected={selectable ? on : undefined} className={clsx("group", focus === e.key && "outline-2 -outline-offset-2 outline-accent")}>
               {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
-              {view.columns.map((c, i) => (
+              {view.drawn.map((c, i) => (
                 <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
                   {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0">{seriesName && <span className="block truncate">{seriesName(e.row)}</span>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
                 </td>
@@ -411,6 +413,7 @@ export function DataList<T>(props: DataListProps<T>) {
         </div>
       ) : (search || pageActions.length > 0) && (
         <div className="mb-3 flex items-center gap-2">
+          {heading && <h1 className="mr-2 text-xl font-semibold">{heading}</h1>}
           {search ? (
             <SearchBar fields={fields} text={view.text} setText={view.setText} placeholder={placeholder} found={foundText} open={panel} onOpen={() => setPanel(!panel)}>
               {selectable && source.found > 0 && <button type="button" onClick={() => void pickAll()} className="h-7 shrink-0 rounded-md bg-panel-2 px-2.5 text-xs font-medium hover:bg-border">{t("Select all {count}", { count: source.found })}</button>}
@@ -529,7 +532,7 @@ const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2
 function PhoneList<T>(p: PhoneProps<T>) {
   const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus, seriesName } = p;
   const raised = useRaisedToasts();
-  const title = (r: T) => seriesName?.(r) ?? view.columns[0].text(r);
+  const title = (r: T) => seriesName?.(r) ?? view.drawn[0].text(r);
   const left = view.titlesLeft && titles;
   const card = "divide-y divide-border overflow-hidden rounded-lg border border-border bg-panel";
   const sheets = (
@@ -576,7 +579,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
     );
   }
 
-  const [name, ...rest] = view.columns;
+  const [name, ...rest] = view.drawn;
   const badge = rest.find((c) => c.badge);
   const lines = rest.filter((c) => c !== badge);
   // a range: its first and last row are ticked, the ones between can be filled in
@@ -682,7 +685,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
         <Sheet
           title={title(openRow)}
           lead={(p.coverOf || current) && <SmallCover id={coverOf ? coverOf(openRow) : current?.seriesId} className="w-12 rounded" />}
-          sub={<>{current && <span className="block">{current.title}</span>}{(seriesName ? view.columns : rest).map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
+          sub={<>{current && <span className="block">{current.title}</span>}{(seriesName ? view.drawn : rest).map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
           onClose={() => p.setOpened(undefined)}
         >
           {rowSheet ? rowSheet(openRow, () => p.setOpened(undefined)) : <SheetActions actions={actions?.(openRow) ?? []} done={() => p.setOpened(undefined)} />}

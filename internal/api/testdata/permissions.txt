@@ -373,7 +373,9 @@ users-password POST /api/v1/users/{id}/password -> admin
 users-signout POST /api/v1/users/{id}/signout -> admin
 users-sync GET /api/v1/users/{id}/sync -> admin
 users-update PUT /api/v1/users/{id} -> admin
+wanted-keys GET /api/v1/wanted/keys -> library.edit
 wanted-missing GET /api/v1/wanted/missing -> library.edit
+wanted-titles GET /api/v1/wanted/titles -> library.edit
 worker-bye POST /api/v1/worker/bye -> worker
 worker-complete POST /api/v1/worker/tasks/{id}/complete -> worker
 worker-direct-packaged POST /api/v1/worker/tasks/{id}/packaged -> worker
