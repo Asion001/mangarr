@@ -79,6 +79,7 @@ func (a *App) wireProcess(ctx context.Context) error {
 		a.Processing.Up.Online = func(def model.ProviderDefinition) bool { return def.Implementation != "local" }
 	}
 	a.Health.AddCheck(a.processingHealth)
+	a.wireComparing()
 	if err := a.wireUpscalers(ctx); err != nil {
 		return err
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/api"
 	"github.com/Asion001/mangarr/internal/cbz"
+	"github.com/Asion001/mangarr/internal/comparing"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -125,31 +126,6 @@ func TestPreviewNeedsAnUpscaler(t *testing.T) {
 			t.Fatalf("split preview page: %+v", page)
 		}
 	}
-	// chosen pages of a file in the recycle bin, whose chapter has another file now
-	old := filepath.Join(a.Library.RecycleDir(ctx), "old.cbz")
-	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cbz.Write(old, pages, nil, 0o644, now); err != nil {
-		t.Fatal(err)
-	}
-	rec := &model.RecycledFile{Kind: "file", Reason: "reprocessed", SeriesTitle: "Preview", OriginalRelativePath: "Preview/1.cbz", RecycledPath: "old.cbz", RecycledAt: now}
-	if _, err := a.DB.NewInsert().Model(rec).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
-	fromBin := func(id int64, page int) string {
-		return strings.Replace(splitBody, fmt.Sprintf(`"chapterId":%d`, ch.ID), fmt.Sprintf(`"recycledId":%d,"pageIndexes":[%d]`, id, page), 1)
-	}
-	var recycled api.PreviewResult
-	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID, 2), &recycled); code != 200 || len(recycled.Pages) != 3 {
-		t.Fatalf("recycled preview: %d %+v", code, recycled.Pages)
-	}
-	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID, 3), nil); code != 422 {
-		t.Fatalf("a page the file doesn't have: %d", code)
-	}
-	if code := c.do("POST", "/api/v1/processing/preview", fromBin(rec.ID+1, 0), nil); code != 404 {
-		t.Fatalf("unknown recycled file: %d", code)
-	}
 	resp, err = http.Get(srv.URL + "/api/v1/processing/preview/" + preview.Token + "/1/encoded")
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +133,35 @@ func TestPreviewNeedsAnUpscaler(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("split preview image: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+
+	// a comparison takes chosen pages, also of a file in the recycle bin
+	old := filepath.Join(a.Library.RecycleDir(ctx), "old.cbz")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cbz.Write(old, pages, nil, 0o644, now); err != nil {
+		t.Fatal(err)
+	}
+	rec := &model.RecycledFile{Kind: "file", Reason: "reprocessed", ChapterID: &ch.ID, SeriesTitle: "Preview", OriginalRelativePath: "Preview/1.cbz", RecycledPath: "old.cbz", RecycledAt: now}
+	if _, err := a.DB.NewInsert().Model(rec).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	compare := func(id int64, pages string) string {
+		return fmt.Sprintf(`{"recycledId":%d,"pages":%s,"models":["waifu2x-cunet"],"noise":1,"target":0}`, id, pages)
+	}
+	var cmp comparing.Comparison
+	if code := c.do("POST", "/api/v1/comparisons", compare(rec.ID, "[2,0]"), &cmp); code != 200 || len(cmp.Pages) != 2 || cmp.Pages[1].Index != 2 ||
+		cmp.Pages[0].Width != 400 || cmp.SeriesTitle != "Preview" || cmp.Chapter != "1" || !cmp.Running {
+		t.Fatalf("recycled comparison: %d %+v", code, cmp)
+	}
+	if code := c.do("GET", "/api/v1/comparisons/"+cmp.ID+"/pages/1", "", nil); code != 200 {
+		t.Fatalf("its original page: %d", code)
+	}
+	for body, want := range map[string]int{compare(rec.ID, "[3]"): 422, compare(rec.ID, "[]"): 422, compare(rec.ID+1, "[0]"): 404} {
+		if code := c.do("POST", "/api/v1/comparisons", body, nil); code != want {
+			t.Fatalf("%s: %d, want %d", body, code, want)
+		}
 	}
 }
 

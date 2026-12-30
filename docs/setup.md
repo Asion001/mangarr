@@ -712,7 +712,9 @@ threshold (default 1400 px) with waifu2x / Real-CUGAN / Real-ESRGAN.
    System → Compare models runs several models on the same pages of a chapter
    or a recycled file, on the machine you choose, and shows any two side by
    side with the time each took. It works with workers alone too; a busy
-   worker finishes what it is doing first.
+   worker finishes what it is doing first. A comparison runs on the server,
+   also across a restart, so you can leave and open its results later from any
+   device; the last 10 are kept, in `comparisons` in the data folder.
 3. Settings → Profiles → enable upscaling, choose model and widths. If the
    upscaler is offline, chapters wait and are upscaled when it's back.
 

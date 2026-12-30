@@ -32,6 +32,7 @@ const map: Record<string, string[][]> = {
   profile: [["profiles"]],
   tag: [["tags"]],
   blocklist: [["blocklist"]],
+  comparison: [["comparisons"]],
   import: [["imports"], ["import"], ["import-entries"]],
   messenger: [["me-messenger"]],
 };

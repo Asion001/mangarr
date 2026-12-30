@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/api"
+	"github.com/Asion001/mangarr/internal/comparing"
 	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/source"
@@ -142,13 +143,16 @@ func TestWorkerUpscalesAChapter(t *testing.T) {
 		}
 	}
 
-	// comparing models runs the one asked for on pages of any width, at
-	// twice their size; a model nobody has is refused, not swapped
+	// the server leaves all processing to its workers; comparing models still
+	// works, on its own, with exactly the models asked for at twice the size
+	dl.MaxLocalTasks = -1
+	if err := e.App.Settings.Set(e.Ctx, settings.KeyDownloads, dl); err != nil {
+		t.Fatal(err)
+	}
 	general, _ := e.App.Settings.General(e.Ctx)
-	compare := func(name string, target int64) (int, api.PreviewResult) {
-		body := fmt.Sprintf(`{"chapterId":%d,"pageIndexes":[0,3],"compare":{"target":%d},"encode":{"format":"keep","preset":"balanced","quality":0,"speed":0,"grayscale":true,"progressive":false,"minSavingsPct":10,"recycleOriginals":false},`+
-			`"upscale":{"enabled":true,"upscalerId":0,"minWidth":0,"maxWidth":0,"model":%q,"noise":1,"format":"png","quality":90}}`, after.ChapterID, target, name)
-		req, _ := http.NewRequest("POST", srv.URL+"/api/v1/processing/preview", strings.NewReader(body))
+	call := func(method, path, body string, out any) int {
+		t.Helper()
+		req, _ := http.NewRequest(method, srv.URL+"/api/v1/comparisons"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Api-Key", general.APIKey)
 		resp, err := http.DefaultClient.Do(req)
@@ -156,40 +160,69 @@ func TestWorkerUpscalesAChapter(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		var out api.PreviewResult
-		raw, _ := io.ReadAll(resp.Body)
-		if _ = json.Unmarshal(raw, &out); resp.StatusCode != 200 {
-			t.Logf("%s on %d: %s", name, target, raw)
+		if out != nil {
+			_ = json.NewDecoder(resp.Body).Decode(out)
 		}
-		// it runs on its own: ask until it is done
-		for deadline := time.Now().Add(20 * time.Second); out.Running && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-			req, _ := http.NewRequest("GET", srv.URL+"/api/v1/processing/preview/"+out.Token, nil)
-			req.Header.Set("X-Api-Key", general.APIKey)
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			out = api.PreviewResult{}
-			_ = json.NewDecoder(resp.Body).Decode(&out)
-			resp.Body.Close()
-		}
-		return resp.StatusCode, out
+		return resp.StatusCode
 	}
-	// the server leaves all processing to its workers
-	dl.MaxLocalTasks = -1
-	if err := e.App.Settings.Set(e.Ctx, settings.KeyDownloads, dl); err != nil {
-		t.Fatal(err)
+	start := func(target int64) comparing.Comparison {
+		t.Helper()
+		var c comparing.Comparison
+		body := fmt.Sprintf(`{"chapterId":%d,"pages":[0,3],"models":["waifu2x-cunet","realcugan"],"noise":1,"target":%d}`, after.ChapterID, target)
+		if code := call("POST", "", body, &c); code != 200 || !c.Running || c.SeriesTitle != "Small Pages" || c.Chapter != "1" {
+			t.Fatalf("starting a comparison: %d %+v", code, c)
+		}
+		return c
 	}
 	for _, target := range []int64{0, tasks[0].WorkerID} {
-		code, res := compare("waifu2x-cunet", target)
-		if code != 200 || res.Upscaler != "waifu2x-cunet" || len(res.Pages) != 2 || res.Pages[0].ResultWidth != 800 {
-			t.Fatalf("compare on %d: %d %+v", target, code, res)
+		c := start(target)
+		waitFor(t, 20*time.Second, "the comparison", func() bool {
+			call("GET", "/"+c.ID, "", &c)
+			return !c.Running
+		})
+		if r := c.Results[0]; r.State != comparing.Done || len(r.Pages) != 2 || r.Pages[0].Width != 800 {
+			t.Fatalf("on %d: %+v", target, r)
+		}
+		if r := c.Results[1]; r.State != comparing.Failed || !strings.Contains(r.Error, "not installed") {
+			t.Fatalf("a model nobody has: %+v", r)
+		}
+		for path, want := range map[string]int{"/pages/1": 200, "/pages/1?model=waifu2x-cunet": 200, "/pages/1?model=realcugan": 404, "/pages/2": 404} {
+			if code := call("GET", "/"+c.ID+path, "", nil); code != want {
+				t.Fatalf("%s: %d, want %d", path, code, want)
+			}
 		}
 	}
-	if code, _ := compare("realcugan", 0); code != 409 {
-		t.Fatalf("comparing a model nobody has: %d", code)
+	c := start(model.RouteThisServer)
+	waitFor(t, 20*time.Second, "the comparison on this server", func() bool {
+		call("GET", "/"+c.ID, "", &c)
+		return !c.Running
+	})
+	if c.Results[0].State != comparing.Failed {
+		t.Fatalf("this server upscaled: %+v", c.Results[0])
 	}
-	if code, _ := compare("waifu2x-cunet", model.RouteThisServer); code != 409 {
-		t.Fatalf("comparing on a server without an upscaler: %d", code)
+
+	// stopping it takes the pages back from the worker
+	fakeupscaler.Delay.Store(int64(3 * time.Second))
+	c = start(0)
+	leased := func(cancelled bool) bool {
+		n, _ := e.App.DB.NewSelect().Model((*model.WorkerTask)(nil)).
+			Where("kind = ? AND job_id IS NULL AND state = ? AND cancel = ?", model.TaskUpscale, model.TaskLeased, cancelled).Count(e.Ctx)
+		return n > 0
+	}
+	waitFor(t, 10*time.Second, "the worker to take the comparison", func() bool { return leased(false) })
+	if code := call("POST", "/"+c.ID+"/stop", "", nil); code != 204 {
+		t.Fatalf("stop: %d", code)
+	}
+	waitFor(t, 5*time.Second, "the worker's task to be cancelled", func() bool { return !leased(false) })
+	call("GET", "/"+c.ID, "", &c)
+	if c.Running || c.Results[0].State != comparing.Stopped {
+		t.Fatalf("after stopping: %+v", c)
+	}
+	var list []comparing.Comparison
+	if call("GET", "", "", &list); len(list) != 4 || list[0].ID != c.ID {
+		t.Fatalf("list: %+v", list)
+	}
+	if code := call("DELETE", "/"+c.ID, "", nil); code != 204 || call("GET", "/"+c.ID, "", nil) != 404 {
+		t.Fatalf("delete: %d", code)
 	}
 }

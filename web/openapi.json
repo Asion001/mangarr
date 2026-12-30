@@ -2580,16 +2580,209 @@
         ],
         "type": "object"
       },
-      "CompareStruct": {
+      "ComparedModel": {
         "additionalProperties": false,
         "properties": {
-          "target": {
-            "description": "The upscaler to use: a worker's id, -1 for this server, 0 for the best one that has the model",
+          "busy": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedPicture"
+            },
+            "type": "array"
+          },
+          "seconds": {
+            "description": "Time the model worked, without waiting for a worker",
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "offline",
+              "running",
+              "done",
+              "failed",
+              "stopped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "state",
+          "seconds",
+          "busy",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "ComparedPage": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "index": {
+            "description": "Its place in the chapter, from 0",
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
+          "index",
+          "width",
+          "height",
+          "format"
+        ],
+        "type": "object"
+      },
+      "ComparedPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter": {
+            "type": "string"
+          },
+          "chapterId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "noise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedPage"
+            },
+            "type": "array"
+          },
+          "recycledId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedModel"
+            },
+            "type": "array"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "seriesTitle": {
+            "type": "string"
+          },
+          "target": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "running",
+          "seriesTitle",
+          "chapter",
+          "target",
+          "noise",
+          "pages",
+          "results"
+        ],
+        "type": "object"
+      },
+      "Comparisons-startRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "chapterId": {
+            "description": "The chapter whose library file to use; or give recycledId",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "noise": {
+            "format": "int64",
+            "maximum": 3,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Which pages, from 0",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "recycledId": {
+            "description": "A file in the recycle bin to use instead",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "description": "The upscaler to use: a worker's id, -1 for this server, 0 for the best one that has the model",
+            "format": "int64",
+            "minimum": -1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pages",
+          "models",
+          "noise",
           "target"
         ],
         "type": "object"
@@ -8890,9 +9083,6 @@
       "PreviewResult": {
         "additionalProperties": false,
         "properties": {
-          "busy": {
-            "type": "boolean"
-          },
           "encodeSeconds": {
             "format": "double",
             "type": "number"
@@ -8900,17 +9090,11 @@
           "engine": {
             "type": "string"
           },
-          "error": {
-            "type": "string"
-          },
           "pages": {
             "items": {
               "$ref": "#/components/schemas/PreviewPage"
             },
             "type": "array"
-          },
-          "running": {
-            "type": "boolean"
           },
           "seconds": {
             "format": "double",
@@ -8929,11 +9113,9 @@
         },
         "required": [
           "token",
-          "running",
           "engine",
           "upscaler",
           "upscaleSeconds",
-          "busy",
           "encodeSeconds",
           "seconds",
           "pages"
@@ -9036,35 +9218,15 @@
         "additionalProperties": false,
         "properties": {
           "chapterId": {
-            "description": "The chapter whose library file to use; or give recycledId",
             "format": "int64",
             "type": "integer"
-          },
-          "compare": {
-            "$ref": "#/components/schemas/CompareStruct",
-            "description": "Compare models: upscale every page at least twice, with exactly the model named, whatever the upscale routes and the machine's own model say"
           },
           "encode": {
             "$ref": "#/components/schemas/EncodeConfig"
           },
-          "pageIndexes": {
-            "description": "Which pages to process, from 0; omitted picks three",
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "maxItems": 6,
-            "type": "array"
-          },
           "pages": {
             "$ref": "#/components/schemas/PageRules",
             "description": "Page size rules (junk size, maximum width and tall-page splitting)"
-          },
-          "recycledId": {
-            "description": "A file in the recycle bin to use instead of a chapter's",
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
           },
           "upscale": {
             "$ref": "#/components/schemas/UpscaleConfig",
@@ -9072,6 +9234,7 @@
           }
         },
         "required": [
+          "chapterId",
           "encode"
         ],
         "type": "object"
@@ -19465,6 +19628,272 @@
         ]
       }
     },
+    "/api/v1/comparisons": {
+      "get": {
+        "operationId": "comparisons-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Comparison"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Comparisons of upscale models, newest first (the last 10 are kept)",
+        "tags": [
+          "processing"
+        ]
+      },
+      "post": {
+        "description": "Every page is upscaled at least twice with exactly the models named. It answers at once and runs on its own, after comparisons started before it; read how it is doing with its id.",
+        "operationId": "comparisons-start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Comparisons-startRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run upscale models on the same pages, to compare them",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/comparisons/{id}": {
+      "delete": {
+        "operationId": "comparisons-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a comparison with its pictures",
+        "tags": [
+          "processing"
+        ]
+      },
+      "get": {
+        "operationId": "comparisons-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How a comparison of upscale models is doing, and its results",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/comparisons/{id}/pages/{n}": {
+      "get": {
+        "operationId": "comparisons-picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The page's place in the comparison, from 0",
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "description": "The page's place in the comparison, from 0",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Empty for the original",
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "description": "Empty for the original",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A page of a comparison, as it was or as a model made it",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/comparisons/{id}/stop": {
+      "post": {
+        "operationId": "comparisons-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop a comparison; models that are done keep their pictures",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
     "/api/v1/discover": {
       "get": {
         "operationId": "discover",
@@ -24059,7 +24488,7 @@
     },
     "/api/v1/processing/preview": {
       "post": {
-        "description": "Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now. With compare it answers at once and runs on its own: read the result with the token.",
+        "description": "Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now.",
         "operationId": "processing-preview",
         "requestBody": {
           "content": {
@@ -24094,79 +24523,6 @@
           }
         },
         "summary": "Process up to three chapter pages with the given settings to compare quality and size",
-        "tags": [
-          "Processing"
-        ]
-      }
-    },
-    "/api/v1/processing/preview/{token}": {
-      "delete": {
-        "operationId": "processing-preview-stop",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Stop a running comparison of models",
-        "tags": [
-          "Processing"
-        ]
-      },
-      "get": {
-        "operationId": "processing-preview-result",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PreviewResult"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How a comparison of models is doing, and its result",
         "tags": [
           "Processing"
         ]

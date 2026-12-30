@@ -26,3 +26,12 @@ export function defaultModels(models: { name: string; test?: boolean }[], inUse:
   for (const m of models) if (picked.length < 2 && !picked.includes(m.name)) picked.push(m.name);
   return picked;
 }
+
+/** ORIGINAL is the name of a page as it was, beside the models' names. */
+export const ORIGINAL = "";
+
+/** firstSides shows the first two models that are done, or the first beside the original. */
+export function firstSides(done: string[]): { left: string; right: string } {
+  if (done.length > 1) return { left: done[0], right: done[1] };
+  return { left: ORIGINAL, right: done[0] ?? ORIGINAL };
+}

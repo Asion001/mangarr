@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultModels, defaultPages, modelLabel } from "./modelPicks";
+import { defaultModels, defaultPages, firstSides, modelLabel } from "./modelPicks";
 
 describe("compare models", () => {
   it("picks pages that exist, once each", () => {
@@ -16,5 +16,10 @@ describe("compare models", () => {
   it("falls back to a model's id", () => {
     expect(modelLabel("realcugan")).toBe("Real-CUGAN");
     expect(modelLabel("something-new")).toBe("something-new");
+  });
+  it("shows the first two finished models, or one beside the original", () => {
+    expect(firstSides([])).toEqual({ left: "", right: "" });
+    expect(firstSides(["a"])).toEqual({ left: "", right: "a" });
+    expect(firstSides(["a", "b", "c"])).toEqual({ left: "a", right: "b" });
   });
 });

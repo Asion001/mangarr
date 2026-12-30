@@ -42,6 +42,12 @@ cleanup-run POST /api/v1/cleanup/run -> admin
 commands-get GET /api/v1/commands/{id} -> library.edit
 commands-list GET /api/v1/commands -> library.edit
 commands-push POST /api/v1/commands -> library.edit
+comparisons-delete DELETE /api/v1/comparisons/{id} -> admin
+comparisons-get GET /api/v1/comparisons/{id} -> admin
+comparisons-list GET /api/v1/comparisons -> admin
+comparisons-picture GET /api/v1/comparisons/{id}/pages/{n} -> admin
+comparisons-start POST /api/v1/comparisons -> admin
+comparisons-stop POST /api/v1/comparisons/{id}/stop -> admin
 database-get GET /api/v1/system/database -> admin
 database-move POST /api/v1/system/database/move -> admin
 database-move-cancel POST /api/v1/system/database/cancel -> admin
@@ -151,8 +157,6 @@ processing-history GET /api/v1/processing/history -> admin
 processing-preview POST /api/v1/processing/preview -> admin
 processing-preview-cbz GET /api/v1/processing/preview/{token}/sample.cbz -> admin
 processing-preview-image GET /api/v1/processing/preview/{token}/{index}/{variant} -> admin
-processing-preview-result GET /api/v1/processing/preview/{token} -> admin
-processing-preview-stop DELETE /api/v1/processing/preview/{token} -> admin
 processing-resume POST /api/v1/processing/resume -> admin
 processing-status GET /api/v1/processing -> admin
 profiles-create POST /api/v1/profiles -> admin

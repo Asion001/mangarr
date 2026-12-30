@@ -167,7 +167,8 @@ func (m *Module) Upscale(ctx context.Context, images []upscale.Image, p upscale.
 		_ = tasks.CancelTask(ctx, task.ID)
 		return nil, fmt.Errorf("no worker finished this batch in %s", m.timeout)
 	case <-ctx.Done():
-		_ = tasks.CancelTask(ctx, task.ID)
+		// whoever asked is gone, the worker still has to hear about it
+		_ = tasks.CancelTask(context.WithoutCancel(ctx), task.ID)
 		return nil, ctx.Err()
 	}
 	out, err := readZip(outPath)

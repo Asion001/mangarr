@@ -560,6 +560,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparisons of upscale models, newest first (the last 10 are kept) */
+        get: operations["comparisons-list"];
+        put?: never;
+        /**
+         * Run upscale models on the same pages, to compare them
+         * @description Every page is upscaled at least twice with exactly the models named. It answers at once and runs on its own, after comparisons started before it; read how it is doing with its id.
+         */
+        post: operations["comparisons-start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comparisons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How a comparison of upscale models is doing, and its results */
+        get: operations["comparisons-get"];
+        put?: never;
+        post?: never;
+        /** Remove a comparison with its pictures */
+        delete: operations["comparisons-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comparisons/{id}/pages/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of a comparison, as it was or as a model made it */
+        get: operations["comparisons-picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comparisons/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a comparison; models that are done keep their pictures */
+        post: operations["comparisons-stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover": {
         parameters: {
             query?: never;
@@ -2026,28 +2099,10 @@ export interface paths {
         put?: never;
         /**
          * Process up to three chapter pages with the given settings to compare quality and size
-         * @description Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now. With compare it answers at once and runs on its own: read the result with the token.
+         * @description Runs the same steps a download would: shrink wide pages, upscale narrow pages, split tall pages, then re-encode. 409 means no upscaler is available right now.
          */
         post: operations["processing-preview"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/processing/preview/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** How a comparison of models is doing, and its result */
-        get: operations["processing-preview-result"];
-        put?: never;
-        post?: never;
-        /** Stop a running comparison of models */
-        delete: operations["processing-preview-stop"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6174,7 +6229,71 @@ export interface components {
             };
             name: string;
         };
-        CompareStruct: {
+        ComparedModel: {
+            busy: boolean;
+            error?: string;
+            model: string;
+            pages: components["schemas"]["ComparedPicture"][];
+            /**
+             * Format: double
+             * @description Time the model worked, without waiting for a worker
+             */
+            seconds: number;
+            /** @enum {string} */
+            state: "waiting" | "offline" | "running" | "done" | "failed" | "stopped";
+        };
+        ComparedPage: {
+            format: string;
+            /** Format: int64 */
+            height: number;
+            /**
+             * Format: int64
+             * @description Its place in the chapter, from 0
+             */
+            index: number;
+            /** Format: int64 */
+            width: number;
+        };
+        ComparedPicture: {
+            /** Format: int64 */
+            height: number;
+            /** Format: int64 */
+            width: number;
+        };
+        Comparison: {
+            chapter: string;
+            /** Format: int64 */
+            chapterId?: number;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: int64 */
+            noise: number;
+            pages: components["schemas"]["ComparedPage"][];
+            /** Format: int64 */
+            recycledId?: number;
+            results: components["schemas"]["ComparedModel"][];
+            running: boolean;
+            seriesTitle: string;
+            /** Format: int64 */
+            target: number;
+        };
+        "Comparisons-startRequest": {
+            /**
+             * Format: int64
+             * @description The chapter whose library file to use; or give recycledId
+             */
+            chapterId?: number;
+            models: string[];
+            /** Format: int64 */
+            noise: number;
+            /** @description Which pages, from 0 */
+            pages: number[];
+            /**
+             * Format: int64
+             * @description A file in the recycle bin to use instead
+             */
+            recycledId?: number;
             /**
              * Format: int64
              * @description The upscaler to use: a worker's id, -1 for this server, 0 for the best one that has the model
@@ -8070,13 +8189,10 @@ export interface components {
             width: number;
         };
         PreviewResult: {
-            busy: boolean;
             /** Format: double */
             encodeSeconds: number;
             engine: string;
-            error?: string;
             pages: components["schemas"]["PreviewPage"][];
-            running: boolean;
             /** Format: double */
             seconds: number;
             token: string;
@@ -8114,23 +8230,11 @@ export interface components {
             sizeOriginal: number;
         };
         "Processing-previewRequest": {
-            /**
-             * Format: int64
-             * @description The chapter whose library file to use; or give recycledId
-             */
-            chapterId?: number;
-            /** @description Compare models: upscale every page at least twice, with exactly the model named, whatever the upscale routes and the machine's own model say */
-            compare?: components["schemas"]["CompareStruct"];
+            /** Format: int64 */
+            chapterId: number;
             encode: components["schemas"]["EncodeConfig"];
-            /** @description Which pages to process, from 0; omitted picks three */
-            pageIndexes?: number[];
             /** @description Page size rules (junk size, maximum width and tall-page splitting) */
             pages?: components["schemas"]["PageRules"];
-            /**
-             * Format: int64
-             * @description A file in the recycle bin to use instead of a chapter's
-             */
-            recycledId?: number;
             /** @description Upscale settings to try first; omitted or disabled skips upscaling */
             upscale?: components["schemas"]["UpscaleConfig"];
         };
@@ -11955,6 +12059,197 @@ export interface operations {
             };
         };
     };
+    "comparisons-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "comparisons-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Comparisons-startRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "comparisons-get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "comparisons-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "comparisons-picture": {
+        parameters: {
+            query?: {
+                /** @description Empty for the original */
+                model?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                /** @description The page's place in the comparison, from 0 */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    ETag?: string;
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "comparisons-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     discover: {
         parameters: {
             query?: {
@@ -15303,66 +15598,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PreviewResult"];
                 };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "processing-preview-result": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PreviewResult"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "processing-preview-stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Error */
             default: {

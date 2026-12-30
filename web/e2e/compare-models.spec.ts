@@ -15,35 +15,55 @@ const catalog = {
 };
 const picture = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1150"><rect width="800" height="1150" fill="#fff"/><g fill="none" stroke="${color}" stroke-width="12"><rect x="40" y="40" width="720" height="500"/><rect x="40" y="580" width="340" height="530"/><rect x="420" y="580" width="340" height="530"/><circle cx="400" cy="290" r="150"/></g></svg>`;
 
-type Call = { method: string; path: string; body?: { recycledId?: number; pageIndexes?: number[]; compare?: { target: number }; upscale?: { model: string } } };
+type Body = { recycledId?: number; pages?: number[]; models?: string[]; target?: number; upscale?: { model: string } };
+type Call = { method: string; path: string; body?: Body };
+type Result = { model: string; state: string; error?: string; seconds: number; busy: boolean; pages: { width: number; height: number }[] };
 
-/** A server whose worker needs `polls` questions before a model is done. */
-async function mock(page: Page, polls: number) {
-  const calls: Call[] = [];
-  const asked: Record<string, number> = {};
+/** The server's side of comparisons: `finish` completes the running one. */
+class Server {
+  calls: Call[] = [];
+  comparisons: { id: string; createdAt: string; running: boolean; seriesTitle: string; chapter: string; target: number; noise: number; pages: unknown[]; results: Result[] }[] = [];
+  start(body: Body) {
+    const c = {
+      id: `c${this.comparisons.length + 1}`, createdAt: "2026-12-30T12:00:00Z", running: true, seriesTitle: "Tower of Ash", chapter: "44", target: body.target ?? 0, noise: 1,
+      pages: body.pages!.map((index) => ({ index, width: 800, height: 1150, format: "jpeg" })),
+      results: body.models!.map((model, i) => ({ model, state: i ? "waiting" : "running", seconds: 0, busy: false, pages: [] as Result["pages"] })),
+    };
+    this.comparisons.unshift(c);
+    return c;
+  }
+  finish() {
+    const c = this.comparisons[0];
+    c.running = false;
+    c.results = c.results.map((r) => (r.model === "new-model" ? { ...r, state: "failed", error: "the worker went away" } : { ...r, state: "done", seconds: 0.9, busy: true, pages: c.pages.map(() => ({ width: 1600, height: 2300 })) }));
+  }
+}
+
+async function mock(page: Page, server = new Server()) {
   await page.addInitScript(() => localStorage.setItem("mangarr:ui:anonymous:0", JSON.stringify({ locale: "en", mode: "editing" })));
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
-    const path = new URL(req.url()).pathname;
+    const url = new URL(req.url());
+    const path = url.pathname;
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
     if (path.endsWith("/auth/status")) return json({ authenticated: true, authDisabled: true, account: { kind: "anonymous", id: 0, permissions: ["admin"] } });
-    if (path.includes("/processing/preview")) {
-      if (!path.endsWith("/original") && !path.endsWith("/encoded")) calls.push({ method: req.method(), path, body: req.postDataJSON() ?? undefined });
-      if (req.method() === "POST") return json({ token: req.postDataJSON().upscale.model, running: true, pages: [] });
-      if (req.method() === "DELETE") return route.fulfill({ status: 204 });
-      if (path.endsWith("/original") || path.endsWith("/encoded")) return route.fulfill({ contentType: "image/svg+xml", body: picture(path.endsWith("/original") ? "#999" : "#111") });
-      const token = path.split("/").pop()!;
-      asked[token] = (asked[token] ?? 0) + 1;
-      if (asked[token] <= polls) return json({ token, running: true, pages: [] });
-      if (token === "new-model") return json({ token, running: false, error: "the worker went away", pages: [] });
-      return json({ token, running: false, busy: true, upscaleSeconds: 0.9, pages: [0, 1, 2].map((index) => ({ index, width: 800, height: 1150, resultWidth: 1600, resultHeight: 2300, upscaled: true })) });
+    if (path.includes("/comparisons")) {
+      if (path.includes("/pages/")) return route.fulfill({ contentType: "image/svg+xml", body: picture(url.searchParams.get("model") ? "#111" : "#999") });
+      if (req.method() !== "GET") server.calls.push({ method: req.method(), path, body: req.postDataJSON() ?? undefined });
+      if (path.endsWith("/stop")) {
+        const c = server.comparisons[0];
+        c.running = false;
+        c.results = c.results.map((r) => ({ ...r, state: "stopped" }));
+        return route.fulfill({ status: 204 });
+      }
+      return json(req.method() === "POST" ? server.start(req.postDataJSON()) : server.comparisons);
     }
     if (path.includes("/pages/") || path.includes("/cover")) return route.fulfill({ contentType: "image/svg+xml", body: picture("#444") });
     if (path.endsWith("/recycle-bin/11")) return json(item);
     if (path.endsWith("/recycle-bin")) return json({ items: [item], groups: [{ seriesId: 3, seriesTitle: "Tower of Ash", count: 1, size: 1, current: 0, newest: item.recycledAt, oldest: item.recycledAt, purgeAt: item.purgeAt }], reasons: {}, total: 1, all: 1, size: 1, page: 1, pageSize: 50, retentionDays: 7 });
     if (path.endsWith("/upscalers/models")) return json(catalog);
     if (path.endsWith("/profiles/1")) {
-      calls.push({ method: req.method(), path, body: req.postDataJSON().config });
+      server.calls.push({ method: req.method(), path, body: req.postDataJSON().config });
       return json(req.postDataJSON());
     }
     if (path.endsWith("/profiles")) return json([profile]);
@@ -51,13 +71,13 @@ async function mock(page: Page, polls: number) {
     if (path.endsWith("/reading/shelf")) return json({ items: [] });
     return json([]);
   });
-  return calls;
+  return server;
 }
 
 for (const width of [1280, 390]) {
   test(`compares models on a recycled file at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    const calls = await mock(page, 1);
+    const server = await mock(page);
     await page.goto("/system/compare-models?recycled=11");
 
     await expect(page.getByRole("button", { name: "File in the recycle bin" })).toContainText("Tower of Ash · Ch. 44");
@@ -75,40 +95,48 @@ for (const width of [1280, 390]) {
     await pages.getByRole("button", { name: "Page 8", exact: true }).click();
     await pages.getByRole("button", { name: "Use 3 pages" }).click();
     await page.getByRole("button", { name: /^Run/ }).click();
+    await expect(page.getByText("0 of 3 models finished. You can leave this page")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Run/ })).toBeDisabled();
+    expect(server.calls.map((c) => c.body)).toEqual([{ recycledId: 11, pages: [1, 2, 12], models: ["waifu2x-cunet", "realcugan", "new-model"], noise: 1, target: 5 }]);
+    await page.screenshot({ path: testInfo.outputPath(`running-${width}.png`), fullPage: true });
 
-    await expect(page.getByText("the worker went away")).toBeVisible({ timeout: 20_000 });
+    // it goes on while the page is closed, and shows on coming back
+    await page.goto("/system/recycle-bin");
+    server.finish();
+    await page.goto("/system/compare-models");
+    await expect(page.getByRole("heading", { name: "Tower of Ash · Ch. 44" })).toBeVisible();
+    await expect(page.getByText("the worker went away")).toBeVisible();
     await expect(page.getByText("2× · 0.3 s a page")).toHaveCount(2);
     await expect(page.getByText("Left: waifu2x CUnet. Right: Real-CUGAN.")).toBeVisible();
     await expect(page.getByText("An upscaler was also processing chapters")).toBeVisible();
-    const posts = calls.filter((c) => c.method === "POST");
-    expect(posts.map((c) => c.body?.upscale?.model)).toEqual(["waifu2x-cunet", "realcugan", "new-model"]);
-    expect(posts[0].body).toMatchObject({ recycledId: 11, pageIndexes: [1, 2, 12], compare: { target: 5 } });
 
     await page.getByRole("button", { name: "Page 13" }).click();
     await page.getByRole("button", { name: "Show Original on the left" }).click();
     await expect(page.getByText("Left: Original. Right: Real-CUGAN.")).toBeVisible();
     await page.getByRole("button", { name: "Show waifu2x CUnet on the right" }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`compare-${width}.png`), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`compare-${width}.png`), fullPage: true, animations: "disabled" });
 
     await page.getByRole("button", { name: "For black & white" }).click();
-    await expect.poll(() => calls.find((c) => c.method === "PUT")?.body?.upscale?.model).toBe("waifu2x-cunet");
+    await expect.poll(() => server.calls.find((c) => c.method === "PUT")?.body?.upscale?.model).toBe("waifu2x-cunet");
   });
 }
 
-test("stopping a comparison stops it on the server", async ({ page }) => {
-  const calls = await mock(page, 1000);
-  await page.goto("/system/compare-models?recycled=11");
-  await page.getByRole("button", { name: /^Run/ }).click();
+test("a running comparison follows its progress and can be stopped", async ({ page }) => {
+  const server = await mock(page);
+  server.start({ pages: [1], models: ["realcugan", "waifu2x-cunet"] });
+  server.comparisons[0].results[0].state = "offline";
+  await page.goto("/system/compare-models");
+  await expect(page.getByText("Waiting for the upscaler to come online")).toBeVisible();
+  server.comparisons[0].results[0].state = "running";
   await expect(page.getByText("Running, or waiting for a busy worker…")).toBeVisible();
-  await expect.poll(() => calls.some((c) => c.method === "GET")).toBe(true);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect.poll(() => calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/api/v1/processing/preview/realcugan"]);
   await expect(page.getByText("Stopped")).toHaveCount(2);
+  expect(server.calls.map((c) => c.path)).toEqual(["/api/v1/comparisons/c1/stop"]);
 });
 
 test("a recycled file opens in the comparison", async ({ page }) => {
-  await mock(page, 0);
+  await mock(page);
   await page.goto("/system/recycle-bin");
   await page.getByRole("row").filter({ hasText: "Ch. 44" }).getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Compare versions" }).click();

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/auth"
 	"github.com/Asion001/mangarr/internal/catalogs"
+	"github.com/Asion001/mangarr/internal/comparing"
 	"github.com/Asion001/mangarr/internal/config"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/diskcache"
@@ -60,6 +61,7 @@ type App struct {
 	// Encoder re-encodes pages (set before New to override engine detection in tests).
 	Encoder    *imageenc.Encoder
 	Processing *processing.Processor
+	Comparing  *comparing.Service
 	Organize   *organize.Service
 	Imports    *imports.Service
 	// Reading is the library as reading apps see it; Komga serves it.

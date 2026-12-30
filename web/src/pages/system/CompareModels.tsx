@@ -4,22 +4,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Check, ChevronDown, Search, TriangleAlert } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
-import { api, ApiError, apiUrl, unwrap, type S } from "../../api/client";
+import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useChapters, useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
 import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Modal, PageHeader, Segmented, Select, Spinner } from "../../components/ui";
+import { dateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
-import { defaultModels, defaultPages, MAX_PAGES, modelLabel } from "./modelPicks";
+import { defaultModels, defaultPages, firstSides, MAX_PAGES, modelLabel, ORIGINAL } from "./modelPicks";
 import { chapterText, processingText, reasonLabel, type Recycled } from "./recycle";
 
-type Preview = S["PreviewResult"];
+type Comparison = S["Comparison"];
 type Source = "library" | "recycled";
-/** What a finished run was made of, so changing the form doesn't relabel its results. */
-type Run = { pages: number[]; results: Record<string, Preview | Error | undefined>; models: string[] };
-const ORIGINAL = "";
 
-const stopRun = (token: string) => void api.DELETE("/api/v1/processing/preview/{token}", { params: { path: { token } } }).catch(() => undefined);
 const recycledPage = (id: number, page: number) => apiUrl(`/api/v1/recycle-bin/${id}/pages/${page + 1}`);
 const chapterPage = (id: number, page: number) => apiUrl(`/api/v1/read/chapters/${id}/pages/${page + 1}`, { w: 320 });
 
@@ -224,94 +221,61 @@ export function CompareModelsPage() {
   const chosen = models.map((m) => m.name).filter((n) => wanted.includes(n));
   const [noise, setNoise] = useState(1);
 
-  const [run, setRun] = useState<Run | null>(null);
-  const [working, setWorking] = useState("");
-  const [sides, setSides] = useState<{ left: string; right: string }>({ left: ORIGINAL, right: ORIGINAL });
-  const [shown, setShown] = useState(0);
-  const current = useRef(0);
-  // leaving the page stops what it runs
-  const token = useRef("");
-  const stop = () => {
-    if (token.current) stopRun(token.current);
-    token.current = "";
-  };
-  useEffect(() => () => ((current.current = -1), stop()), []);
-  const cancel = () => (current.current++, stop(), setWorking(""));
+  // comparisons run on the server, so this page can be left and opened again
+  const qc = useQueryClient();
+  const toast = useToast();
+  const comparisons = useQuery({
+    queryKey: ["comparisons"],
+    queryFn: () => unwrap(api.GET("/api/v1/comparisons")),
+    refetchInterval: (q) => (q.state.data?.some((c) => c.running) ? 3000 : false),
+  });
+  const going = comparisons.data?.find((c) => c.running);
+  // coming with a file to test, the form is what matters, not the last results
+  const run = comparisons.data?.find((c) => c.id === params.get("run")) ?? (recycledId && !going ? undefined : (going ?? comparisons.data?.[0]));
+  const start = useMutation({
+    mutationFn: () => unwrap(api.POST("/api/v1/comparisons", { body: { ...(source === "recycled" ? { recycledId } : { chapterId: chapter!.id }), pages, models: chosen, noise, target } })),
+    onSuccess: (c) => {
+      qc.setQueryData<Comparison[]>(["comparisons"], (old) => [c, ...(old ?? []).filter((o) => o.id !== c.id)]);
+      setParams((old) => (old.set("run", c.id), old), { replace: true });
+    },
+    onError: (e) => toast.fromError(e),
+  });
+  const stop = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/api/v1/comparisons/{id}/stop", { params: { path: { id } } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["comparisons"] }),
+    onError: (e) => toast.fromError(e),
+  });
 
-  // a run waits for a busy worker, so the server answers at once and is asked until it is done
-  const finish = async (p: Preview, id: number): Promise<Preview> => {
-    if (current.current !== id) {
-      stopRun(p.token); // stopped before the server answered
-      return p;
-    }
-    token.current = p.token;
-    let failures = 0;
-    while (p.running && current.current === id) {
-      await new Promise((done) => setTimeout(done, 1000));
-      if (current.current !== id) break;
-      try {
-        p = await unwrap(api.GET("/api/v1/processing/preview/{token}", { params: { path: { token: p.token } } }));
-        failures = 0;
-      } catch (e) {
-        // a dropped connection isn't the end of the run
-        if (++failures > 5 || (e instanceof ApiError && e.status === 404)) throw e;
-      }
-    }
-    if (current.current === id) token.current = "";
-    if (p.error) throw new Error(p.error);
-    return p;
-  };
-
-  const start = async () => {
-    const id = ++current.current;
-    const base: Run = { pages, models: chosen, results: {} };
-    setRun(base);
-    setShown(0);
-    setSides({ left: ORIGINAL, right: ORIGINAL });
-    let done = base;
-    const good: string[] = [];
-    // one after another: together they would slow each other down
-    for (const name of chosen) {
-      if (current.current !== id) return;
-      setWorking(name);
-      let result: Preview | Error;
-      try {
-        result = await unwrap(api.POST("/api/v1/processing/preview", {
-          body: {
-            ...(source === "recycled" ? { recycledId } : { chapterId: chapter!.id }),
-            pageIndexes: pages,
-            compare: { target },
-            encode: { format: "keep", preset: "balanced", quality: 0, speed: 0, grayscale: false, progressive: false, minSavingsPct: 0, recycleOriginals: false },
-            pages: { junkUnder: -1, removeJunk: false, maxWidth: 0, splitTall: false, splitRatio: 0, segmentRatio: 0 },
-            upscale: { enabled: true, upscalerId: 0, minWidth: 1, maxWidth: 0, model: name, noise, format: "png", quality: 100 },
-          },
-        })).then((p) => finish(p, id));
-      } catch (e) {
-        result = e instanceof Error ? e : new Error(String(e));
-      }
-      if (current.current !== id) return;
-      done = { ...done, results: { ...done.results, [name]: result } };
-      setRun(done);
-      if (!(result instanceof Error)) {
-        good.push(name);
-        if (good.length === 1) setSides({ left: ORIGINAL, right: name });
-        if (good.length === 2) setSides({ left: good[0], right: good[1] });
-      }
-    }
-    setWorking("");
-  };
-
-  const results = run ? run.models.flatMap((name) => { const r = run.results[name]; return r && !(r instanceof Error) ? [{ name, r }] : []; }) : [];
-  const first = results[0]?.r;
-  const picture = (name: string) => {
-    if (!first) return "";
-    const r = name === ORIGINAL ? first : results.find((x) => x.name === name)?.r;
-    return r ? apiUrl(`/api/v1/processing/preview/${r.token}/${shown}/${name === ORIGINAL ? "original" : "encoded"}`) : "";
-  };
+  // what is looked at belongs to one comparison: another starts afresh
+  const [looking, setLooking] = useState<{ id: string; sides?: { left: string; right: string }; page: number }>({ id: "", page: 0 });
+  const look = looking.id === run?.id ? looking : { id: run?.id ?? "", page: 0 };
+  const good = run?.results.filter((r) => r.state === "done").map((r) => r.model) ?? [];
+  const sides = look.sides ?? firstSides(good);
+  const shown = look.page;
+  const picture = (name: string) => apiUrl(`/api/v1/comparisons/${run!.id}/pages/${shown}`, { model: name || undefined });
   const sideName = (name: string) => (name === ORIGINAL ? t("Original") : modelLabel(name));
-  const page = first?.pages[shown];
+  const page = run?.pages[shown];
   const featured = sides.right !== ORIGINAL ? sides.right : sides.left;
-  const busy = results.some(({ r }) => r.busy);
+  const busy = run?.results.some((r) => r.busy);
+  const note = (r: Comparison["results"][number]) => {
+    switch (r.state) {
+      case "done": {
+        const p = r.pages[shown];
+        const scale = p && page?.width ? Math.round((p.width / page.width) * 10) / 10 : 0;
+        return t("{scale}× · {seconds} s a page", { scale, seconds: (r.seconds / Math.max(r.pages.length, 1)).toFixed(1) });
+      }
+      case "failed":
+        return <span className="text-err">{r.error}</span>;
+      case "running":
+        return t("Running, or waiting for a busy worker…");
+      case "offline":
+        return <span className="text-warn">{t("Waiting for the upscaler to come online")}</span>;
+      case "stopped":
+        return t("Stopped");
+      default:
+        return t("Waiting");
+    }
+  };
 
   const resultRow = (name: string, note: ReactNode, ready: boolean) => (
     <div key={name || "original"} className={clsx("flex items-center gap-2 rounded-lg border bg-panel px-3 py-2.5", ready && (sides.left === name || sides.right === name) ? "border-primary" : "border-border")}>
@@ -320,7 +284,7 @@ export function CompareModelsPage() {
         <span className="block text-xs text-muted">{note}</span>
       </span>
       {ready && (["left", "right"] as const).map((side) => (
-        <Button key={side} size="sm" variant={sides[side] === name ? "primary" : "secondary"} aria-pressed={sides[side] === name} aria-label={side === "left" ? t("Show {model} on the left", { model: sideName(name) }) : t("Show {model} on the right", { model: sideName(name) })} onClick={() => setSides({ ...sides, [side]: name })}>
+        <Button key={side} size="sm" variant={sides[side] === name ? "primary" : "secondary"} aria-pressed={sides[side] === name} aria-label={side === "left" ? t("Show {model} on the left", { model: sideName(name) }) : t("Show {model} on the right", { model: sideName(name) })} onClick={() => setLooking({ ...look, sides: { ...sides, [side]: name } })}>
           {side === "left" ? t("Left") : t("Right")}
         </Button>
       ))}
@@ -345,7 +309,7 @@ export function CompareModelsPage() {
                 </Select>
               </div>
             ) : (
-              <RecycledPicker item={recycled.data} onPick={(r) => setParams({ recycled: String(r.id) }, { replace: true })} />
+              <RecycledPicker item={recycled.data} onPick={(r) => setParams((old) => (old.set("recycled", String(r.id)), old), { replace: true })} />
             )}
             {source === "recycled" && recycled.error && <div className="mt-2"><ErrorBox error={recycled.error} /></div>}
             {source === "library" && seriesId > 0 && chapters && !withFiles.length && <p className="mt-2 text-sm text-muted">{t("This title has no downloaded chapters.")}</p>}
@@ -395,8 +359,7 @@ export function CompareModelsPage() {
                 </Select>
               </Field>
               <span className="flex-1" />
-              {working && <Button onClick={cancel}>{t("Stop")}</Button>}
-              <Button variant="primary" loading={!!working} disabled={!file || !pages.length || !chosen.length} onClick={() => void start()}>
+              <Button variant="primary" loading={start.isPending} disabled={!!going || !file || !pages.length || !chosen.length} onClick={() => start.mutate()}>
                 {t("Run: {models} × {pages}", { models: t("{n} models", { n: chosen.length }), pages: t("{n} pages", { n: pages.length }) })}
               </Button>
             </div>
@@ -404,44 +367,51 @@ export function CompareModelsPage() {
         </div>
       </Card>
 
+      {comparisons.error && <div className="mt-5"><ErrorBox error={comparisons.error} /></div>}
       {run ? (
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <>
+          <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-semibold">{[run.seriesTitle || t("Unknown series"), run.chapter && t("Ch. {number}", { number: run.chapter })].filter(Boolean).join(" · ")}</h2>
+              <p className="text-xs text-muted">
+                {run.running
+                  ? t("{done} of {total} models finished. You can leave this page; it keeps running and shows here when you come back.", { done: run.results.filter((r) => ["done", "failed", "stopped"].includes(r.state)).length, total: run.results.length })
+                  : dateTime(run.createdAt)}
+              </p>
+            </div>
+            {run.running && <Button loading={stop.isPending} onClick={() => stop.mutate(run.id)}>{t("Stop")}</Button>}
+          </div>
+          <div className="mt-3 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0">
-            {page && first ? (
+            {page && good.length > 0 ? (
               <>
-                {first.pages.length > 1 && (
+                {run.pages.length > 1 && (
                   <div className="mb-3 flex flex-wrap gap-2">
-                    {first.pages.map((p, i) => (
-                      <Button key={i} size="sm" aria-pressed={i === shown} variant={i === shown ? "primary" : "secondary"} onClick={() => setShown(i)}>{t("Page {n}", { n: (run.pages[p.index] ?? p.index) + 1 })}</Button>
+                    {run.pages.map((p, i) => (
+                      <Button key={i} size="sm" aria-pressed={i === shown} variant={i === shown ? "primary" : "secondary"} onClick={() => setLooking({ ...look, page: i })}>{t("Page {n}", { n: p.index + 1 })}</Button>
                     ))}
                   </div>
                 )}
                 <Split left={picture(sides.left)} right={picture(sides.right)} leftName={sideName(sides.left)} rightName={sideName(sides.right)} ratio={page.width / Math.max(page.height, 1)} />
               </>
             ) : (
-              <div className="flex min-h-60 items-center justify-center rounded-lg border border-border text-sm text-muted">
-                {working ? <span className="flex items-center gap-2"><Spinner />{t("Running {model}…", { model: modelLabel(working) })}</span> : t("No model finished. See why on the right.")}
+              <div className="flex min-h-60 items-center justify-center rounded-lg border border-border p-4 text-center text-sm text-muted">
+                {run.running ? <span className="flex items-center gap-2"><Spinner />{t("The first pictures show here when a model is done.")}</span> : t("No model finished. See why under Results.")}
               </div>
             )}
           </div>
           <aside className="min-w-0">
             <h2 className="mb-3 text-sm font-semibold">{t("Results")}</h2>
             <div className="flex flex-col gap-2" aria-live="polite">
-              {page && resultRow(ORIGINAL, `${page.width} × ${page.height}`, true)}
-              {run.models.map((name) => {
-                const r = run.results[name];
-                if (r instanceof Error) return resultRow(name, <span className="text-err">{r instanceof ApiError ? r.message : String(r.message)}</span>, false);
-                if (!r) return resultRow(name, name === working ? t("Running, or waiting for a busy worker…") : working ? t("Waiting") : t("Stopped"), false);
-                const p = r.pages[shown];
-                const scale = p?.width ? Math.round((p.resultWidth / p.width) * 10) / 10 : 0;
-                return resultRow(name, t("{scale}× · {seconds} s a page", { scale, seconds: (r.upscaleSeconds / Math.max(r.pages.length, 1)).toFixed(1) }), true);
-              })}
+              {page && good.length > 0 && resultRow(ORIGINAL, `${page.width} × ${page.height}`, true)}
+              {run.results.map((r) => resultRow(r.model, note(r), r.state === "done"))}
             </div>
             {busy && <p className="mt-2 text-xs text-warn">{t("An upscaler was also processing chapters, so these times are longer than usual.")}</p>}
             {featured !== ORIGINAL && <UseInProfile model={featured} />}
           </aside>
-        </div>
-      ) : (
+          </div>
+        </>
+      ) : comparisons.isLoading ? <Loading /> : (
         <div className="mt-5"><EmptyState title={t("Nothing to compare yet")}>{t("Pick pages and at least one model, then run them.")}</EmptyState></div>
       )}
       {choosing && file && <PagesModal count={count} src={src} value={pages} onSave={(v) => setChosenPages({ key, pages: v })} onClose={() => setChoosing(false)} />}

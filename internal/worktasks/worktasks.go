@@ -701,6 +701,14 @@ const keepFinished = 14 * 24 * time.Hour
 // Start runs the reaper: tasks whose worker went quiet come back, and old
 // finished ones are dropped once a day.
 func (l *Ledger) Start(ctx context.Context) error {
+	// upscaling that belongs to no job was for someone waiting in the
+	// process before this one
+	now := time.Now().UTC()
+	if _, err := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).
+		Set("state = ?", model.TaskAbandoned).Set("finished_at = ?", now).Set("error = ?", "the server was restarted").
+		Where("kind = ? AND job_id IS NULL AND state IN (?)", model.TaskUpscale, bun.List([]string{model.TaskPending, model.TaskLeased})).Exec(ctx); err != nil {
+		return err
+	}
 	go func() {
 		reap := time.NewTicker(reapEvery)
 		defer reap.Stop()
