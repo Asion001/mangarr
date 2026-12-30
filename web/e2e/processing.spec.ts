@@ -27,6 +27,7 @@ test('processing queue pages through the complete materialized backlog',async({p
   const p=url.pathname;
   let body:unknown;
   if(p.endsWith('/auth/status'))body={authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}};
+  else if(p.endsWith('/queue/titles'))body=[{seriesId:1,title:'Long Backlog',count:125,failed:0,running:0,place:1,now:[]}];
   else if(p.endsWith('/queue')&&url.searchParams.get('kind')==='reprocess'){
    seen.push(url.search);
    const pageNumber=Number(url.searchParams.get('page')||1);
@@ -43,12 +44,11 @@ test('processing queue pages through the complete materialized backlog',async({p
   await route.fulfill({json:body});
  });
  await page.goto('/activity/processing');
- await expect(page.getByRole('heading',{name:'Processing queue'})).toBeVisible();
- await expect(page.getByText('Page 1 of 2')).toBeVisible();
- await expect.poll(()=>seen.some(value=>value.includes('pageSize=100'))).toBe(true);
- await page.getByRole('button',{name:'Next',exact:true}).click();
- await expect(page.getByText('Page 2 of 2')).toBeVisible();
- await expect.poll(()=>seen.some(value=>value.includes('page=2'))).toBe(true);
+ await expect(page.getByRole('row').filter({hasText:'Chapter 1'}).first()).toBeVisible();
+ // the rest loads by itself on the way down
+ await expect(page.getByRole('row').filter({hasText:'Chapter 2'})).toBeVisible();
+ expect(seen.some(value=>value.includes('pageSize=100'))).toBe(true);
+ expect(seen.some(value=>value.includes('page=2'))).toBe(true);
 });
 
 test('clear backlog asks first, then drops the waiting chapters',async({page})=>{
@@ -80,6 +80,7 @@ test('processing that waits for a worker says so once, not on every chapter',asy
   const p=url.pathname;
   let body:unknown;
   if(p.endsWith('/auth/status'))body={authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:['admin']}};
+  else if(p.endsWith('/queue/titles'))body=[{seriesId:1,title:'Waiting Title',count:2,failed:0,running:0,place:1,now:[]}];
   else if(p.endsWith('/queue')&&url.searchParams.get('kind')==='reprocess'){
    body={revision:1,total:2,page:1,pageSize:100,counts:{queued:2},state:{paused:false,quiet:{},processingWait:'worker'},items:[1,2].map(id=>({
     id,kind:'reprocess',seriesId:1,seriesTitle:'Waiting Title',chapter:String(id),numberSort:id,sourceName:'',scanlator:'',

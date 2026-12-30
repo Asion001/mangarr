@@ -84,20 +84,48 @@ func RequesterValue(by model.RequestedBy) string {
 // WhereRequester limits sel to the rows of table alias asked for by value
 // (see RequesterValue); "" is anyone, anything unknown matches nothing.
 func WhereRequester(sel *bun.SelectQuery, alias, value string) *bun.SelectQuery {
+	if value == "" {
+		return sel
+	}
+	sql, args := RequesterSQL(alias, value)
+	return sel.Where(sql, args...)
+}
+
+// RequesterSQL is the condition for rows of table alias asked for by value.
+func RequesterSQL(alias, value string) (string, []any) {
 	by, via := alias+".requested_by", alias+".requested_via"
 	switch value {
-	case "":
-		return sel
 	case ByUnknown:
-		return sel.Where(by+" IS NULL AND "+via+" = ?", "")
+		return by + " IS NULL AND " + via + " = ?", []any{""}
 	case ByAuto, ByAPIKey:
-		return sel.Where(by+" IS NULL AND "+via+" = ?", value)
+		return by + " IS NULL AND " + via + " = ?", []any{value}
 	case ByAdmin:
-		return sel.Where(by+" IS NULL AND "+via+" NOT IN (?)", bun.List([]string{"", model.ViaAuto, model.ViaAPIKey}))
+		return by + " IS NULL AND " + via + " NOT IN (?)", []any{bun.List([]string{"", model.ViaAuto, model.ViaAPIKey})}
 	}
 	id, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
-		return sel.Where("1 = 0")
+		return "1 = 0", nil
 	}
-	return sel.Where(by+" = ?", id)
+	return by + " = ?", []any{id}
+}
+
+// SourceSQL is the condition for rows whose series source (table alias) is
+// the catalog value: "moduleId:sourceId", or the catalog's name.
+func SourceSQL(alias string) func(value string) (string, []any) {
+	return func(value string) (string, []any) {
+		if m, src, ok := strings.Cut(value, ":"); ok {
+			if id, err := strconv.ParseInt(m, 10, 64); err == nil {
+				return alias + ".module_id = ? AND " + alias + ".source_id = ?", []any{id, src}
+			}
+		}
+		return "LOWER(" + alias + ".source_name) = ?", []any{strings.ToLower(value)}
+	}
+}
+
+// RequesterOrder is what rows of table alias sort by to go by who asked for
+// them: people by name, then everything else by kind, and unknown last.
+func RequesterOrder(alias string) string {
+	return "COALESCE((SELECT COALESCE(NULLIF(u.display_name, ''), u.username) FROM users AS u WHERE u.id = " + alias + ".requested_by), " +
+		"CASE WHEN " + alias + ".requested_by IS NOT NULL OR " + alias + ".requested_via = '' THEN NULL " +
+		"WHEN " + alias + ".requested_via IN ('auto', 'apikey') THEN '~' || " + alias + ".requested_via ELSE '~admin' END)"
 }

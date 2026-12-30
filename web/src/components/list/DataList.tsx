@@ -65,6 +65,8 @@ export type DataListProps<T> = {
   titles?: TitleList;
   /** rowTitle is the title a row belongs to, for the count beside each title */
   rowTitle?: (row: T) => string;
+  /** seriesName is the title of a row whose own name says only its chapter: shown when rows aren't grouped by title */
+  seriesName?: (row: T) => string;
   empty: ReactNode;
   /** tint marks a row that stands out, like the chapter to read next */
   tint?: (row: T) => boolean;
@@ -109,6 +111,22 @@ function useFill(on: boolean) {
     };
   }, [on]);
   return [ref, height] as const;
+}
+
+/** useRaisedToasts keeps the messages in the corner above a bar at the bottom of the screen. */
+function useRaisedToasts() {
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement.style;
+    const watch = new ResizeObserver(() => root.setProperty("--bar-h", `${bar.offsetHeight}px`));
+    watch.observe(bar);
+    return () => {
+      watch.disconnect();
+      root.removeProperty("--bar-h");
+    };
+  }, [bar]);
+  return setBar;
 }
 
 /** Sentinel asks for more rows shortly before the end of the list comes into view. */
@@ -167,7 +185,11 @@ function Tick({ label, on, some, onChange, onClick }: { label: string; on: boole
  * phone large rows that open a sheet.
  */
 export function DataList<T>(props: DataListProps<T>) {
-  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], coverOf, titles, rowTitle, empty, tint, detail, focus, fill = true, className } = props;
+  // a row that names only its chapter shows its title too, unless it stands under it
+  const alone = !props.seriesName || props.view.groups.some((g) => g.id === "title");
+  const coverOf = props.seriesName && alone ? undefined : props.coverOf;
+  const seriesName = alone ? undefined : props.seriesName;
+  const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, empty, tint, detail, focus, fill = true, className } = props;
   const { phone, device } = view;
   const toast = useToast();
   const [panel, setPanel] = useState(false);
@@ -203,6 +225,10 @@ export function DataList<T>(props: DataListProps<T>) {
     last.current = key;
   };
   const pickAll = async () => {
+    if (phone && current) {
+      setSelecting(true);
+      return pickTitle(current.id, true);
+    }
     try {
       change(await source.keys(), true);
       if (phone) setSelecting(true);
@@ -261,8 +287,8 @@ export function DataList<T>(props: DataListProps<T>) {
     document.querySelector(`[data-row="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: "center" });
   }, [focus, keys]);
 
-  const [frame, height] = useFill(fill && !phone);
   const nothing = !source.loading && !source.error && source.total === 0 && !view.text;
+  const [frame, height] = useFill(fill && !phone && !nothing);
   if (nothing) return <>{pageActions.length > 0 && <div className="mb-3 flex justify-end gap-2">{pageActions.map((a) => <ActionButton key={a.label} action={a} size="md" />)}</div>}{empty}</>;
 
   const selectedText = [...perTitle].filter(([id]) => id).map(([id, n]) => {
@@ -275,7 +301,7 @@ export function DataList<T>(props: DataListProps<T>) {
 
   if (phone) {
     return (
-      <PhoneList {...props} {...{ entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys }}
+      <PhoneList {...props} {...{ coverOf, seriesName, entries, selected, selecting, setSelecting, change, clear, bulkActions, said, opened, setOpened, sheet, setSheet, pickAll, toggleGroup, closed, foundText, current, keys }}
         bar={search && <SearchBar phone fields={fields} text={view.text} setText={view.setText} placeholder={placeholder ?? t("Search")} open={panel} onOpen={() => setPanel(true)} />}
         panel={filterPanel}
       />
@@ -323,17 +349,21 @@ export function DataList<T>(props: DataListProps<T>) {
             const shut = closed.has(e.path);
             const mine = e.rows.map(rowKey);
             const cover = e.group.coverOf?.(e.row);
+            const item = e.group.id === "title" && e.depth === 0 ? titles?.items.find((i) => i.id === of(e.row)) : undefined;
+            const n = item ? perTitle.get(item.id) ?? 0 : 0;
             return (
               <tr key={e.path}>
                 <td colSpan={span} className="border-b border-border bg-panel/60 py-1.5 pr-3" style={{ paddingLeft: 12 + e.depth * 20 }}>
                   <span className="flex items-center gap-2.5">
-                    {selectable && e.whole && <Tick label={t("Select {name}", { name: e.group.key(e.row) })} on={mine.every((k) => selected.has(k))} some={mine.some((k) => selected.has(k))} onChange={() => change(e.rows.map((r) => ({ key: rowKey(r), of: of(r) })), !mine.every((k) => selected.has(k)))} />}
+                    {selectable && item && <Tick label={t("Select {name}", { name: item.title })} on={n >= item.count} some={n > 0} onChange={() => void pickTitle(item.id, n < item.count)} />}
+                    {selectable && !item && e.whole && <Tick label={t("Select {name}", { name: e.group.key(e.row) })} on={mine.every((k) => selected.has(k))} some={mine.some((k) => selected.has(k))} onChange={() => change(e.rows.map((r) => ({ key: rowKey(r), of: of(r) })), !mine.every((k) => selected.has(k)))} />}
                     <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(e.path)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold">
                       <ChevronRight className={clsx("size-3.5 shrink-0 text-muted transition-transform", !shut && "rotate-90")} />
                       {cover !== undefined && <SmallCover id={cover} />}
-                      <span className="truncate">{e.group.head(e.row)}</span>
-                      {e.whole && <span className="shrink-0 text-xs font-normal text-muted">{count(e.rows.length)}</span>}
+                      <span className="min-w-0"><span className="block truncate">{e.group.head(e.row)}</span>{item?.note && <span className="block truncate text-xs font-normal text-muted">{item.note}</span>}</span>
+                      {(item || e.whole) && <span className="shrink-0 text-xs font-normal text-muted">{count(item?.count ?? e.rows.length)}</span>}
                     </button>
+                    {item && titles?.actions && <MoreMenu items={titles.actions(item)} />}
                   </span>
                 </td>
               </tr>
@@ -349,7 +379,7 @@ export function DataList<T>(props: DataListProps<T>) {
               {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
               {view.columns.map((c, i) => (
                 <td key={c.id} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className)}>
-                  {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0">{c.cell?.(e.row) ?? c.text(e.row)}</span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
+                  {i === 0 && coverOf ? <span className="flex items-center gap-2.5"><SmallCover id={coverOf(e.row)} /><span className="min-w-0">{seriesName && <span className="block truncate">{seriesName(e.row)}</span>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
                 </td>
               ))}
               <td className={clsx(td, "sticky right-0 z-[1] whitespace-nowrap px-2 text-right")}>{actions && <RowActions actions={actions(e.row)} />}</td>
@@ -361,10 +391,11 @@ export function DataList<T>(props: DataListProps<T>) {
       </tbody>
     </table>
   );
-  const body = source.error ? <div className="p-4"><ErrorBox error={source.error} /></div> : source.loading ? <Loading /> : (
+  const body = source.error ? <div className="p-4"><ErrorBox error={source.error} /></div> : (
     <>
       {table}
-      {source.rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p>}
+      {source.loading && <Loading />}
+      {!source.loading && source.rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p>}
       {source.more && <Sentinel more={source.more} rows={source.rows.length} />}
     </>
   );
@@ -496,7 +527,9 @@ const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2
 
 /** PhoneList is a DataList on a phone: large rows with one control at the end, everything else in a sheet. */
 function PhoneList<T>(p: PhoneProps<T>) {
-  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus } = p;
+  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, focus, seriesName } = p;
+  const raised = useRaisedToasts();
+  const title = (r: T) => seriesName?.(r) ?? view.columns[0].text(r);
   const left = view.titlesLeft && titles;
   const card = "divide-y divide-border overflow-hidden rounded-lg border border-border bg-panel";
   const sheets = (
@@ -558,12 +591,12 @@ function PhoneList<T>(p: PhoneProps<T>) {
     const on = selected.has(e.key);
     const own = actions?.(r) ?? [];
     const only = own.length === 1 && own[0].run && own[0].icon ? own[0] : undefined;
-    const said = lines.map((c) => ({ c, s: c.text(r) })).filter((x) => x.s);
+    const said = (seriesName ? [name, ...lines] : lines).map((c) => ({ c, s: c.text(r) })).filter((x) => x.s);
     const inside = (
       <>
         {coverOf && <SmallCover id={coverOf(r)} className="w-8 rounded" />}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-base font-medium leading-6">{name.text(r)}</span>{badge && badge.text(r) && <span className="shrink-0 text-[13px]">{badge.cell?.(r) ?? badge.text(r)}</span>}</span>
+          <span className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-base font-medium leading-6">{title(r)}</span>{badge && badge.text(r) && <span className="shrink-0 text-[13px]">{badge.cell?.(r) ?? badge.text(r)}</span>}</span>
           {said.length > 0 && <span className="line-clamp-2 text-sm text-muted">{said.map(({ c, s }, i) => <Fragment key={c.id}>{i > 0 && ", "}<span className={c.tone?.(r)}>{s}</span></Fragment>)}</span>}
         </span>
       </>
@@ -610,13 +643,13 @@ function PhoneList<T>(p: PhoneProps<T>) {
       </div>
       {selecting ? (
         <div className="mb-3 grid grid-cols-2 gap-2">
-          <button type="button" className={phoneButton} onClick={() => void p.pickAll()}>{t("Select all {count}", { count: source.found })}</button>
+          <button type="button" className={phoneButton} onClick={() => void p.pickAll()}>{t("Select all {count}", { count: current?.count ?? source.found })}</button>
           <button type="button" className={phoneButton} onClick={p.clear}>{t("Done")}</button>
         </div>
       ) : titleActions.some((a) => a.main) && (
         <div className="mb-3 flex gap-2">{titleActions.filter((a) => a.main).map((a) => <ActionButton key={a.label} action={a} className="h-11! flex-1 text-sm!" />)}</div>
       )}
-      {view.text && <p role="status" className="mb-2 text-sm text-muted">{p.foundText}</p>}
+      {view.text && !current && <p role="status" className="mb-2 text-sm text-muted">{p.foundText}</p>}
       {source.error ? <ErrorBox error={source.error} /> : source.loading ? <Loading /> : source.rows.length === 0 ? <p className="py-10 text-center text-sm text-muted">{t("Nothing matches the search.")}</p> : (
         <div aria-label={label} role="group">
           {blocks.map((b, i) => (
@@ -636,7 +669,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
         </div>
       )}
       {selected.size > 0 && (
-        <div role="toolbar" aria-label={t("Selection")} className="fixed inset-x-0 bottom-0 z-30 border-t border-accent bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-bg))] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+        <div ref={raised} role="toolbar" aria-label={t("Selection")} className="fixed inset-x-0 bottom-0 z-30 border-t border-accent bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-bg))] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
           <p className="pb-2 text-sm"><b className="font-semibold">{t("{count} selected", { count: selected.size })}</b>{p.said && <span className="text-muted"> · {p.said}</span>}</p>
           {between.length > 0 && <Button variant="primary" className="mb-2.5 h-12! w-full text-base!" icon={<ChevronsUpDown className="size-5" />} onClick={() => p.change(source.rows.filter((r) => between.includes(rowKey(r))).map((r) => ({ key: rowKey(r), of: rowTitle?.(r) })), true)}>{t("Fill in the {count} between", { count: between.length })}</Button>}
           <div className="flex gap-2">
@@ -647,9 +680,9 @@ function PhoneList<T>(p: PhoneProps<T>) {
       )}
       {openRow && (
         <Sheet
-          title={name.text(openRow)}
-          lead={(coverOf || current) && <SmallCover id={coverOf ? coverOf(openRow) : current?.seriesId} className="w-12 rounded" />}
-          sub={<>{current && <span className="block">{current.title}</span>}{rest.map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
+          title={title(openRow)}
+          lead={(p.coverOf || current) && <SmallCover id={coverOf ? coverOf(openRow) : current?.seriesId} className="w-12 rounded" />}
+          sub={<>{current && <span className="block">{current.title}</span>}{(seriesName ? view.columns : rest).map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
           onClose={() => p.setOpened(undefined)}
         >
           {rowSheet ? rowSheet(openRow, () => p.setOpened(undefined)) : <SheetActions actions={actions?.(openRow) ?? []} done={() => p.setOpened(undefined)} />}

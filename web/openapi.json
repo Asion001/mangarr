@@ -5970,9 +5970,16 @@
           "pinRelease": {
             "type": "boolean"
           },
+          "place": {
+            "format": "int64",
+            "type": "integer"
+          },
           "priority": {
             "format": "int64",
             "type": "integer"
+          },
+          "profile": {
+            "type": "string"
           },
           "profileName": {
             "type": "string"
@@ -6030,6 +6037,8 @@
           "numberSort",
           "sourceName",
           "scanlator",
+          "place",
+          "profile",
           "forceDownload",
           "pinRelease",
           "id",
@@ -9385,6 +9394,8 @@
               "retry",
               "remove",
               "blocklist",
+              "up",
+              "down",
               "top",
               "bottom",
               "before",
@@ -9433,9 +9444,48 @@
         ],
         "type": "object"
       },
+      "QueueKey": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seriesId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "seriesId"
+        ],
+        "type": "object"
+      },
+      "QueueNow": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chapter",
+          "status"
+        ],
+        "type": "object"
+      },
       "QueueResponse": {
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "Entries without the search text and seriesId",
+            "format": "int64",
+            "type": "integer"
+          },
           "counts": {
             "additionalProperties": {
               "format": "int64",
@@ -9482,6 +9532,7 @@
           "revision",
           "items",
           "total",
+          "all",
           "page",
           "pageSize",
           "counts",
@@ -9529,6 +9580,61 @@
         "required": [
           "paused",
           "quiet"
+        ],
+        "type": "object"
+      },
+      "QueueTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "now": {
+            "items": {
+              "$ref": "#/components/schemas/QueueNow"
+            },
+            "type": "array"
+          },
+          "paused": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "place": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "running": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seriesId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "Queued and paused entries",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seriesId",
+          "title",
+          "count",
+          "failed",
+          "running",
+          "paused",
+          "waiting",
+          "place",
+          "now"
         ],
         "type": "object"
       },
@@ -10913,6 +11019,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "current": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "newest": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldest": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "purgeAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "seriesId": {
             "format": "int64",
             "type": "integer"
@@ -10928,7 +11050,10 @@
         "required": [
           "seriesTitle",
           "count",
-          "size"
+          "size",
+          "current",
+          "oldest",
+          "newest"
         ],
         "type": "object"
       },
@@ -10950,9 +11075,35 @@
         ],
         "type": "object"
       },
+      "RecycleKey": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seriesId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seriesTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seriesTitle"
+        ],
+        "type": "object"
+      },
       "RecycleList": {
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "Files without the search",
+            "format": "int64",
+            "type": "integer"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/RecycleGroup"
@@ -11001,6 +11152,7 @@
           "groups",
           "reasons",
           "total",
+          "all",
           "size",
           "page",
           "pageSize",
@@ -11111,6 +11263,10 @@
             "type": "string"
           },
           "kind": {
+            "type": "string"
+          },
+          "library": {
+            "description": "Name of the library the title is in",
             "type": "string"
           },
           "originalRelativePath": {
@@ -24424,12 +24580,24 @@
             }
           },
           {
-            "description": "Words from the series' names, or chapter numbers",
+            "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Words from the series' names, or chapter numbers",
+              "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Columns to order by, separated by commas, - for descending; empty = queue order",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "Columns to order by, separated by commas, - for descending; empty = queue order",
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -24624,6 +24792,88 @@
         ]
       }
     },
+    "/api/v1/queue/keys": {
+      "get": {
+        "operationId": "queue-keys",
+        "parameters": [
+          {
+            "description": "Statuses (repeat the parameter or separate with commas); empty = active",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Statuses (repeat the parameter or separate with commas); empty = active",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "download",
+                "reprocess"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "seriesId",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueKey"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ids of every queue entry a search finds, to select all of them",
+        "tags": [
+          "Activity"
+        ]
+      }
+    },
     "/api/v1/queue/pause": {
       "post": {
         "operationId": "queue-pause",
@@ -24690,6 +24940,88 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "Activity"
+        ]
+      }
+    },
+    "/api/v1/queue/titles": {
+      "get": {
+        "operationId": "queue-titles",
+        "parameters": [
+          {
+            "description": "Statuses (repeat the parameter or separate with commas); empty = active",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Statuses (repeat the parameter or separate with commas); empty = active",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "download",
+                "reprocess"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "seriesId",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words from the series' names, chapter numbers, and filters like status=failed chapter\u003e24",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueTitle"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The titles with entries in the queue: failed first, then running, then waiting in queue order",
         "tags": [
           "Activity"
         ]
@@ -25856,13 +26188,51 @@
         "operationId": "recycle-list",
         "parameters": [
           {
+            "description": "Only these files (repeat the parameter)",
+            "explode": true,
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "description": "Only these files (repeat the parameter)",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only this series' files; with byTitle, 0 is files not linked to one",
             "explode": false,
             "in": "query",
             "name": "series",
             "schema": {
+              "description": "Only this series' files; with byTitle, 0 is files not linked to one",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "With byTitle: the title as the list groups it (seriesTitle)",
+            "explode": false,
+            "in": "query",
+            "name": "title",
+            "schema": {
+              "description": "With byTitle: the title as the list groups it (seriesTitle)",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the files of one title: series and title together",
+            "explode": false,
+            "in": "query",
+            "name": "byTitle",
+            "schema": {
+              "description": "Only the files of one title: series and title together",
+              "type": "boolean"
             }
           },
           {
@@ -25884,11 +26254,24 @@
             }
           },
           {
+            "description": "Words from the title or file name, and filters like why=deleted size\u003e20mb",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "maxLength": 300,
+              "description": "Words from the title or file name, and filters like why=deleted size\u003e20mb",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Columns to order by, separated by commas, - for descending",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "Columns to order by, separated by commas, - for descending",
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -26009,7 +26392,7 @@
             "in": "query",
             "name": "q",
             "schema": {
-              "maxLength": 300,
+              "maxLength": 2000,
               "type": "string"
             }
           },
@@ -26046,6 +26429,119 @@
           }
         },
         "summary": "Download recycled files, or the library files that replaced them",
+        "tags": [
+          "Recycle bin"
+        ]
+      }
+    },
+    "/api/v1/recycle-bin/keys": {
+      "get": {
+        "operationId": "recycle-keys",
+        "parameters": [
+          {
+            "description": "Only these files (repeat the parameter)",
+            "explode": true,
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "description": "Only these files (repeat the parameter)",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only this series' files; with byTitle, 0 is files not linked to one",
+            "explode": false,
+            "in": "query",
+            "name": "series",
+            "schema": {
+              "description": "Only this series' files; with byTitle, 0 is files not linked to one",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "With byTitle: the title as the list groups it (seriesTitle)",
+            "explode": false,
+            "in": "query",
+            "name": "title",
+            "schema": {
+              "description": "With byTitle: the title as the list groups it (seriesTitle)",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the files of one title: series and title together",
+            "explode": false,
+            "in": "query",
+            "name": "byTitle",
+            "schema": {
+              "description": "Only the files of one title: series and title together",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "reason",
+            "schema": {
+              "enum": [
+                "",
+                "upgraded",
+                "reprocessed",
+                "cleaned",
+                "deleted",
+                "series_deleted",
+                "restored_over",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words from the title or file name, and filters like why=deleted size\u003e20mb",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words from the title or file name, and filters like why=deleted size\u003e20mb",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecycleKey"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ids of every file a search finds, to select all of them",
         "tags": [
           "Recycle bin"
         ]

@@ -224,7 +224,7 @@ export function Field({
   // The control is whatever the page puts in, so it is tied to the label
   // once it's there: every control without a name of its own gets the
   // label's, and clicking the label goes to the first.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const own = Array.from(box.current?.querySelectorAll<HTMLElement>("input:not([type=hidden]),select,textarea") ?? []).filter(
       (el) => el.closest("[data-field]") === box.current && !el.closest("label"),
     );

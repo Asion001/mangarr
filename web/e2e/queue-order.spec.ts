@@ -1,149 +1,187 @@
 import { expect, test, type Page } from "@playwright/test";
 
-type Move = { action: string; ids?: number[]; anchorId?: number; filter?: unknown };
-const job = (id: number, status = "queued", seriesId = 1) => ({
-  id, kind: "download", seriesId, seriesTitle: seriesId === 1 ? "Demo Series A" : "Demo Series B", chapter: String(id),
-  numberSort: id, sourceName: "Demo source", scanlator: "", status, rank: id * 1024, priority: 99,
-  progress: 35, pagesDone: 7, pagesTotal: 20, attempt: 0, isUpgrade: false, error: "",
-  createdAt: "2026-09-20T00:00:00Z", updatedAt: "2026-09-20T00:00:00Z",
-  requestedBy: id === 1 ? { kind: "user", name: "Mika", via: "reading" } : id === 3 ? { kind: "auto", via: "auto" } : { kind: "unknown" },
+type Bulk = { action: string; ids: number[] };
+const names = ["", "Steel Lantern", "Paper Cranes at Dusk", "The Quiet Orchard", "Hollow Crown Academy"];
+const pending = (s: string) => s === "queued" || s === "paused";
+const job = (id: number, seriesId: number, chapter: number, status = "queued", more: object = {}) => ({
+  id, kind: "download", seriesId, seriesTitle: names[seriesId], chapterId: id, releaseId: id, chapter: String(chapter), numberSort: chapter,
+  sourceName: id % 2 ? "Lantern Scans" : "Harbor Manga", scanlator: "Tide Team", status, rank: id * 1024, priority: 0, place: 0, profile: "Default",
+  progress: 50, pagesDone: 12, pagesTotal: 24, attempt: status === "failed" ? 3 : 0, isUpgrade: false, error: status === "failed" ? "The source answered 503 for page 4." : "",
+  createdAt: "2026-09-20T00:00:00Z", updatedAt: "2026-09-20T00:00:00Z", notBefore: "2026-09-20T00:00:00Z",
+  requestedBy: id % 3 ? { kind: "auto", via: "auto" } : { kind: "user", name: "Mika", via: "reading" }, ...more,
 });
+type Job = ReturnType<typeof job>;
 
-async function fixture(page: Page, options: { large?: boolean; conflict?: boolean; fail?: boolean } = {}) {
-  await page.addInitScript(() => localStorage.setItem("mangarr:ui:anonymous:0", JSON.stringify({ locale: "en", mode: "editing" })));
-  let jobs = options.large ? Array.from({ length: 102 }, (_, i) => job(i + 1)) : [job(9, "downloading"), job(1), job(2, "paused", 2), job(3), job(10, "failed")];
-  let revision = 7;
-  const moves: Move[] = [];
-  const requests: URL[] = [];
+async function fixture(page: Page, path = "/activity/downloads", options: { paused?: boolean; account?: object } = {}) {
+  await page.addInitScript(() => localStorage.getItem("mangarr:ui:anonymous:0") ?? localStorage.setItem("mangarr:ui:anonymous:0", JSON.stringify({ locale: "en", mode: "editing" })));
+  let jobs = [
+    job(1, 1, 21, "failed"), ...Array.from({ length: 11 }, (_, i) => job(2 + i, 1, 22 + i)),
+    job(20, 2, 22, "failed"), job(30, 3, 23, "downloading"), ...Array.from({ length: 6 }, (_, i) => job(31 + i, 3, 24 + i, i === 5 ? "paused" : "queued")),
+    ...Array.from({ length: 148 }, (_, i) => job(100 + i, 4, i + 1)),
+  ];
+  const calls: Bulk[] = [];
+  const asked: URL[] = [];
+  const placed = () => {
+    let place = 0;
+    return jobs.map((j) => ({ ...j, place: pending(j.status) ? ++place : 0 }));
+  };
+  const find = (url: URL) => {
+    const q = url.searchParams.get("q") ?? "";
+    const id = Number(url.searchParams.get("seriesId") ?? 0);
+    const status = q.match(/status=(\S+)/)?.[1].split(",");
+    const over = Number(q.match(/chapter>(\d+)/)?.[1] ?? 0);
+    const under = Number(q.match(/chapter<(\d+)/)?.[1] ?? 1e9);
+    return placed().filter((j) => (!id || j.seriesId === id) && (!status || status.includes(j.status)) && j.numberSort > over && j.numberSort < under);
+  };
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
-    const path = url.pathname;
-    if (path.endsWith("/auth/status")) return route.fulfill({ json: { authenticated: true, authDisabled: true, account: { kind: "anonymous", id: 0, permissions: ["admin"] } } });
-    if (path.endsWith("/queue/bulk")) {
-      const move = route.request().postDataJSON() as Move;
-      moves.push(move);
-      if (options.fail) return route.fulfill({ status: 400, json: { detail: "Demo move rejected" } });
-      const selected = jobs.filter((j) => move.ids?.includes(j.id) && ["queued", "paused"].includes(j.status));
-      if (move.action === "sort") {
-        const slots = jobs.flatMap((j, i) => selected.includes(j) ? [i] : []);
-        const ordered = [...selected].sort((a, b) => a.numberSort - b.numberSort);
-        slots.forEach((slot, i) => (jobs[slot] = ordered[i]));
-        jobs = jobs.map((j, i) => ({ ...j, rank: (i + 1) * 1024 }));
-        revision++;
-        return route.fulfill({ json: { affected: selected.length } });
-      }
-      const rest = jobs.filter((j) => !selected.includes(j));
-      let index = move.action === "top" ? rest.findIndex((j) => ["queued", "paused"].includes(j.status)) : rest.findIndex((j) => j.status === "failed");
-      if (move.anchorId) index = rest.findIndex((j) => j.id === move.anchorId) + (move.action === "after" ? 1 : 0);
-      rest.splice(index < 0 ? rest.length : index, 0, ...selected);
-      jobs = rest.map((j, i) => ({ ...j, rank: (i + 1) * 1024 }));
-      revision++;
-      return route.fulfill({ json: { affected: selected.length } });
+    const at = url.pathname;
+    const json = (body: unknown) => route.fulfill({ json: body });
+    if (at.endsWith("/auth/status")) return json({ authenticated: true, authDisabled: true, account: options.account ?? { kind: "anonymous", id: 0, permissions: ["admin"] } });
+    if (at.endsWith("/queue/bulk")) {
+      const call = route.request().postDataJSON() as Bulk;
+      calls.push(call);
+      const mine = (j: Job) => call.ids.includes(j.id);
+      if (call.action === "remove") jobs = jobs.filter((j) => !mine(j));
+      if (call.action === "top") jobs = [...jobs.filter((j) => mine(j) && pending(j.status)), ...jobs.filter((j) => !mine(j) || !pending(j.status))];
+      if (call.action === "retry") jobs = jobs.map((j) => (mine(j) ? { ...j, status: "queued", error: "", attempt: 0 } : j));
+      return json({ affected: call.ids.length });
     }
-    if (path.endsWith("/queue/filters")) return route.fulfill({ json: { requesters: [{ value: "5", by: { kind: "user", name: "Mika" } }, { value: "auto", by: { kind: "auto" } }], sources: [{ value: "1:demo", name: "Demo source" }] } });
-    if (path.endsWith("/queue")) {
-      requests.push(url);
-      if (options.conflict && url.searchParams.has("revision")) return route.fulfill({ status: 409, json: { detail: "Queue order changed" } });
-      const pageNumber = Number(url.searchParams.get("page") || 1);
-      const size = Number(url.searchParams.get("pageSize") || 100);
-      const kind = url.searchParams.get("kind") || "download";
-      const statuses = url.searchParams.getAll("status").flatMap((s) => s.split(","));
-      const by = url.searchParams.get("requestedBy");
-      const q = url.searchParams.get("q");
-      const found = jobs.filter((j) => (!by || j.requestedBy.name === "Mika") && (!q || j.chapter === q));
-      const matching = found.filter((j) => !statuses.length || statuses.includes(j.status));
-      return route.fulfill({ json: { revision, page: pageNumber, pageSize: size, total: matching.length, counts: Object.fromEntries(["queued", "paused", "downloading", "failed"].map((status) => [status, found.filter((j) => j.status === status).length])), state: { paused: false, quiet: {} }, items: matching.slice((pageNumber - 1) * size, pageNumber * size).map((j) => ({ ...j, kind })) } });
+    if (at.endsWith("/queue/filters")) return json({ requesters: [{ value: "5", by: { kind: "user", name: "Mika" } }, { value: "auto", by: { kind: "auto" } }], sources: [{ value: "1:lantern", name: "Lantern Scans" }] });
+    if (at.endsWith("/queue/keys")) return json(find(url).map((j) => ({ id: j.id, seriesId: j.seriesId })));
+    if (at.endsWith("/queue/titles")) {
+      asked.push(url);
+      const found = find(url);
+      return json([...new Set(found.map((j) => j.seriesId))].map((id) => {
+        const own = found.filter((j) => j.seriesId === id);
+        const running = own.filter((j) => j.status === "downloading");
+        const waiting = own.filter((j) => pending(j.status));
+        return { seriesId: id, title: names[id], count: own.length, failed: own.filter((j) => j.status === "failed").length, running: running.length, paused: own.filter((j) => j.status === "paused").length, waiting: waiting.length, place: waiting[0]?.place ?? 0, now: running.map((j) => ({ chapter: j.chapter, status: j.status })) };
+      }).sort((a, b) => Number(!a.failed) - Number(!b.failed) || Number(!a.running) - Number(!b.running) || (a.place || 1e9) - (b.place || 1e9)));
     }
-    if (path.endsWith("/reading/shelf")) return route.fulfill({ json: { items: [] } });
-    if (path.endsWith("/health")) return route.fulfill({ json: { checks: [] } });
-    return route.fulfill({ json: [] });
+    if (at.endsWith("/queue")) {
+      asked.push(url);
+      const found = find(url);
+      const [n, size] = [Number(url.searchParams.get("page") || 1), Number(url.searchParams.get("pageSize") || 50)];
+      return json({ revision: 1, page: n, pageSize: size, total: found.length, all: jobs.length, counts: { queued: 160 }, seriesTotals: {}, state: { paused: !!options.paused, quiet: {} }, items: found.slice((n - 1) * size, n * size) });
+    }
+    if (at.endsWith("/health")) return json({ checks: [] });
+    return json([]);
   });
-  return { moves, requests };
+  await page.goto(path);
+  return { calls, asked };
 }
-const row = (page: Page, id: number) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`Chapter ${id}$`) }) });
-const upNext = (page: Page) => page.getByRole("region", { name: "Up next" }).locator("tbody > tr");
-const toolbar = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const titles = (page: Page) => page.getByRole("navigation", { name: "Titles" });
+const cells = (page: Page, chapter: number) => page.getByRole("row").filter({ has: page.getByRole("checkbox", { name: `Select Chapter ${chapter}`, exact: true }) });
+const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
 
-for (const mode of ["downloads", "processing"]) {
-  test(`${mode}: positions, no row buttons, toolbar moves the selection`, async ({ page }, testInfo) => {
-    const { moves } = await fixture(page);
-    await page.goto(`/activity/${mode}?group=flat`);
-    await expect(page.getByRole("region", { name: "Now" }).getByRole("row").filter({ hasText: "Chapter 9" })).toBeVisible();
-    await expect(row(page, 1).getByRole("cell").nth(1)).toHaveText("1");
-    await expect(row(page, 3).getByRole("cell").nth(1)).toHaveText("3");
-    await expect(row(page, 1).getByRole("button")).toHaveCount(0);
-    await expect(row(page, 1)).toContainText(/Mika.*, while reading/);
-    await expect(row(page, 3)).toContainText("Automatic");
-    await expect(row(page, 9)).toContainText("Not recorded");
-    // the actions show once something is selected
-    await expect(toolbar(page, "Up")).toHaveCount(0);
-    await row(page, 2).getByRole("checkbox").check();
-    await page.screenshot({ path: testInfo.outputPath("queue-desktop.png"), fullPage: true });
-    await toolbar(page, "Up").click();
-    await expect.poll(() => moves[0]).toEqual({ action: "before", ids: [2], anchorId: 1 });
-    await expect(upNext(page).nth(0)).toContainText("Chapter 2");
-    await row(page, 2).getByRole("checkbox").check();
-    await row(page, 3).getByRole("checkbox").check();
-    await toolbar(page, "Bottom").click();
-    await expect.poll(() => moves[1]).toMatchObject({ action: "bottom", ids: [2, 3] });
-    await expect(upNext(page).nth(0)).toContainText("Chapter 1");
-    // Now 1 2 3: move 3 up to scramble, then sort the selection back.
-    await row(page, 3).getByRole("checkbox").check();
-    await toolbar(page, "Up").click();
-    await expect(upNext(page).nth(1)).toContainText("Chapter 3");
-    for (const id of [1, 2, 3]) await row(page, id).getByRole("checkbox").check();
-    await page.screenshot({ path: testInfo.outputPath("queue-sort.png"), fullPage: true });
-    await toolbar(page, "Sort by chapter").click();
-    await expect.poll(() => moves.at(-1)).toMatchObject({ action: "sort" });
-    await expect(upNext(page).nth(0)).toContainText("Chapter 1");
-    await expect(upNext(page).nth(1)).toContainText("Chapter 2");
-    await expect(upNext(page).nth(2)).toContainText("Chapter 3");
-  });
-}
+test("titles stand on the left, one title's chapters on the right", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls } = await fixture(page);
+  await expect(page.getByText("4 titles, 168 chapters")).toBeVisible();
+  await expect(titles(page).getByRole("heading")).toHaveText(["Needs attention2", "Now1", "Up next1"]);
+  await expect(titles(page)).toContainText("1 failed, next is #1");
+  await expect(titles(page)).toContainText("Downloading chapter 23");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Steel Lantern" })).toBeVisible();
+  await expect(page.getByRole("row")).toHaveCount(13);
+  await expect(cells(page, 21)).toContainText(/Failed.*The source answered 503 for page 4\. Tried 4 times\./);
+  await expect(cells(page, 22)).toContainText(/#1.*Queued.*Automatic.*Harbor Manga.*Tide Team/);
+  await page.screenshot({ path: info.outputPath("queue.png") });
+  await cells(page, 21).getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => calls.at(-1)).toEqual({ action: "retry", ids: [1] });
+  await titles(page).getByRole("button", { name: /Hollow Crown Academy/ }).click();
+  await expect(page).toHaveURL(/title=4/);
+  await expect(main.getByText("148 chapters, next is #19")).toBeVisible();
+  // a long title loads the rest as you scroll
+  await expect(page.getByRole("row")).toHaveCount(101);
+  await cells(page, 100).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("row")).toHaveCount(149);
+  await main.getByRole("button", { name: "Move to top" }).click();
+  await expect.poll(() => calls.at(-1)?.ids.length).toBe(148);
+  expect(calls.at(-1)?.action).toBe("top");
+  await expect(main.getByText("148 chapters, next is #1", { exact: true })).toBeVisible();
+});
 
-test("phone: queue rows are cards and the page doesn't scroll sideways", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("a range is typed, selected across titles and acted on at once", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls } = await fixture(page);
+  await page.getByRole("combobox", { name: "Search" }).fill("chapter>24 chapter<27");
+  await expect(page.getByText("3 titles, 6 chapters")).toBeVisible();
+  await page.getByRole("button", { name: "Select all 6" }).click();
+  await expect(toolbar(page)).toContainText("6 selected");
+  await page.getByRole("combobox", { name: "Search" }).waitFor({ state: "detached" });
+  await toolbar(page).getByRole("button", { name: "Move", exact: true }).click();
+  await page.screenshot({ path: info.outputPath("selected.png") });
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(() => calls.at(-1)?.action).toBe("up");
+  expect(calls.at(-1)?.ids).toHaveLength(6);
+  await toolbar(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.poll(() => calls.at(-1)?.action).toBe("remove");
+  await expect(toolbar(page)).toHaveCount(0);
+});
+
+test("a title is ticked whole from the left", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await fixture(page);
-  await page.goto("/activity/downloads?group=flat");
-  await expect(page.getByRole("listitem").filter({ hasText: /Chapter 1 ·/ })).toBeVisible();
-  await page.getByRole("listitem").filter({ hasText: /Chapter 1 ·/ }).getByRole("checkbox").check();
-  await page.screenshot({ path: testInfo.outputPath("queue-mobile.png"), fullPage: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await titles(page).getByRole("checkbox", { name: "Select Hollow Crown Academy" }).click();
+  await expect(toolbar(page)).toContainText("148 selectedHollow Crown Academy (all 148)");
+  await cells(page, 22).getByRole("checkbox").check();
+  await expect(titles(page)).toContainText("1 of 12");
 });
 
-test("failed chapters come first with a retry, and grouping keeps the queue's order", async ({ page }) => {
-  const { moves } = await fixture(page);
-  await page.goto("/activity/downloads?group=series");
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Needs attention", "Now", "Up next"]);
-  const failed = page.getByRole("region", { name: "Needs attention" });
-  await failed.getByRole("button", { name: "Retry" }).click();
-  await expect.poll(() => moves.at(-1)).toEqual({ action: "retry", ids: [10] });
-  // 1 (A), 2 (B), 3 (A): runs of one title only, so the order stays true
-  await expect(upNext(page)).toHaveCount(3);
+test("without groups each row names its title, and columns sort on the server", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { asked } = await fixture(page);
+  await page.getByRole("button", { name: "Group by" }).click();
+  await page.getByRole("dialog").getByRole("checkbox", { name: "Title", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(titles(page)).toHaveCount(0);
+  await expect(page.getByRole("row").nth(1)).toContainText("Steel LanternChapter 21");
+  await expect(page.getByRole("navigation", { name: "Pages" })).toContainText("1 to 50 of 168 chapters");
+  await page.getByRole("columnheader", { name: "Source" }).getByRole("button").click();
+  await expect.poll(() => asked.at(-1)?.searchParams.get("sort")).toBe("source");
+  await page.screenshot({ path: info.outputPath("flat.png") });
 });
 
-test("a run of one title's chapters is one row that unfolds", async ({ page }, testInfo) => {
-  await fixture(page, { large: true });
-  await page.goto("/activity/downloads?group=series");
-  await expect(upNext(page)).toHaveCount(1);
-  await expect(upNext(page)).toContainText("Chapters 1 to 100");
-  await page.screenshot({ path: testInfo.outputPath("queue-grouped.png") });
-  await page.getByRole("button", { name: "Show chapters" }).click();
-  await expect(upNext(page)).toHaveCount(101);
-  await page.getByRole("checkbox", { name: "Select Demo Series A" }).check();
-  await expect(page.getByText("100 selected")).toBeVisible();
+test("links from health and Sources still filter, and a paused queue says so", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { asked } = await fixture(page, "/activity/downloads?status=failed&source=1:lantern", { paused: true });
+  await expect(page.getByRole("combobox", { name: "Search" })).toHaveValue("status=failed source=1:lantern");
+  await expect.poll(() => asked.at(-1)?.searchParams.get("q")).toBe("status=failed source=1:lantern");
+  await expect(page.getByText("Queue paused")).toBeVisible();
+  await expect(page.getByText("2 titles, 2 chapters")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("paused.png") });
 });
 
-test("the queue is searched and filtered by who asked", async ({ page }) => {
-  const { requests } = await fixture(page);
-  await page.goto("/activity/downloads?group=flat");
-  await page.getByRole("searchbox", { name: "Search title or chapter" }).fill("3");
-  await expect(upNext(page)).toHaveCount(1);
-  await expect(upNext(page)).toContainText("Chapter 3");
-  expect(requests.at(-1)?.searchParams.get("q")).toBe("3");
-  await page.getByRole("combobox", { name: "Requested by" }).selectOption("Mika");
-  await expect(page.getByText("Nothing matches these filters")).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByRole("searchbox")).toHaveValue("");
-  await expect(upNext(page)).toHaveCount(3);
+test("a watcher sees the queue and changes nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fixture(page, "/activity/processing", { account: { kind: "user", id: 4, permissions: ["library.read", "activity.view"] } });
+  await expect(page.getByRole("row")).toHaveCount(13);
+  await expect(page.getByRole("main").getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Retry|Pause|Move/ })).toHaveCount(0);
+});
+
+test("on a phone titles come first, then their chapters", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { calls } = await fixture(page);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Up next" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("phone-titles.png") });
+  await main.getByRole("button", { name: /Steel Lantern/ }).click();
+  await expect(main.getByText("12 chapters, 1 failed, next is #1")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("phone-chapters.png") });
+  await main.getByRole("button", { name: /Chapter 21/ }).click();
+  await page.screenshot({ path: info.outputPath("phone-chapter.png") });
+  await page.getByRole("dialog").getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => calls.at(-1)).toEqual({ action: "retry", ids: [1] });
+  await main.getByRole("button", { name: "Select", exact: true }).click();
+  await main.getByRole("button", { name: "Select all 12" }).click();
+  await expect(toolbar(page)).toContainText("12 selected");
+  await page.screenshot({ path: info.outputPath("phone-selected.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await main.getByRole("button", { name: "Done" }).click();
+  await page.goBack();
+  await expect(main.getByRole("heading", { name: "Up next" })).toBeVisible();
 });

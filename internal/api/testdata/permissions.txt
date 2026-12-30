@@ -163,11 +163,13 @@ profiles-update PUT /api/v1/profiles/{id} -> admin
 queue-bulk POST /api/v1/queue/bulk -> queue.manage
 queue-clear POST /api/v1/queue/clear-finished -> queue.manage
 queue-filters GET /api/v1/queue/filters -> activity.view
+queue-keys GET /api/v1/queue/keys -> activity.view
 queue-list GET /api/v1/queue -> activity.view
 queue-pause POST /api/v1/queue/pause -> queue.manage
 queue-remove DELETE /api/v1/queue/{id} -> queue.manage
 queue-resume POST /api/v1/queue/resume -> queue.manage
 queue-retry POST /api/v1/queue/{id}/retry -> queue.manage
+queue-titles GET /api/v1/queue/titles -> activity.view
 read-chapter GET /api/v1/read/chapters/{id} -> signedin
 read-chapter-bounds GET /api/v1/read/chapters/{id}/bounds -> signedin
 read-chapter-picker GET /api/v1/read/series/{id}/chapters -> signedin
@@ -193,6 +195,7 @@ reading-status GET /api/v1/reading/status -> apps
 recycle-delete DELETE /api/v1/recycle-bin -> admin
 recycle-download GET /api/v1/recycle-bin/download -> admin
 recycle-get GET /api/v1/recycle-bin/{id} -> admin
+recycle-keys GET /api/v1/recycle-bin/keys -> admin
 recycle-list GET /api/v1/recycle-bin -> admin
 recycle-read GET /api/v1/recycle-bin/{id}/read -> admin
 recycle-read-page GET /api/v1/recycle-bin/{id}/pages/{page} -> admin

@@ -29,6 +29,7 @@ type RecycledResource struct {
 	Current      *model.ChapterFile `json:"current,omitempty"`
 	PurgeAt      *time.Time         `json:"purgeAt,omitempty"`
 	CountChanged bool               `json:"countChanged"`
+	Library      string             `json:"library,omitempty" doc:"Name of the library the title is in"`
 }
 
 type RecycleGroup struct {
@@ -36,6 +37,12 @@ type RecycleGroup struct {
 	SeriesTitle string `json:"seriesTitle"`
 	Count       int    `json:"count"`
 	Size        int64  `json:"size"`
+	// Current is how many of the files' chapters have a file in the library.
+	Current int `json:"current"`
+	// Oldest is what gets purged first, Newest what was recycled last.
+	Oldest  time.Time  `json:"oldest"`
+	Newest  time.Time  `json:"newest"`
+	PurgeAt *time.Time `json:"purgeAt,omitempty" bun:"-"`
 }
 
 type RecycleList struct {
@@ -44,6 +51,7 @@ type RecycleList struct {
 	// Reasons counts the files per reason under every filter but the reason.
 	Reasons         map[string]int `json:"reasons"`
 	Total           int            `json:"total"`
+	All             int            `json:"all" doc:"Files without the search"`
 	Size            int64          `json:"size"`
 	Page            int            `json:"page"`
 	PageSize        int            `json:"pageSize"`
@@ -103,6 +111,10 @@ func (s *Server) recycleResources(ctx context.Context, rows []model.RecycledFile
 	}
 	byChapter := map[int64]*model.ChapterFile{}
 	numbers := map[int64]string{}
+	libraries, err := s.recycleLibraries(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	for i := range files {
 		byChapter[files[i].ChapterID] = &files[i]
 	}
@@ -119,6 +131,9 @@ func (s *Server) recycleResources(ctx context.Context, rows []model.RecycledFile
 		if r.ChapterID != nil {
 			v.Current, v.Chapter = byChapter[*r.ChapterID], numbers[*r.ChapterID]
 		}
+		if r.SeriesID != nil {
+			v.Library = libraries[*r.SeriesID]
+		}
 		v.CountChanged = v.Current != nil && v.PageCount != v.Current.PageCount
 		out = append(out, v)
 	}
@@ -129,54 +144,84 @@ func (s *Server) registerRecycle() {
 	tags := []string{"Recycle bin"}
 	huma.Register(s.api, huma.Operation{OperationID: "recycle-list", Method: http.MethodGet, Path: "/api/v1/recycle-bin", Tags: tags},
 		func(ctx context.Context, in *struct {
-			Series   int64  `query:"series" minimum:"0"`
-			Reason   string `query:"reason" enum:",upgraded,reprocessed,cleaned,deleted,series_deleted,restored_over,unknown"`
-			Q        string `query:"q" maxLength:"300"`
+			RecycleFind
+			Sort     string `query:"sort" maxLength:"200" doc:"Columns to order by, separated by commas, - for descending"`
 			Page     int    `query:"page" default:"1" minimum:"1"`
 			PageSize int    `query:"pageSize" default:"50" minimum:"1" maximum:"200"`
 		}) (*struct{ Body RecycleList }, error) {
-			base := func(byReason bool) *bun.SelectQuery {
-				q := s.app.DB.NewSelect().Model((*model.RecycledFile)(nil))
-				if in.Series > 0 {
-					q = q.Where("series_id = ?", in.Series)
-				}
-				reason := in.Reason
-				if !byReason {
-					reason = ""
-				}
-				return recycleMatch(q, reason, in.Q)
+			base := func(change func(*RecycleFind)) (*bun.SelectQuery, error) {
+				f := in.RecycleFind
+				change(&f)
+				return s.recycleMatch(ctx, f)
 			}
-			out := RecycleList{Items: []RecycledResource{}, Groups: []RecycleGroup{}, Page: in.Page, PageSize: in.PageSize}
+			out := RecycleList{Items: []RecycledResource{}, Groups: []RecycleGroup{}, Page: in.Page, PageSize: in.PageSize, Reasons: map[string]int{}}
 			mm, err := s.app.Settings.MediaManagement(ctx)
 			if err != nil {
 				return nil, toHTTPError(err)
 			}
 			out.RetentionDays = mm.RecycleBinDays
 			out.RetentionLocked = s.app.Cfg.Env["MANGARR_MEDIA_RECYCLE_BIN_DAYS"] != ""
-			if err := base(true).ColumnExpr("series_id, series_title, COUNT(*) AS count, COALESCE(SUM(size), 0) AS size").Group("series_id", "series_title").Order("series_title").Scan(ctx, &out.Groups); err != nil {
+			// the titles found: every one, also when only one's files are asked for
+			q, err := base(func(f *RecycleFind) { f.Series, f.Title, f.ByTitle = 0, "", false })
+			if err != nil {
 				return nil, toHTTPError(err)
+			}
+			if err := q.ColumnExpr("rf.series_id, rf.series_title, COUNT(*) AS count, COALESCE(SUM(rf.size), 0) AS size").
+				ColumnExpr("COUNT(cf.id) AS current, MIN(rf.recycled_at) AS oldest, MAX(rf.recycled_at) AS newest").
+				GroupExpr("rf.series_id, rf.series_title").OrderExpr("MAX(rf.recycled_at) DESC, rf.series_title").Scan(ctx, &out.Groups); err != nil {
+				return nil, toHTTPError(err)
+			}
+			if mm.RecycleBinDays > 0 {
+				for i := range out.Groups {
+					at := out.Groups[i].Oldest.Add(time.Duration(mm.RecycleBinDays) * 24 * time.Hour)
+					out.Groups[i].PurgeAt = &at
+				}
 			}
 			var reasons []struct {
 				Reason string `bun:"reason"`
 				Count  int    `bun:"count"`
 			}
-			if err := base(false).ColumnExpr("reason, COUNT(*) AS count").Group("reason").Scan(ctx, &reasons); err != nil {
+			if q, err = base(func(f *RecycleFind) { f.Reason = "" }); err != nil {
 				return nil, toHTTPError(err)
 			}
-			out.Reasons = map[string]int{}
+			if err := q.ColumnExpr("rf.reason, COUNT(*) AS count").GroupExpr("rf.reason").Scan(ctx, &reasons); err != nil {
+				return nil, toHTTPError(err)
+			}
 			for _, r := range reasons {
 				out.Reasons[r.Reason] = r.Count
 			}
-			for _, g := range out.Groups {
-				out.Total += g.Count
-				out.Size += g.Size
+			if q, err = base(func(*RecycleFind) {}); err != nil {
+				return nil, toHTTPError(err)
 			}
+			if err := q.Clone().ColumnExpr("COUNT(*), COALESCE(SUM(rf.size), 0)").Scan(ctx, &out.Total, &out.Size); err != nil {
+				return nil, toHTTPError(err)
+			}
+			all, err := s.app.DB.NewSelect().Model((*model.RecycledFile)(nil)).Count(ctx)
+			if err != nil {
+				return nil, toHTTPError(err)
+			}
+			out.All = int(all)
 			var rows []model.RecycledFile
-			if err := base(true).Order("series_title", "recycled_at DESC", "id DESC").Limit(int64(in.PageSize)).Offset(int64((in.Page-1)*in.PageSize)).Scan(ctx, &rows); err != nil {
+			if in.Sort != "" {
+				q = recycleSorts.Order(q, in.Sort)
+			} else {
+				q = q.OrderExpr("rf.series_title")
+			}
+			if err := q.OrderExpr("rf.recycled_at DESC, rf.id DESC").Limit(int64(in.PageSize)).Offset(int64((in.Page-1)*in.PageSize)).Scan(ctx, &rows); err != nil {
 				return nil, toHTTPError(err)
 			}
 			out.Items, err = s.recycleResources(ctx, rows)
 			return &struct{ Body RecycleList }{out}, toHTTPError(err)
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "recycle-keys", Method: http.MethodGet, Path: "/api/v1/recycle-bin/keys", Tags: tags,
+		Summary: "The ids of every file a search finds, to select all of them"},
+		func(ctx context.Context, in *RecycleFind) (*struct{ Body []RecycleKey }, error) {
+			out := []RecycleKey{}
+			q, err := s.recycleMatch(ctx, *in)
+			if err == nil {
+				err = q.ColumnExpr("rf.id, rf.series_id, rf.series_title").OrderExpr("rf.id").Scan(ctx, &out)
+			}
+			return &struct{ Body []RecycleKey }{out}, toHTTPError(err)
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "recycle-get", Method: http.MethodGet, Path: "/api/v1/recycle-bin/{id}", Tags: tags},
 		func(ctx context.Context, in *IDPath) (*struct{ Body RecycledResource }, error) {

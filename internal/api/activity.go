@@ -11,6 +11,7 @@ import (
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/history"
+	"github.com/Asion001/mangarr/internal/listquery"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/quiet"
 	"github.com/Asion001/mangarr/internal/settings"
@@ -56,7 +57,7 @@ type QueueResponse struct {
 type QueueBulkInput struct {
 	IDs      []int64               `json:"ids,omitempty"`
 	Filter   *downloads.ListFilter `json:"filter,omitempty" doc:"Select every entry matching this filter instead of ids"`
-	Action   string                `json:"action" enum:"pause,resume,retry,remove,blocklist,top,bottom,before,after,sort"`
+	Action   string                `json:"action" enum:"pause,resume,retry,remove,blocklist,up,down,top,bottom,before,after,sort"`
 	AnchorID int64                 `json:"anchorId,omitempty" doc:"Pending job to move before/after; must not be selected"`
 }
 
@@ -106,6 +107,22 @@ func (s *Server) scopeQueue(ctx context.Context, f *downloads.ListFilter) error 
 	return err
 }
 
+// queueFind is a search in the queue.
+type queueFind struct {
+	Status   []string `query:"status,explode" doc:"Statuses (repeat the parameter or separate with commas); empty = active"`
+	Kind     string   `query:"kind" enum:",download,reprocess"`
+	SeriesID int64    `query:"seriesId"`
+	Query    string   `query:"q" maxLength:"2000" doc:"Words from the series' names, chapter numbers, and filters like status=failed chapter>24"`
+}
+
+func (s *Server) queueFilter(ctx context.Context, in *queueFind) (downloads.ListFilter, error) {
+	f := downloads.ListFilter{Statuses: splitList(in.Status), Kind: in.Kind, SeriesID: in.SeriesID, Query: in.Query}
+	if !maySeeRequesters(ctx, listquery.Values(f.Rules(), "by")) {
+		return f, huma.Error403Forbidden("you can only look for your own")
+	}
+	return f, toHTTPError(s.scopeQueue(ctx, &f))
+}
+
 func (s *Server) registerActivity() {
 	tags := []string{"Activity"}
 	huma.Register(s.api, huma.Operation{OperationID: "queue-list", Method: http.MethodGet, Path: "/api/v1/queue", Tags: tags,
@@ -115,7 +132,8 @@ func (s *Server) registerActivity() {
 			Kind        string   `query:"kind" enum:",download,reprocess"`
 			SeriesID    int64    `query:"seriesId"`
 			Source      string   `query:"source" doc:"Only entries from this catalog (moduleId:sourceId)"`
-			Query       string   `query:"q" doc:"Words from the series' names, or chapter numbers"`
+			Query       string   `query:"q" maxLength:"2000" doc:"Words from the series' names, chapter numbers, and filters like status=failed chapter>24"`
+			Sort        string   `query:"sort" maxLength:"200" doc:"Columns to order by, separated by commas, - for descending; empty = queue order"`
 			RequestedBy string   `query:"requestedBy" maxLength:"20" doc:"A user id, or auto, apikey, admin or unknown"`
 			IncludeDone bool     `query:"includeDone"`
 			Page        int      `query:"page" default:"1"`
@@ -126,8 +144,8 @@ func (s *Server) registerActivity() {
 			if in.Revision >= 0 {
 				revision = &in.Revision
 			}
-			f := downloads.ListFilter{Statuses: splitList(in.Status), Kind: in.Kind, SeriesID: in.SeriesID, Source: in.Source, Query: in.Query, RequestedBy: in.RequestedBy, IncludeDone: in.IncludeDone}
-			if !maySeeRequester(ctx, in.RequestedBy) {
+			f := downloads.ListFilter{Statuses: splitList(in.Status), Kind: in.Kind, SeriesID: in.SeriesID, Source: in.Source, Query: in.Query, Sort: in.Sort, RequestedBy: in.RequestedBy, IncludeDone: in.IncludeDone}
+			if !maySeeRequesters(ctx, append(listquery.Values(f.Rules(), "by"), in.RequestedBy)) {
 				return nil, huma.Error403Forbidden("you can only look for your own")
 			}
 			// watchers who see part of the library see only its entries
@@ -151,6 +169,26 @@ func (s *Server) registerActivity() {
 				return nil, toHTTPError(err)
 			}
 			return &struct{ Body QueueResponse }{QueueResponse{QueuePage: *p, State: s.queueState(ctx)}}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "queue-titles", Method: http.MethodGet, Path: "/api/v1/queue/titles", Tags: tags,
+		Summary: "The titles with entries in the queue: failed first, then running, then waiting in queue order"},
+		func(ctx context.Context, in *queueFind) (*struct{ Body []downloads.QueueTitle }, error) {
+			f, err := s.queueFilter(ctx, in)
+			if err != nil {
+				return nil, err
+			}
+			out, err := s.app.DLQueue.Titles(ctx, f)
+			return &struct{ Body []downloads.QueueTitle }{out}, toHTTPError(err)
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "queue-keys", Method: http.MethodGet, Path: "/api/v1/queue/keys", Tags: tags,
+		Summary: "The ids of every queue entry a search finds, to select all of them"},
+		func(ctx context.Context, in *queueFind) (*struct{ Body []downloads.QueueKey }, error) {
+			f, err := s.queueFilter(ctx, in)
+			if err != nil {
+				return nil, err
+			}
+			out, err := s.app.DLQueue.Keys(ctx, f)
+			return &struct{ Body []downloads.QueueKey }{out}, toHTTPError(err)
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "queue-filters", Method: http.MethodGet, Path: "/api/v1/queue/filters", Tags: tags,
 		Summary: "What the queue can be filtered by: the people and catalogs with entries in it"},
@@ -191,6 +229,8 @@ func (s *Server) registerActivity() {
 				n, skipped, err = s.app.DLQueue.RetryFailed(ctx, ids)
 			case "top", "bottom", "before", "after":
 				n, err = s.app.DLQueue.Move(ctx, ids, in.Body.Action, in.Body.AnchorID)
+			case "up", "down":
+				n, err = s.app.DLQueue.Nudge(ctx, ids, in.Body.Action == "up")
 			case "sort":
 				n, err = s.app.DLQueue.SortByChapter(ctx, ids)
 			default:

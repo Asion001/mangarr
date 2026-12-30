@@ -27,6 +27,8 @@ const (
 	Size
 	// Days compares how many days ago a time was.
 	Days
+	// Left compares how many days are left of the Field's Keep days since a time.
+	Left
 )
 
 // Field is something a list can be filtered by.
@@ -36,6 +38,8 @@ type Field struct {
 	Expr string
 	// Args are the expression's arguments.
 	Args []any
+	// Keep is how many days a Left field counts down from.
+	Keep int
 	// Exists wraps a condition on Expr for values in another table, like
 	// "EXISTS (SELECT 1 FROM x WHERE x.id = j.id AND ?)".
 	Exists string
@@ -176,6 +180,26 @@ func (f Field) one(op, value string, now time.Time) (string, []any) {
 		default: // more days ago is an earlier time
 			flip := map[string]string{"<": ">", "<=": ">=", ">": "<", ">=": "<="}[op]
 			sql, args = f.Expr+" "+flip+" ?", append(append([]any{}, f.Args...), at(n))
+		}
+	case Left:
+		n, ok := number(value, f.Kind)
+		if !ok || f.Keep <= 0 {
+			return never, nil
+		}
+		at := func(left float64) time.Time {
+			return now.UTC().Add(-time.Duration((float64(f.Keep) - left) * 24 * float64(time.Hour)))
+		}
+		if op == "=" { // shown rounded up: 1 is anything up to a day
+			sql = f.Expr + " > ? AND " + f.Expr + " <= ?"
+			args = append(append(append(append([]any{}, f.Args...), at(n-1)), f.Args...), at(n))
+		} else {
+			switch op { // fewer than 5 is 4 or less, once rounded up
+			case "<":
+				op, n = "<=", n-1
+			case ">=":
+				op, n = ">", n-1
+			}
+			sql, args = f.Expr+" "+op+" ?", append(append([]any{}, f.Args...), at(n))
 		}
 	case Text:
 		sql, args = Contains(f.Expr, value)

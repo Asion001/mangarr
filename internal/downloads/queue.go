@@ -199,6 +199,10 @@ type JobView struct {
 	NumberSort  float64              `json:"numberSort"`
 	SourceName  string               `json:"sourceName"`
 	Scanlator   string               `json:"scanlator"`
+	// Place is where a waiting entry stands in the queue of its kind (0 = not waiting).
+	Place int64 `json:"place"`
+	// Profile is the profile it runs with.
+	Profile string `json:"profile"`
 	// Live is the progress of a running job (not stored).
 	Live *LiveProgress `json:"live,omitempty" bun:"-"`
 	// Worker is the machine doing it, when it isn't this one.
@@ -215,7 +219,8 @@ type ListFilter struct {
 	// Source limits to entries whose release comes from this catalog
 	// ("moduleId:sourceId").
 	Source string `json:"source,omitempty"`
-	// Query matches the series' names and chapter numbers.
+	// Query matches the series' names and chapter numbers, and holds typed
+	// filters like status=failed chapter>24 (see queueFields).
 	Query string `json:"q,omitempty"`
 	// RequestedBy limits to what a user (by id) asked for, or to "auto",
 	// "apikey", "admin" or "unknown".
@@ -223,6 +228,8 @@ type ListFilter struct {
 	IncludeDone bool   `json:"includeDone,omitempty"`
 	// IDs limits to these jobs.
 	IDs []int64 `json:"ids,omitempty"`
+	// Sort is the order of a page: names of queueSorts, "-" for descending.
+	Sort string `json:"-"`
 	// Scoped limits to the series in Visible (people who see only part of
 	// the library).
 	Scoped  bool    `json:"-"`
@@ -234,7 +241,10 @@ func (q *Queue) base(ctx context.Context, d bun.IDB, f ListFilter, withStatus bo
 		Join("JOIN series AS s ON s.id = j.series_id").
 		Join("JOIN chapters AS c ON c.id = j.chapter_id").
 		Join("LEFT JOIN chapter_releases AS r ON r.id = j.release_id").
-		Join("LEFT JOIN series_sources AS ss ON ss.id = r.series_source_id")
+		Join("LEFT JOIN series_sources AS ss ON ss.id = r.series_source_id").
+		Join(placeJoin)
+	rules, words := queueFields.Parse(f.Query)
+	sel = queueFields.Where(sel, rules)
 	if f.Kind != "" {
 		sel = sel.Where("j.kind = ?", f.Kind)
 	}
@@ -256,7 +266,7 @@ func (q *Queue) base(ctx context.Context, d bun.IDB, f ListFilter, withStatus bo
 		}
 	}
 	sel = activity.WhereRequester(sel, "j", f.RequestedBy)
-	sel, err := activity.Search(ctx, d, sel, f.Query, "s", "c")
+	sel, err := activity.Search(ctx, d, sel, words, "s", "c")
 	if err != nil {
 		return nil, err
 	}
@@ -317,6 +327,7 @@ type QueuePage struct {
 	Revision int64     `json:"revision" doc:"Rank revision; send on later pages to detect intervening rank changes"`
 	Items    []JobView `json:"items"`
 	Total    int       `json:"total"`
+	All      int       `json:"all" doc:"Entries without the search text and seriesId"`
 	Page     int       `json:"page"`
 	PageSize int       `json:"pageSize"`
 	// Counts are per status for the filter without its status part.
@@ -363,12 +374,26 @@ func (q *Queue) ListPageAt(ctx context.Context, f ListFilter, page, pageSize int
 			return err
 		}
 		out.Total = int(total)
-		err = matching.Clone().
+		if f.Query != "" || f.SeriesID > 0 {
+			all := f
+			all.Query, all.SeriesID = "", 0
+			sel, err := q.base(ctx, tx, all, true)
+			if err != nil {
+				return err
+			}
+			n, err := sel.Count(ctx)
+			if err != nil {
+				return err
+			}
+			out.All = int(n)
+		} else {
+			out.All = out.Total
+		}
+		err = f.order(matching.Clone().
 			ColumnExpr("j.*").
 			ColumnExpr("s.title AS series_title, c.number_key AS chapter, c.number_sort AS number_sort").
 			ColumnExpr("COALESCE(ss.source_name, '') AS source_name, COALESCE(r.scanlator, '') AS scanlator").
-			OrderExpr("CASE j.status WHEN 'importing' THEN 0 WHEN 'processing' THEN 1 WHEN 'downloading' THEN 2 WHEN 'queued' THEN 3 WHEN 'paused' THEN 3 WHEN 'failed' THEN 4 ELSE 5 END").
-			OrderExpr("j.rank, j.id").
+			ColumnExpr("COALESCE(p.place, 0) AS place, "+profileExpr+" AS profile")).
 			Limit(int64(pageSize)).Offset(int64((page-1)*pageSize)).Scan(ctx, &out.Items)
 		if err != nil {
 			return err

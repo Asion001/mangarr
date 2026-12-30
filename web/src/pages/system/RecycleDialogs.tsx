@@ -226,6 +226,7 @@ export function ReprocessModal({ items, onClose }: { items: Recycled[]; onClose:
   };
   const series = [...new Set(items.map((i) => i.seriesTitle))];
   const chapters = items.filter((i) => i.chapter).map((i) => chapterText(i));
+  const some = (names: string[]) => names.slice(0, 12).join(", ") + (names.length > 12 ? ` +${names.length - 12}` : "");
   const pages = items.reduce((n, i) => n + i.pageCount, 0);
   const currentPages = items.reduce((n, i) => n + (i.current?.pageCount ?? 0), 0);
   const noCurrent = items.some((i) => !i.current);
@@ -259,7 +260,7 @@ export function ReprocessModal({ items, onClose }: { items: Recycled[]; onClose:
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="-mt-1 text-sm text-muted">{[series.join(", "), chapters.join(", ")].filter(Boolean).join(" · ")}</p>
+        <p className="-mt-1 text-sm text-muted">{[some(series), some(chapters)].filter(Boolean).join(" · ")}</p>
         <div className="flex flex-col gap-2">
           <div className="text-sm font-medium">{t("Start from")}</div>
           {option("recycled", t("Recycled files"), t("{pages} pages, as they were before being replaced. Best when a split or upscale went wrong.", { pages }))}

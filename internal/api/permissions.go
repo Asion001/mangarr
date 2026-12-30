@@ -186,6 +186,8 @@ var operationPermissions = map[string][]string{
 	"chapters-monitor":         {access.LibraryEdit},
 	"queue-list":               {access.ActivityView},
 	"queue-filters":            {access.ActivityView},
+	"queue-titles":             {access.ActivityView},
+	"queue-keys":               {access.ActivityView},
 	"queue-bulk":               {access.QueueManage},
 	"queue-clear":              {access.QueueManage},
 	"queue-pause":              {access.QueueManage},

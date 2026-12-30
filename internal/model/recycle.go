@@ -8,7 +8,7 @@ import (
 // RecycledFile describes a whole archive or series folder retained on disk.
 // Snapshots survive deletion of the original rows; nullable IDs are live links.
 type RecycledFile struct {
-	bun.BaseModel        `bun:"table:recycled_files"`
+	bun.BaseModel        `bun:"table:recycled_files,alias:rf"`
 	ID                   int64           `bun:"id,pk,autoincrement" json:"id"`
 	SeriesID             *int64          `bun:"series_id" json:"seriesId,omitempty"`
 	ChapterID            *int64          `bun:"chapter_id" json:"chapterId,omitempty"`

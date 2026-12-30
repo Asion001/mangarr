@@ -7,7 +7,7 @@ export type Recycled = S["RecycledResource"];
 export type ChapterFile = S["ChapterFile"];
 type Tone = "default" | "ok" | "warn" | "err" | "info" | "accent";
 
-/** Why a file is in the recycle bin, in the order the filter chips show them. */
+/** Why a file is in the recycle bin, in the order the filter shows them. */
 export const REASONS = ["reprocessed", "upgraded", "cleaned", "deleted", "series_deleted", "restored_over", "unknown"] as const;
 
 export function reasonLabel(reason: string): string {
@@ -97,6 +97,13 @@ export function startDownload(url: string) {
 
 type Result = S["RecycleResult"];
 
+/** inParts sends many ids, as many at a time as the server takes. */
+async function inParts(ids: number[], send: (ids: number[]) => Promise<Result[]>) {
+  const out: Result[] = [];
+  for (let i = 0; i < ids.length; i += 500) out.push(...(await send(ids.slice(i, i + 500))));
+  return out;
+}
+
 /** useRecycleActions restores, reprocesses and deletes recycled files, reporting per-file failures. */
 export function useRecycleActions() {
   const qc = useQueryClient();
@@ -112,20 +119,20 @@ export function useRecycleActions() {
     qc.invalidateQueries({ queryKey: ["series"] });
   };
   const restore = useMutation({
-    mutationFn: (ids: number[]) => unwrap(api.POST("/api/v1/recycle-bin/restore", { body: { ids } })),
+    mutationFn: (all: number[]) => inParts(all, (ids) => unwrap(api.POST("/api/v1/recycle-bin/restore", { body: { ids } }))),
     onSuccess: (r) => report(r, t("Restored")),
     onError: (e) => toast.fromError(e, t("Could not restore")),
     onSettled: refresh,
   });
   const remove = useMutation({
     mutationFn: (v: { ids?: number[]; all?: boolean }) =>
-      unwrap(api.DELETE("/api/v1/recycle-bin", v.all ? { params: { query: { all: true } } } : { body: { ids: v.ids ?? [] } })),
+      v.all ? unwrap(api.DELETE("/api/v1/recycle-bin", { params: { query: { all: true } } })) : inParts(v.ids ?? [], (ids) => unwrap(api.DELETE("/api/v1/recycle-bin", { body: { ids } }))),
     onSuccess: (r) => report(r, t("Deleted from the recycle bin")),
     onError: (e) => toast.fromError(e, t("Could not delete")),
     onSettled: refresh,
   });
   const reprocess = useMutation({
-    mutationFn: (body: S["RecycleRun"]) => unwrap(api.POST("/api/v1/recycle-bin/reprocess", { body })),
+    mutationFn: (run: S["RecycleRun"]) => inParts(run.ids, (ids) => unwrap(api.POST("/api/v1/recycle-bin/reprocess", { body: { ...run, ids } }))),
     onSuccess: (r) => report(r, t("Queued")),
     onError: (e) => toast.fromError(e, t("Could not queue")),
     onSettled: () => {

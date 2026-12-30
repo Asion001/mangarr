@@ -34,20 +34,8 @@ type recycleDownload struct {
 	Series  int64   `query:"series" minimum:"0" doc:"Without ids: the title's series, 0 when its files aren't linked to one"`
 	Title   string  `query:"title" maxLength:"1000" doc:"Without ids: the title as the list groups it (seriesTitle)"`
 	Reason  string  `query:"reason" enum:",upgraded,reprocessed,cleaned,deleted,series_deleted,restored_over,unknown"`
-	Q       string  `query:"q" maxLength:"300"`
+	Q       string  `query:"q" maxLength:"2000"`
 	Version string  `query:"version" enum:"recycled,current,both" default:"recycled" doc:"The files in the recycle bin, the library files the same chapters have now, or both"`
-}
-
-// recycleMatch narrows recycled files the way the list's filters do.
-func recycleMatch(q *bun.SelectQuery, reason, search string) *bun.SelectQuery {
-	if reason != "" {
-		q = q.Where("reason = ?", reason)
-	}
-	if search != "" {
-		term := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
-		q = q.Where("(LOWER(series_title) LIKE ? OR LOWER(original_relative_path) LIKE ?)", term, term)
-	}
-	return q
 }
 
 // recycleItem is one thing to download: an archive, or a deleted title's
@@ -61,19 +49,17 @@ type recycleItem struct {
 }
 
 func (s *Server) recycleItems(ctx context.Context, in *recycleDownload) ([]recycleItem, error) {
-	q := s.app.DB.NewSelect().Model((*model.RecycledFile)(nil))
+	var q *bun.SelectQuery
 	if len(in.IDs) > 0 {
-		q = q.Where("id IN (?)", bun.List(in.IDs))
+		q = s.app.DB.NewSelect().Model((*model.RecycledFile)(nil)).Where("rf.id IN (?)", bun.List(in.IDs))
 	} else {
-		q = recycleMatch(q.Where("series_title = ?", in.Title), in.Reason, in.Q)
-		if in.Series > 0 {
-			q = q.Where("series_id = ?", in.Series)
-		} else {
-			q = q.Where("series_id IS NULL")
+		var err error
+		if q, err = s.recycleMatch(ctx, RecycleFind{Series: in.Series, Title: in.Title, ByTitle: true, Reason: in.Reason, Q: in.Q}); err != nil {
+			return nil, err
 		}
 	}
 	var rows []model.RecycledFile
-	if err := q.Order("series_title", "original_relative_path", "recycled_at DESC", "id DESC").Scan(ctx, &rows); err != nil {
+	if err := q.OrderExpr("rf.series_title, rf.original_relative_path, rf.recycled_at DESC, rf.id DESC").Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
 	folder := func(title, version string) string {

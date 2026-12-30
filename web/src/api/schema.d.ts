@@ -2219,6 +2219,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/queue/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ids of every queue entry a search finds, to select all of them */
+        get: operations["queue-keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/queue/pause": {
         parameters: {
             query?: never;
@@ -2246,6 +2263,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["queue-resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queue/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The titles with entries in the queue: failed first, then running, then waiting in queue order */
+        get: operations["queue-titles"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2641,6 +2675,23 @@ export interface paths {
          * @description One chapter comes as its CBZ. Several, or a deleted title's folder, come as a zip with a folder per title.
          */
         get: operations["recycle-download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recycle-bin/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ids of every file a search finds, to select all of them */
+        get: operations["recycle-keys"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7169,7 +7220,10 @@ export interface components {
             pagesTotal: number;
             pinRelease: boolean;
             /** Format: int64 */
+            place: number;
+            /** Format: int64 */
             priority: number;
+            profile: string;
             profileName?: string;
             /** Format: int64 */
             progress: number;
@@ -8170,7 +8224,7 @@ export interface components {
         };
         QueueBulkInput: {
             /** @enum {string} */
-            action: "pause" | "resume" | "retry" | "remove" | "blocklist" | "top" | "bottom" | "before" | "after" | "sort";
+            action: "pause" | "resume" | "retry" | "remove" | "blocklist" | "up" | "down" | "top" | "bottom" | "before" | "after" | "sort";
             /**
              * Format: int64
              * @description Pending job to move before/after; must not be selected
@@ -8189,7 +8243,22 @@ export interface components {
              */
             skipped?: number;
         };
+        QueueKey: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            seriesId: number;
+        };
+        QueueNow: {
+            chapter: string;
+            status: string;
+        };
         QueueResponse: {
+            /**
+             * Format: int64
+             * @description Entries without the search text and seriesId
+             */
+            all: number;
             counts: {
                 [key: string]: number;
             };
@@ -8222,6 +8291,27 @@ export interface components {
             /** @enum {string} */
             processingWait?: "worker";
             quiet: components["schemas"]["Effects"];
+        };
+        QueueTitle: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            failed: number;
+            now: components["schemas"]["QueueNow"][];
+            /** Format: int64 */
+            paused: number;
+            /** Format: int64 */
+            place: number;
+            /** Format: int64 */
+            running: number;
+            /** Format: int64 */
+            seriesId: number;
+            title: string;
+            /**
+             * Format: int64
+             * @description Queued and paused entries
+             */
+            waiting: number;
         };
         QuickCandidate: {
             chapters?: components["schemas"]["ChapterSummary"];
@@ -8638,6 +8728,14 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** Format: int64 */
+            current: number;
+            /** Format: date-time */
+            newest: string;
+            /** Format: date-time */
+            oldest: string;
+            /** Format: date-time */
+            purgeAt?: string;
+            /** Format: int64 */
             seriesId?: number;
             seriesTitle: string;
             /** Format: int64 */
@@ -8646,7 +8744,19 @@ export interface components {
         RecycleIDs: {
             ids: number[];
         };
+        RecycleKey: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            seriesId?: number;
+            seriesTitle: string;
+        };
         RecycleList: {
+            /**
+             * Format: int64
+             * @description Files without the search
+             */
+            all: number;
             groups: components["schemas"]["RecycleGroup"][];
             items: components["schemas"]["RecycledResource"][];
             /** Format: int64 */
@@ -8698,6 +8808,8 @@ export interface components {
             jobId?: number;
             jobKind: string;
             kind: string;
+            /** @description Name of the library the title is in */
+            library?: string;
             originalRelativePath: string;
             /** Format: int64 */
             pageCount: number;
@@ -15526,8 +15638,10 @@ export interface operations {
                 seriesId?: number;
                 /** @description Only entries from this catalog (moduleId:sourceId) */
                 source?: string;
-                /** @description Words from the series' names, or chapter numbers */
+                /** @description Words from the series' names, chapter numbers, and filters like status=failed chapter>24 */
                 q?: string;
+                /** @description Columns to order by, separated by commas, - for descending; empty = queue order */
+                sort?: string;
                 /** @description A user id, or auto, apikey, admin or unknown */
                 requestedBy?: string;
                 includeDone?: boolean;
@@ -15653,6 +15767,42 @@ export interface operations {
             };
         };
     };
+    "queue-keys": {
+        parameters: {
+            query?: {
+                /** @description Statuses (repeat the parameter or separate with commas); empty = active */
+                status?: string[];
+                kind?: "" | "download" | "reprocess";
+                seriesId?: number;
+                /** @description Words from the series' names, chapter numbers, and filters like status=failed chapter>24 */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueKey"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "queue-pause": {
         parameters: {
             query?: never;
@@ -15702,6 +15852,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "queue-titles": {
+        parameters: {
+            query?: {
+                /** @description Statuses (repeat the parameter or separate with commas); empty = active */
+                status?: string[];
+                kind?: "" | "download" | "reprocess";
+                seriesId?: number;
+                /** @description Words from the series' names, chapter numbers, and filters like status=failed chapter>24 */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTitle"][];
                 };
             };
             /** @description Error */
@@ -16487,9 +16673,19 @@ export interface operations {
     "recycle-list": {
         parameters: {
             query?: {
+                /** @description Only these files (repeat the parameter) */
+                ids?: number[];
+                /** @description Only this series' files; with byTitle, 0 is files not linked to one */
                 series?: number;
+                /** @description With byTitle: the title as the list groups it (seriesTitle) */
+                title?: string;
+                /** @description Only the files of one title: series and title together */
+                byTitle?: boolean;
                 reason?: "" | "upgraded" | "reprocessed" | "cleaned" | "deleted" | "series_deleted" | "restored_over" | "unknown";
+                /** @description Words from the title or file name, and filters like why=deleted size>20mb */
                 q?: string;
+                /** @description Columns to order by, separated by commas, - for descending */
+                sort?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -16580,6 +16776,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "recycle-keys": {
+        parameters: {
+            query?: {
+                /** @description Only these files (repeat the parameter) */
+                ids?: number[];
+                /** @description Only this series' files; with byTitle, 0 is files not linked to one */
+                series?: number;
+                /** @description With byTitle: the title as the list groups it (seriesTitle) */
+                title?: string;
+                /** @description Only the files of one title: series and title together */
+                byTitle?: boolean;
+                reason?: "" | "upgraded" | "reprocessed" | "cleaned" | "deleted" | "series_deleted" | "restored_over" | "unknown";
+                /** @description Words from the title or file name, and filters like why=deleted size>20mb */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleKey"][];
+                };
             };
             /** @description Error */
             default: {

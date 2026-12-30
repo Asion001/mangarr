@@ -114,6 +114,16 @@ func maySeeRequester(ctx context.Context, value string) bool {
 	return err != nil || namesRequesters(ctx, id)
 }
 
+// maySeeRequesters is maySeeRequester for several values.
+func maySeeRequesters(ctx context.Context, values []string) bool {
+	for _, v := range values {
+		if !maySeeRequester(ctx, v) {
+			return false
+		}
+	}
+	return true
+}
+
 // namesRequesters says whether the viewer may see that user userID asked
 // for or added something.
 func namesRequesters(ctx context.Context, userID int64) bool {
