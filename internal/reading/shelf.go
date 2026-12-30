@@ -19,8 +19,8 @@ type NextUp struct {
 }
 
 // OnDeck lists, for each series the reader has started and not finished,
-// the first unread chapter after the last one read, most recently read
-// series first.
+// the chapter they are in the middle of (see LeftOpen) or else the first
+// unread one after the last one read, most recently read series first.
 //
 // It is remembered until something changes, since it reads every chapter of
 // the series started; callers get their own list of shared items.
@@ -64,11 +64,17 @@ func (s *Service) onDeck(ctx context.Context, userID int64) ([]NextUp, error) {
 	}
 	out := []NextUp{}
 	for sid, list := range bySeries { // list is ordered by number
+		states := make([]*model.ChapterReadState, len(list))
 		last := -1
 		for i, b := range list {
+			states[i] = b.State
 			if b.State != nil && b.State.Completed {
 				last = i
 			}
+		}
+		if i := LeftOpen(states); i >= 0 {
+			out = append(out, NextUp{Series: started[sid], Book: list[i]})
+			continue
 		}
 		for i := last + 1; i < len(list); i++ {
 			if list[i].State == nil || !list[i].State.Completed {
@@ -92,6 +98,33 @@ func (s *Service) onDeck(ctx context.Context, userID int64) ([]NextUp, error) {
 		out[i].Book = picked[i]
 	}
 	return out, nil
+}
+
+// LeftOpen finds the chapter someone is in the middle of: the one of a
+// title's read states (nil for a chapter never opened) they opened last, when
+// it was left before its end. -1 when they finished that one. A chapter
+// abandoned before others were read is not it.
+func LeftOpen(states []*model.ChapterReadState) int {
+	at := func(st *model.ChapterReadState) time.Time {
+		if st.ReadAt != nil {
+			return *st.ReadAt
+		}
+		return time.Time{} // from an app that doesn't say when: older than any that does
+	}
+	last := -1
+	for i, st := range states {
+		if st == nil || (!st.Completed && st.Page <= 0) {
+			continue
+		}
+		// of two at the same moment (marked together), the finished one counts
+		if last < 0 || at(st).After(at(states[last])) || (at(st).Equal(at(states[last])) && st.Completed) {
+			last = i
+		}
+	}
+	if last < 0 || states[last].Completed {
+		return -1
+	}
+	return last
 }
 
 // booksIn loads the books of some listed series (as AllSeries shows them)

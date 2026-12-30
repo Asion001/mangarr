@@ -78,6 +78,16 @@ func TestSeriesReadStats(t *testing.T) {
 			if rd == nil || rd.NextUnread == nil || rd.NextUnread.Number != "3" || rd.NextUnread.Available || len(rd.Readers) != 2 {
 				t.Fatalf("reading %+v", rd)
 			}
+			// chapter 1 opened again and left on page 4: that is the one to continue
+			later := now.Add(time.Minute)
+			if err := readstate.Save(e.Ctx, e.App.DB, &model.ChapterReadState{UserID: ann.ID, ChapterID: chs[0].ID, SeriesID: ser.ID, Page: 4, ReadAt: &later, SyncedAt: later}); err != nil {
+				t.Fatal(err)
+			}
+			var again api.SeriesResource
+			get("/api/v1/series/"+strconv.FormatInt(ser.ID, 10), &again)
+			if again.Reading == nil || again.Reading.NextUnread == nil || again.Reading.NextUnread.Number != "1" {
+				t.Fatalf("left open: %+v", again.Reading)
+			}
 			if rd.Readers[0].Name != "ann" || rd.Readers[0].Read != 2 || rd.Readers[0].InProgress != 1 || rd.Readers[1].Read != 1 {
 				t.Fatalf("readers %+v", rd.Readers)
 			}

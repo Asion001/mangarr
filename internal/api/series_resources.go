@@ -15,6 +15,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/library"
+	"github.com/Asion001/mangarr/internal/reading"
 	"github.com/Asion001/mangarr/internal/settings"
 	"github.com/Asion001/mangarr/internal/sourcepriority"
 )
@@ -38,7 +39,7 @@ type SeriesStats struct {
 
 // ReadingInfo is a series' reading progress (series detail).
 type ReadingInfo struct {
-	// NextUnread is the first chapter after the last one read.
+	// NextUnread is the chapter left open, or the first after the last one read.
 	NextUnread *NextChapter   `json:"nextUnread,omitempty"`
 	Readers    []UserProgress `json:"readers"`
 	// WebURL opens the series on a library server (e.g. Komga).
@@ -294,12 +295,21 @@ func (s *Server) readingInfo(ctx context.Context, ser *model.Series, fullPath st
 		info.Readers = append(info.Readers, rp)
 	}
 	if users := s.statsUsers(ctx); len(users) > 0 {
-		// the first chapter after the highest one read
+		// the chapter left open, else the first after the highest one read
+		var states []*model.ChapterReadState
+		_ = s.app.DB.NewSelect().Model(&states).Join("JOIN chapters AS c ON c.id = chapter_read_state.chapter_id").
+			Where("chapter_read_state.series_id = ? AND chapter_read_state.user_id IN (?)", ser.ID, bun.List(users)).Order("c.number_sort").Scan(ctx)
+		if i := reading.LeftOpen(states); i >= 0 {
+			var open model.Chapter
+			if err := s.app.DB.NewSelect().Model(&open).Where("id = ?", states[i].ChapterID).Scan(ctx); err == nil {
+				info.NextUnread = &NextChapter{ChapterID: open.ID, Number: open.NumberKey, Title: open.Title, Available: open.FileID != nil}
+			}
+		}
 		var maxRead float64
 		err := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").Join("JOIN chapters AS c ON c.id = rs.chapter_id").
 			ColumnExpr("COALESCE(MAX(c.number_sort), -1)").Where("rs.series_id = ? AND rs.completed AND rs.user_id IN (?)", ser.ID, bun.List(users)).
 			Scan(ctx, &maxRead)
-		if err == nil && maxRead >= 0 {
+		if err == nil && maxRead >= 0 && info.NextUnread == nil {
 			var next model.Chapter
 			if err := s.app.DB.NewSelect().Model(&next).Where("series_id = ? AND number_sort > ?", ser.ID, maxRead).
 				Order("number_sort").Limit(1).Scan(ctx); err == nil {
