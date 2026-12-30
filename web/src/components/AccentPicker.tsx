@@ -1,4 +1,5 @@
 import { t } from "../lib/i18n/core";
+import { Chip } from "./ui";
 import clsx from "clsx";
 import { Check } from "lucide-react";
 
@@ -26,9 +27,9 @@ export function AccentPicker({ value: raw, onChange, defaultLabel }: { value?: s
   );
   return (
     <div role="group" aria-label={t("Accent colour")} className="flex flex-wrap items-center gap-2.5">
-      <button type="button" aria-pressed={!value} onClick={() => onChange("")} className={clsx("rounded-full border px-3 py-1 text-sm", !value ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg")}>
+      <Chip on={!value} onClick={() => onChange("")}>
         {defaultLabel}
-      </button>
+      </Chip>
       {accents.map(swatch)}
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="color" aria-label={t("Any colour")} value={value || accents[0]} onChange={(e) => onChange(e.target.value)} className="size-8 cursor-pointer rounded-full border border-border bg-transparent p-0" />

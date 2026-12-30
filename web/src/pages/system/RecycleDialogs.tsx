@@ -1,13 +1,13 @@
 import { t } from "../../lib/i18n/core";
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, RotateCcw, Sparkles, SplitSquareHorizontal, Trash2, X } from "lucide-react";
+import { BookOpen, RotateCcw, Sparkles, SplitSquareHorizontal, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ButtonLink, Confirm, DownloadLink, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
+import { Badge, Button, ButtonLink, Confirm, DownloadLink, Drawer, ErrorBox, Input, Modal, Radio, Select, Spinner, Switch } from "../../components/ui";
 import { bytes, date, dateTime } from "../../lib/format";
 import { chapterText, daysLeft, downloadUrl, processingText, reasonLabel, reasonTone, sourceText, useRecycleActions, type ChapterFile, type Recycled } from "./recycle";
 
@@ -74,39 +74,41 @@ function VersionCard({ title, note, file, pages, size, highlight, cover, readTo,
 
 /** RecycledDrawer shows one recycled file next to what is in the library now. */
 export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess }: { item: Recycled; housekeepingPaused?: boolean; onClose: () => void; onReprocess: (item: Recycled) => void }) {
-  const titleId = useId();
   const { restore, remove } = useRecycleActions();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   const cur = item.current;
   const left = daysLeft(item.purgeAt);
   const isFile = item.kind === "file";
   const replacedBy = [item.jobKind === "reprocess" ? t("Reprocess job") : item.jobKind === "download" ? t("Download job") : "", item.profileName].filter(Boolean).join(" · ");
   return (
-    <div className="fixed inset-0 z-50 bg-black/55" onMouseDown={onClose}>
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onMouseDown={(e) => e.stopPropagation()}
-        className="absolute inset-y-0 right-0 flex w-full max-w-3xl flex-col border-l border-border bg-panel shadow-2xl"
-      >
-        <header className="flex items-start gap-3.5 border-b border-border px-5 py-4">
-          <Cover src={coverOf(item.seriesId)} alt="" className="aspect-[2/3] w-11 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="text-xs text-muted">{item.seriesTitle || t("Unknown series")}</div>
-            <h2 id={titleId} className="mt-0.5 mb-1.5 text-lg font-semibold">{chapterText(item)}</h2>
-            <Badge tone={reasonTone(item.reason)}>{reasonLabel(item.reason)}</Badge>
-          </div>
-          <IconButton title={t("Close")} onClick={onClose}>
-            <X className="size-4" />
-          </IconButton>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+    <Drawer
+      wide
+      title={chapterText(item)}
+      over={item.seriesTitle || t("Unknown series")}
+      sub={<Badge tone={reasonTone(item.reason)}>{reasonLabel(item.reason)}</Badge>}
+      lead={<Cover src={coverOf(item.seriesId)} alt="" className="aspect-[2/3] w-11 shrink-0" />}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" className="text-err" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>{t("Delete now")}</Button>
+          <span className="min-w-40 flex-1 text-xs text-muted">{cur ? t("Restoring puts the library file in the recycle bin, so you can switch back.") : ""}</span>
+          {!isFile && <DownloadLink href={downloadUrl({ ids: [item.id] })}>{t("Download")}</DownloadLink>}
+          {isFile && <ButtonLink to={`/system/compare-models?recycled=${item.id}`} icon={<SplitSquareHorizontal className="size-4" />}>{t("Test models on this")}</ButtonLink>}
+          {isFile && item.chapterId && (
+            <Button icon={<Sparkles className="size-4" />} onClick={() => onReprocess(item)}>{t("Reprocess from this…")}</Button>
+          )}
+          <Button
+            variant="primary"
+            icon={<RotateCcw className="size-4" />}
+            loading={restore.isPending}
+            disabled={isFile && !item.chapterId}
+            title={isFile && !item.chapterId ? t("This file isn't matched to a chapter, so it can't be put back.") : undefined} onClick={() => restore.mutate([item.id], { onSuccess: (r) => !r[0]?.error && onClose() })}>
+            {t("Restore this version")}
+          </Button>
+        </>
+      }
+    >
+        <div>
           <div className="grid grid-cols-2 gap-3.5 border-b border-border px-5 py-4 sm:grid-cols-4">
             <Fact label={t("Recycled")}>{dateTime(item.recycledAt)}</Fact>
             <Fact label={t("Replaced by")}>{replacedBy || "—"}</Fact>
@@ -162,24 +164,6 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
             </>
           )}
         </div>
-        <footer className="flex flex-wrap items-center gap-2.5 border-t border-border px-5 py-3.5">
-          <Button variant="ghost" className="text-err" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>{t("Delete now")}</Button>
-          <span className="min-w-40 flex-1 text-xs text-muted">{cur ? t("Restoring puts the library file in the recycle bin, so you can switch back.") : ""}</span>
-          {!isFile && <DownloadLink href={downloadUrl({ ids: [item.id] })}>{t("Download")}</DownloadLink>}
-          {isFile && <ButtonLink to={`/system/compare-models?recycled=${item.id}`} icon={<SplitSquareHorizontal className="size-4" />}>{t("Test models on this")}</ButtonLink>}
-          {isFile && item.chapterId && (
-            <Button icon={<Sparkles className="size-4" />} onClick={() => onReprocess(item)}>{t("Reprocess from this…")}</Button>
-          )}
-          <Button
-            variant="primary"
-            icon={<RotateCcw className="size-4" />}
-            loading={restore.isPending}
-            disabled={isFile && !item.chapterId}
-            title={isFile && !item.chapterId ? t("This file isn't matched to a chapter, so it can't be put back.") : undefined} onClick={() => restore.mutate([item.id], { onSuccess: (r) => !r[0]?.error && onClose() })}>
-            {t("Restore this version")}
-          </Button>
-        </footer>
-      </aside>
       <Confirm
         open={confirmDelete}
         title={t("Delete this file now?")}
@@ -190,7 +174,7 @@ export function RecycledDrawer({ item, housekeepingPaused, onClose, onReprocess 
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => remove.mutate({ ids: [item.id] }, { onSuccess: () => onClose() })}
       />
-    </div>
+    </Drawer>
   );
 }
 
@@ -237,7 +221,7 @@ export function ReprocessModal({ items, onClose }: { items: Recycled[]; onClose:
     );
   const option = (value: StartFrom, title: string, help: string, extra?: ReactNode, disabled?: boolean) => (
     <label className={clsx("flex gap-3 rounded-lg border p-3", startFrom === value ? "border-primary bg-accent/5" : "border-border", disabled && "opacity-50")}>
-      <input type="radio" name="start-from" className="mt-0.5 size-4 accent-accent" checked={startFrom === value} disabled={disabled} onChange={() => setStartFrom(value)} />
+      <Radio name="start-from" className="mt-0.5" checked={startFrom === value} disabled={disabled} onChange={() => setStartFrom(value)} />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium">{title}</div>
         <div className="text-xs text-muted">{help}</div>

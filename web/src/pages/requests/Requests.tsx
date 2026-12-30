@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Check, Clock, Inbox, Languages, Link2, PlusCircle, Search, Trash2, Undo2, X } from "lucide-react";
 import { api, unwrap, type LookupResult, type S } from "../../api/client";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ButtonLink, Card, EmptyState, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Textarea } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Checkbox, EmptyState, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Textarea, TextButton } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { languageName, relative } from "../../lib/format";
 import { LanguageSelect, useOfferedLanguages } from "../../components/LanguageSelect";
@@ -363,10 +363,8 @@ function ManageTab() {
       </div>
       {shown.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={t("Select all shown")}
-            className="size-4 accent-primary"
             checked={picked.length > 0 && picked.length === shown.length}
             ref={(el) => {
               if (el) el.indeterminate = picked.length > 0 && picked.length < shown.length;
@@ -375,14 +373,14 @@ function ManageTab() {
           />
           <span>{picked.length ? t("{count} selected", { count: picked.length }) : t("{count} requests", { count: shown.length })}</span>
           {picked.length > 0 && picked.length < shown.length && (
-            <button type="button" className="text-accent-2 hover:underline" onClick={() => setSelected(new Set(shown.map((r) => r.id)))}>
+            <TextButton onClick={() => setSelected(new Set(shown.map((r) => r.id)))}>
               {t("Select all {count} matching", { count: shown.length })}
-            </button>
+            </TextButton>
           )}
           {picked.length > 0 && (
-            <button type="button" className="text-accent-2 hover:underline" onClick={() => setSelected(new Set())}>
+            <TextButton onClick={() => setSelected(new Set())}>
               {t("Clear")}
-            </button>
+            </TextButton>
           )}
         </div>
       )}
@@ -495,7 +493,7 @@ function RequestRow({ r, actions, showRequesters, selected, onSelect }: {
   return (
     <div className={`flex flex-wrap gap-3 rounded-lg border bg-panel p-3 sm:flex-nowrap ${selected ? "border-accent/60" : "border-border"}`}>
       {onSelect && (
-        <input type="checkbox" className="size-4 shrink-0 self-center accent-primary" aria-label={`${t("Select")} ${r.title}`} checked={!!selected} onChange={(e) => onSelect(e.target.checked)} />
+        <Checkbox className="self-center" aria-label={`${t("Select")} ${r.title}`} checked={!!selected} onChange={(e) => onSelect(e.target.checked)} />
       )}
       <Cover src={md.coverUrl} alt={r.title} className="aspect-[2/3] w-14 shrink-0" />
       <div className="min-w-0 flex-1">

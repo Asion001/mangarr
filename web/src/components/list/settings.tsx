@@ -3,8 +3,8 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, Columns3, GripVertical, Layers } from "lucide-react";
 import { t } from "../../lib/i18n/core";
 import { maxGroups, type ListView } from "../../lib/listView";
-import { Button, Sheet, Switch, sheetRow } from "../ui";
-import { Popover } from "./actions";
+import { Button, Sheet, sheetRow, Switch, TextButton } from "../ui";
+import { Popover } from "../Popover";
 
 type Item = { id: string; label: string; note?: string };
 
@@ -141,7 +141,7 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
             <GroupChoices view={view} />
           </div>
           <div className={foot}>
-            {view.groups.length > 0 && <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => view.setGroups([])}>{t("No grouping")}</button>}
+            {view.groups.length > 0 && <TextButton className="text-xs" onClick={() => view.setGroups([])}>{t("No grouping")}</TextButton>}
             <button type="button" className="text-xs text-muted hover:text-fg" onClick={view.resetGroups}>{t("Reset")}</button>
             <span className="flex-1" />
             <Button size="sm" onClick={close}>{t("Done")}</Button>
@@ -156,7 +156,7 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
           </div>
           {!view.titlesLeft && <div className="border-t border-border px-3.5 py-3"><Switch checked={view.endless} onChange={view.setEndless} label={t("Infinite scroll")} /></div>}
           <div className={foot}>
-            <button type="button" className="text-xs text-accent-2 hover:underline" onClick={view.resetColumns}>{t("Reset to default")}</button>
+            <TextButton className="text-xs" onClick={view.resetColumns}>{t("Reset to default")}</TextButton>
             <span className="flex-1" />
             <Button size="sm" onClick={close}>{t("Done")}</Button>
           </div>

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api, basePath, unwrap, type S } from "../../api/client";
-import { Badge, Button, ErrorBox, Field, Input, Loading, SaveBar, SecretInput, Select, Switch } from "../../components/ui";
+import { Badge, Button, Checkbox, ErrorBox, Field, Input, Loading, SaveBar, SecretInput, Select, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
 import { eventLabels } from "./Modules";
@@ -43,9 +43,7 @@ function Announce({ title, help, target, placeholder, onTarget, events, onEvents
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {Object.entries(eventLabels).map(([key, text]) => (
             <label key={key} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
+              <Checkbox
                 checked={events.includes(key)}
                 onChange={(e) => onEvents(e.target.checked ? [...events, key] : events.filter((x) => x !== key))}
               />

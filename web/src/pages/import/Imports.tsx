@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select, Spinner, TextButton } from "../../components/ui";
 import { date, relative } from "../../lib/format";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
@@ -104,7 +104,7 @@ export function ImportsPage() {
           >
             {upload.isPending ? <Spinner className="size-8" /> : <FileUp className="size-8 text-muted" />}
             <div className="text-sm">{t("Drop a backup here or")}{" "}
-              <button type="button" className="font-medium text-accent-2 hover:underline" onClick={() => input.current?.click()}>{t("choose a file")}</button>
+              <TextButton onClick={() => input.current?.click()}>{t("choose a file")}</TextButton>
             </div>
             <div className="max-w-xl text-xs text-muted">{t("Mihon, Tachiyomi and forks, and Suwayomi:") + " "}<code>.tachibk</code> / <code>.proto.gz</code>{" " + t("(Mihon: More → Backup and restore → Create backup). Aidoku:") + " "}<code>.aib</code>{" " + t("(Settings → Backups). Nothing is added until you review the matches and start the import.")}</div>
             <input ref={input} type="file" hidden accept=".tachibk,.gz,.proto,.aib,.json,.plist" onChange={(e) => pick(e.target.files)} />

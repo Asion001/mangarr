@@ -7,7 +7,7 @@ import { Link } from "react-router";
 import { api, ApiError, apiUrl, unwrap, type Profile, type S } from "../../api/client";
 import { useChapters, useProfiles } from "../../api/queries";
 import { TitlePicker } from "../../components/TitlePicker";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Segmented, Select, Switch, TagInput } from "../../components/ui";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Radio, Segmented, Select, Switch, TagInput, TextButton } from "../../components/ui";
 import { bytes } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
@@ -485,10 +485,8 @@ function ProfileEditor({ profile, onClose }: { profile: Profile; onClose: () => 
                   {saveAs.map((f) => (
                     <label key={f.value} className={clsx("flex cursor-pointer flex-col gap-1 rounded-md border p-2.5", saveAsOf(enc) === f.value ? "border-accent bg-accent/8" : "border-border hover:border-muted")}>
                       <span className="flex items-center gap-2 text-sm font-semibold">
-                        <input
-                          type="radio"
+                        <Radio
                           name="save-as"
-                          className="accent-accent"
                           checked={saveAsOf(enc) === f.value}
                           onChange={() => setEnc({ format: f.value === "jxl-lossy" ? "jxl" : f.value, lossy: f.value === "jxl-lossy", progressive: false })}
                         />
@@ -690,9 +688,9 @@ function PipelinePreview({ upscale, encode, pages, onClose }: { upscale: Cfg["up
             <span className="mt-1 flex flex-wrap gap-3">
               <Link to="/system/workers" className="font-semibold text-accent-2 hover:underline">{t("Open Workers")}</Link>
               {encoding && (
-                <button type="button" className="font-semibold text-accent-2 hover:underline" onClick={() => (setEncodeOnly(true), run.reset())}>
+                <TextButton className="font-semibold" onClick={() => (setEncodeOnly(true), run.reset())}>
                   {t("Preview {format} only", { format: formatName(encode) })}
-                </button>
+                </TextButton>
               )}
             </span>
           </div>

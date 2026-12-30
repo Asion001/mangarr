@@ -59,7 +59,7 @@ export function Reliability() {
         );
       },
     },
-    { id: "requests", label: t("Requests"), text: (r) => t("{count} requests", { count: r.requests.toLocaleString() }), cell: (r) => r.requests.toLocaleString(), sort: (r) => r.requests, desc: true, right: true },
+    { id: "requests", label: t("Requests"), alone: true, text: (r) => t("{count} requests", { count: r.requests.toLocaleString() }), cell: (r) => r.requests.toLocaleString(), sort: (r) => r.requests, desc: true, right: true },
     { id: "median", label: t("Median time"), text: (r) => seconds(r.medianMs), sort: (r) => r.medianMs || undefined, desc: true, right: true, className: "whitespace-nowrap" },
     { id: "fallback", label: t("Fallback used"), text: (r) => (r.fallbacks ? r.fallbacks.toLocaleString() : ""), sort: (r) => r.fallbacks, desc: true, right: true },
     { id: "state", label: t("State"), text: (r) => stateLabel(sourceState(r)), sort: (r) => stateOrder.indexOf(sourceState(r)), tone: (r) => ({ cooling: "text-err", failing: "text-warn", healthy: "text-ok", idle: undefined })[sourceState(r)], cell: (r) => <Badge tone={stateTone(sourceState(r))}>{stateLabel(sourceState(r))}</Badge> },

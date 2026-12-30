@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plug, Plus, Star, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Confirm, EnvLock, Field, Input, Modal, SecretInput } from "../../components/ui";
+import { Badge, Button, Checkbox, Confirm, EnvLock, Field, Input, Modal, SecretInput } from "../../components/ui";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
@@ -257,14 +257,14 @@ export function StorageDialog({ storage, onClose, onSaved }: { storage: StorageR
           <Input aria-label={tr("Address for reading apps")} value={v.publicEndpoint} onChange={(e) => patch({ publicEndpoint: e.target.value })} placeholder={tr("Same as the endpoint")} />
         </Field>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="accent-accent" checked={v.pathStyle} onChange={(e) => patch({ pathStyle: e.target.checked })} />
+          <Checkbox checked={v.pathStyle} onChange={(e) => patch({ pathStyle: e.target.checked })} />
           {t("Path-style addresses (most self-hosted services)")}
         </label>
           </>
         )}
         {!storage?.primary && (
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="accent-accent" checked={primary} onChange={(e) => setPrimary(e.target.checked)} />
+            <Checkbox checked={primary} onChange={(e) => setPrimary(e.target.checked)} />
             {t("Make it the primary storage")}
           </label>
         )}

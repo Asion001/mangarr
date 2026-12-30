@@ -204,7 +204,7 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
     ...(all ? [{ id: "account", label: t("Account"), text: (k: Key) => k.user ?? "", sort: (k: Key) => k.user, className: "text-muted" }] : []),
     { id: "key", label: t("Key"), text: (k) => `${k.prefix}…`, cell: (k) => <Code>{`${k.prefix}…`}</Code> },
     { id: "languages", label: t("Languages"), text: (k) => (k.languages?.length ? k.languages.map(languageName).join(", ") : t("Each language separately")), className: "text-muted" },
-    { id: "used", label: t("Last used"), text: (k) => (k.lastUsedAt ? t("used {when}", { when: relative(k.lastUsedAt) }) : t("never used")), cell: (k) => (k.lastUsedAt ? relative(k.lastUsedAt) : t("never")), sort: (k) => k.lastUsedAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "used", label: t("Last used"), alone: true, text: (k) => (k.lastUsedAt ? t("used {when}", { when: relative(k.lastUsedAt) }) : t("never used")), cell: (k) => (k.lastUsedAt ? relative(k.lastUsedAt) : t("never")), sort: (k) => k.lastUsedAt, desc: true, className: "whitespace-nowrap text-muted" },
     { id: "added", label: t("Added"), text: (k) => relative(k.createdAt), sort: (k) => k.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
     { id: "app", label: t("Last app used"), text: (k) => k.lastClient, sort: (k) => k.lastClient, className: "text-muted" },
   ];

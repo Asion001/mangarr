@@ -7,7 +7,7 @@ import { Link } from "react-router";
 import { AlertTriangle, BookOpen, CheckCircle2, Eraser, Info, LifeBuoy, RefreshCw, XCircle } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useCommands, useHealth } from "../../api/queries";
-import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHeader, Progress } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Confirm, DownloadLink, Loading, PageHeader, Progress, TextButton } from "../../components/ui";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes, dateTime, duration, relative } from "../../lib/format";
@@ -276,8 +276,8 @@ function CheckItems({ items }: { items: NonNullable<S["HealthCheck"]["items"]> }
         ),
       )}
       {items.length > shown.length && (
-        <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setAll(true)}>
-          +{items.length - shown.length}{" " + t("more")}</button>
+        <TextButton className="text-xs" onClick={() => setAll(true)}>
+          +{items.length - shown.length}{" " + t("more")}</TextButton>
       )}
     </div>
   );
@@ -367,7 +367,7 @@ function Caches({ rows, onClear }: { rows: CacheRow[]; onClear: (id: string) => 
   const size = (c: CacheRow) => bytes(c.bytes) + (c.max ? ` / ${bytes(c.max)}` : "");
   const columns: Column<CacheRow>[] = [
     { id: "cache", label: t("Cache"), text: (c) => c.name, sort: (c) => c.name },
-    { id: "entries", label: t("Entries"), text: (c) => t("{count} entries", { count: c.entries.toLocaleString() }), cell: (c) => c.entries.toLocaleString(), sort: (c) => c.entries, desc: true, right: true },
+    { id: "entries", label: t("Entries"), alone: true, text: (c) => t("{count} entries", { count: c.entries.toLocaleString() }), cell: (c) => c.entries.toLocaleString(), sort: (c) => c.entries, desc: true, right: true },
     { id: "size", label: t("Size"), text: size, sort: (c) => c.bytes, desc: true, right: true, className: "whitespace-nowrap" },
     { id: "average", label: t("Average"), text: (c) => (c.entries && !c.max ? bytes(c.bytes / c.entries) : ""), sort: (c) => (c.entries && !c.max ? c.bytes / c.entries : undefined), desc: true, right: true, className: "whitespace-nowrap" },
   ];

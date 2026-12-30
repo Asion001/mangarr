@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { DataList } from "../../components/list/DataList";
-import { Badge, Button, Card, DownloadLink, ErrorBox, Field, Input, Modal, SecretInput, Select } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, DownloadLink, ErrorBox, Field, Input, Modal, SecretInput, Segmented, Select, TextButton } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
@@ -212,15 +212,15 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
                           <Badge tone={m.by === "title" ? "default" : m.by === "id" ? "info" : "ok"}>
                             {m.by === "source" ? t("source") : m.by === "id" ? t("id") : m.by === "picked" ? t("picked") : t("title")}
                           </Badge>
-                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Change")}</button>
+                          <TextButton className="text-xs" onClick={() => setChanging(m.index)}>{t("Change")}</TextButton>
                         </span>
                       ) : (
                         <span className="flex flex-wrap items-center gap-1.5 text-warn">
                           {m.index in picked ? t("Not imported") : t("Not on this server")}
-                          <button type="button" className="text-xs text-accent-2 hover:underline" onClick={() => setChanging(m.index)}>{t("Pick")}</button>
+                          <TextButton className="text-xs" onClick={() => setChanging(m.index)}>{t("Pick")}</TextButton>
                           {canAsk && !(m.index in picked) ? (
                             <label className="flex items-center gap-1 text-xs text-fg">
-                              <input type="checkbox" className="size-3.5 accent-primary" checked={!noAsk[m.index]} onChange={(e) => setNoAsk({ ...noAsk, [m.index]: !e.target.checked })} />
+                              <Checkbox className="size-3.5" checked={!noAsk[m.index]} onChange={(e) => setNoAsk({ ...noAsk, [m.index]: !e.target.checked })} />
                               {t("Ask for it")}
                             </label>
                           ) : can(["requests.create", "requests.manage"]) && (
@@ -293,18 +293,17 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
           {tile(missing, t("not on this server"), missing > 0)}
         </div>
         <div>
-          <div role="tablist" aria-label={t("Show")} className="mb-2 flex flex-wrap gap-1">
-            {(
-              [
-                ["all", t("All {count}", { count: n(matches.length) })],
-                ["title", t("Matched by title {count}", { count: n(count("title")) })],
-                ["missing", t("Not here {count}", { count: n(missing) })],
-              ] as [Filter, string][]
-            ).map(([v, l]) => (
-              <button key={v} type="button" role="tab" aria-selected={filter === v} onClick={() => setFilter(v)} className={clsx("rounded px-2.5 py-1 text-xs", filter === v ? "border border-border bg-panel text-fg" : "text-muted hover:text-fg")}>
-                {l}
-              </button>
-            ))}
+          <div className="mb-2">
+            <Segmented
+              label={t("Show")}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "all", label: t("All {count}", { count: n(matches.length) }) },
+                { value: "title", label: t("Matched by title {count}", { count: n(count("title")) }) },
+                { value: "missing", label: t("Not here {count}", { count: n(missing) }) },
+              ]}
+            />
           </div>
           <DataList
             view={view}
@@ -331,7 +330,7 @@ function ImportReview({ data, from, onClose }: { data: Export; from: string; onC
               ] as [keyof typeof opts, string, string][]
             ).filter(([k]) => !from || k === "progress" || k === "follows" || k === "lists").map(([k, l, hint]) => (
               <label key={k} className="flex items-center gap-2">
-                <input type="checkbox" className="size-4 accent-primary" checked={opts[k]} onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })} />
+                <Checkbox checked={opts[k]} onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })} />
                 {l}
                 {hint && <span className="text-muted">· {hint}</span>}
               </label>

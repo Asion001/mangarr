@@ -280,7 +280,6 @@ export function MassEditBar({
           ) : (
             <>
               <Menu
-                up
                 label={t("Monitor")}
                 items={[
                   { label: t("Monitor"), onSelect: () => stage(t("Monitor {count} series?", { count }), { monitored: true }) },
@@ -291,12 +290,10 @@ export function MassEditBar({
                 ]}
               />
               <Menu
-                up
                 label={t("Profile")}
                 items={(profiles ?? []).map((p) => ({ label: p.name, onSelect: () => stage(t("Set profile {name} on {count} series?", { name: p.name, count }), { profileId: p.id }) }))}
               />
               <Menu
-                up
                 label={t("Tags")}
                 items={
                   tags?.length
@@ -310,7 +307,6 @@ export function MassEditBar({
                 }
               />
               <Menu
-                up
                 label={t("Add to list")}
                 items={[
                   { section: t("Status (one at a time)") },
@@ -326,7 +322,6 @@ export function MassEditBar({
               <Button onClick={() => setMoving(true)}>{t("Move…")}</Button>
               <Button onClick={() => setSourcing(true)}>{t("Sources…")}</Button>
               <Menu
-                up
                 label={t("More")}
                 items={[
                   { label: t("Search missing chapters"), onSelect: () => void command("SearchMissing", t("Searching missing chapters of {count} series", { count })) },

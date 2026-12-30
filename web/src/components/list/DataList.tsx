@@ -713,7 +713,7 @@ function PhoneList<T>(p: PhoneProps<T>) {
         <Sheet
           title={title(openRow)}
           lead={(p.coverOf || current) && <SmallCover id={coverOf ? coverOf(openRow) : current?.seriesId} className="w-12 rounded" />}
-          sub={<>{current && <span className="block">{current.title}</span>}{(seriesName ? view.drawn : rest).map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.label}: {s}</span></span>)}</>}
+          sub={<>{current && <span className="block">{current.title}</span>}{(seriesName ? view.drawn : rest).map((c) => ({ c, s: c.text(openRow) })).filter((x) => x.s).map(({ c, s }) => <span key={c.id} className="block"><span className={c.tone?.(openRow)}>{c.alone ? s[0].toUpperCase() + s.slice(1) : `${c.label}: ${s}`}</span></span>)}</>}
           onClose={() => p.setOpened(undefined)}
         >
           {rowSheet ? rowSheet(openRow, () => p.setOpened(undefined)) : <SheetActions actions={actions?.(openRow) ?? []} done={() => p.setOpened(undefined)} />}

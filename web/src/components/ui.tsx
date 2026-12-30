@@ -1,6 +1,7 @@
+import { Popover } from "./Popover";
 import { t, label as translateLabel } from "../lib/i18n/core";
 import { useDocumentTitle } from "../lib/documentTitle";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { Link, type LinkProps } from "react-router";
@@ -87,6 +88,33 @@ export function IconButton({ title, className, children, ...rest }: ButtonHTMLAt
   );
 }
 
+/** TextButton is an action that reads as a link, inside or under a text. */
+export function TextButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...rest} className={clsx("font-medium text-accent-2 hover:underline disabled:opacity-50", className)} />;
+}
+
+/** Chip is one value of a few to pick; as one of a set where only one counts, give it role="radio". */
+export function Chip({ on, count, size = "md", role, className, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "role"> & { on: boolean; count?: number; size?: "sm" | "md" | "lg"; role?: "radio" }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      role={role}
+      aria-checked={role ? on : undefined}
+      aria-pressed={role ? undefined : on}
+      className={clsx(
+        "inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border text-left font-medium disabled:opacity-50 max-sm:min-h-11 max-sm:px-3.5",
+        size === "sm" ? "h-7 px-3 text-xs" : size === "lg" ? "h-11 px-4 text-sm" : "min-h-8 px-3 text-sm",
+        on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg",
+        className,
+      )}
+    >
+      <span className="min-w-0 truncate">{children}</span>
+      {count !== undefined && <span className="text-xs tabular-nums opacity-70">{count}</span>}
+    </button>
+  );
+}
+
 const inputCls =
   "rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted/60 focus:border-accent focus:outline-none disabled:opacity-60";
 
@@ -149,6 +177,17 @@ export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
       {children}
     </select>
   );
+}
+
+const tickCls = "size-4 shrink-0 cursor-pointer accent-(--color-accent) disabled:cursor-default disabled:opacity-60";
+
+/** Checkbox and Radio are the app's ticks; the text beside one goes in a label around both. */
+export function Checkbox({ className, ...rest }: Omit<ComponentProps<"input">, "type">) {
+  return <input type="checkbox" {...rest} className={clsx(tickCls, className)} />;
+}
+
+export function Radio({ className, ...rest }: Omit<ComponentProps<"input">, "type">) {
+  return <input type="radio" {...rest} className={clsx(tickCls, className)} />;
 }
 
 export function Switch({
@@ -335,54 +374,12 @@ export function Progress({ value, tone = "accent" }: { value: number; tone?: "ac
 export type MenuItem = { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; hidden?: boolean } | { section: string };
 
 /**
- * Menu is a button that opens a list of actions (role="menu"): arrow keys
- * move between items, Escape or a click outside closes it. The list is
- * nudged sideways when it would run past the edge of the screen, which is
- * what happens on a phone when the button sits near the right edge.
+ * Menu is a button that opens a list of actions: arrow keys move between
+ * items, Escape or a press outside closes it.
  */
-export function Menu({ label, icon, items, align = "left", up = false, size, className }: { label: ReactNode; icon?: ReactNode; items: MenuItem[]; align?: "left" | "right"; /** up opens above the button (for bars at the bottom) */ up?: boolean; size?: "sm" | "md"; className?: string }) {
+export function Menu({ label, icon, items, align = "left", size, className }: { label: ReactNode; icon?: ReactNode; items: MenuItem[]; align?: "left" | "right"; size?: "sm" | "md"; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (!open || !el) return setShift(0);
-    const margin = 8;
-    const r = el.getBoundingClientRect();
-    const width = document.documentElement.clientWidth;
-    let dx = 0;
-    if (r.right > width - margin) dx = width - margin - r.right;
-    if (r.left + dx < margin) dx = margin - r.left;
-    setShift(dx);
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const root = ref.current;
-    const entries = () => Array.from(root?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
-    entries()[0]?.focus();
-    const outside = (e: MouseEvent) => {
-      if (!root?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation(); // a dialog around the menu stays open
-        setOpen(false);
-        root?.querySelector<HTMLButtonElement>("button")?.focus();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const list = entries();
-        const i = list.indexOf(document.activeElement as HTMLButtonElement);
-        list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
-      }
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
   const shown = items.filter((it) => !("hidden" in it && it.hidden));
   return (
     <div ref={ref} className="relative inline-block">
@@ -391,7 +388,7 @@ export function Menu({ label, icon, items, align = "left", up = false, size, cla
         <ChevronDown className="size-3.5" />
       </Button>
       {open && (
-        <div ref={list} role="menu" style={shift ? { transform: `translateX(${shift}px)` } : undefined} className={clsx("absolute z-30 w-max max-h-[60vh] overflow-y-auto", up ? "bottom-full mb-1" : "mt-1", "min-w-60 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-panel-2 p-1 shadow-xl", align === "right" ? "right-0" : "left-0")}>
+        <Popover role="menu" anchor={ref} align={align} label={typeof label === "string" ? label : t("More actions")} onClose={() => setOpen(false)} className="min-w-60 p-1">
           {shown.map((it, i) =>
             "section" in it && !it.section ? (
               <div key={i} role="separator" className="my-1 border-t border-border" />
@@ -409,14 +406,14 @@ export function Menu({ label, icon, items, align = "left", up = false, size, cla
                   setOpen(false);
                   it.onSelect();
                 }}
-                className={clsx("flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-border focus:bg-border focus:outline-none", it.danger ? "text-err" : "text-fg")}
+                className={clsx("flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-panel-2 focus:bg-panel-2 focus:outline-none", it.danger ? "text-err" : "text-fg")}
               >
                 {it.icon}
                 {it.label}
               </button>
             ),
           )}
-        </div>
+        </Popover>
       )}
     </div>
   );
@@ -620,6 +617,41 @@ export function Sheet({ title, lead, sub, onClose, children, footer, full }: { t
 }
 
 /** SheetRow is one large choice in a Sheet. */
+/**
+ * Drawer is a dialog at the right edge, for looking closely at one thing of a
+ * list; over and sub stand above and below its title, head under both.
+ */
+export function Drawer({ title, over, sub, lead, head, onClose, children, footer, wide }: { title: string; over?: ReactNode; sub?: ReactNode; lead?: ReactNode; head?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={clsx("absolute inset-y-0 right-0 flex w-full flex-col border-l border-border bg-panel shadow-2xl outline-none", wide ? "max-w-3xl" : "max-w-xl")}>
+        <header className="flex flex-col gap-3 border-b border-border px-5 py-4">
+          <div className="flex items-start gap-3.5">
+            {lead}
+            <div className="min-w-0 flex-1">
+              {over && <div className="text-xs text-muted">{over}</div>}
+              <h2 id={titleId} className="text-lg font-semibold leading-6">{title}</h2>
+              {sub && <div className="mt-1 text-sm text-muted">{sub}</div>}
+            </div>
+            <IconButton title={t("Close")} onClick={onClose}><X className="size-4" /></IconButton>
+          </div>
+          {head}
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+        {footer && <footer className="flex flex-wrap items-center gap-2.5 border-t border-border px-5 py-3.5">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+/** AddTile is the dashed box at the end of a group of cards that adds another. */
+export function AddTile({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...rest} className={clsx("flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border p-3 text-sm font-medium text-muted hover:border-muted hover:text-fg", className)}><Plus aria-hidden className="size-4 shrink-0" />{children}</button>;
+}
+
 export const sheetRow = "flex min-h-13 w-full items-center gap-3.5 rounded-md px-2 text-left text-base active:bg-panel-2 disabled:opacity-50";
 
 export function Confirm({
@@ -702,7 +734,7 @@ export function Segmented<T extends string | number>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={clsx("inline-flex w-fit rounded-md border border-border bg-bg p-0.5", disabled && "opacity-50")}>
+    <div role="radiogroup" aria-label={label} className={clsx("inline-flex w-fit max-w-full flex-wrap rounded-md border border-border bg-bg p-0.5", disabled && "opacity-50")}>
       {options.map((o) => {
         const on = o.value === value;
         return (

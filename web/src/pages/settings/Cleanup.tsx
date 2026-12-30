@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Eraser, RefreshCw } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { usePushCommand, useTags, useUsers } from "../../api/queries";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, PageHeader, SaveBar, Switch } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, Confirm, ErrorBox, Field, Input, Loading, PageHeader, SaveBar, Switch } from "../../components/ui";
 import { DataList } from "../../components/list/DataList";
 import { bytes, relative } from "../../lib/format";
 import { daysAgo, type FilterField } from "../../lib/listQuery";
@@ -84,7 +84,7 @@ export function CleanupPage() {
               <div className="flex flex-wrap gap-3">
                 {["ongoing", "completed", "hiatus", "cancelled", "unknown"].map((s) => (
                   <label key={s} className="flex items-center gap-1.5 text-sm">
-                    <input type="checkbox" checked={(c.statuses ?? []).includes(s)} onChange={() => toggleStatus(s)} /> {statusName(s)}
+                    <Checkbox checked={(c.statuses ?? []).includes(s)} onChange={() => toggleStatus(s)} /> {statusName(s)}
                   </label>
                 ))}
               </div>
@@ -93,7 +93,7 @@ export function CleanupPage() {
               <div className="flex flex-wrap gap-3">
                 {users?.map((u) => (
                   <label key={u.id} className="flex items-center gap-1.5 text-sm">
-                    <input type="checkbox" checked={(c.userIds ?? []).includes(u.id)} onChange={() => toggleUser(u.id)} /> {u.displayName || u.username}
+                    <Checkbox checked={(c.userIds ?? []).includes(u.id)} onChange={() => toggleUser(u.id)} /> {u.displayName || u.username}
                   </label>
                 ))}
               </div>
@@ -102,8 +102,7 @@ export function CleanupPage() {
               <div className="flex flex-wrap gap-3">
                 {Array.from(new Set([...(c.excludeTags ?? []), ...(tags ?? []).map((t) => t.label)])).map((t) => (
                   <label key={t} className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={(c.excludeTags ?? []).includes(t)}
                       onChange={(e) => patch({ excludeTags: e.target.checked ? [...(c.excludeTags ?? []), t] : (c.excludeTags ?? []).filter((x) => x !== t) })}
                     />

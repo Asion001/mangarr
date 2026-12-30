@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Button, Card, ErrorBox, IconButton, Loading } from "../../components/ui";
+import { Button, Card, Checkbox, ErrorBox, IconButton, Loading, Radio } from "../../components/ui";
 import { languageName } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -31,7 +31,7 @@ function LanguageOrder({ available, value, onChange, label }: { available: strin
         return (
           <li key={code} className={clsx("flex items-center gap-3 px-3 py-1.5", i > 0 && "border-t border-border")}>
             <label className="flex min-h-10 flex-1 cursor-pointer items-center gap-2.5">
-              <input type="checkbox" className="size-4 accent-accent" checked={on} onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((x) => x !== code))} />
+              <Checkbox checked={on} onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((x) => x !== code))} />
               {name}
             </label>
             <span className="text-xs text-muted">{on ? i + 1 : value.length ? t("hidden") : ""}</span>
@@ -105,7 +105,7 @@ export function MyLanguagesCard() {
             { value: true, label: t("Per library"), help: t("For example Japanese only in Webtoons") },
           ].map((o) => (
             <label key={String(o.value)} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-3", draft.perLibrary === o.value ? "border-accent bg-accent/10" : "border-border")}>
-              <input type="radio" name={scope} className="mt-0.5 size-4 accent-accent" checked={draft.perLibrary === o.value} onChange={() => setDraft({ ...draft, perLibrary: o.value })} />
+              <Radio name={scope} className="mt-0.5" checked={draft.perLibrary === o.value} onChange={() => setDraft({ ...draft, perLibrary: o.value })} />
               <span>
                 <span className="block font-semibold">{o.label}</span>
                 <span className="text-xs text-muted">{o.help}</span>

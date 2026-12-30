@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { AlertTriangle, FolderSearch, Trash2, Upload } from "lucide-react";
 import { api, basePath, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, SaveBar, Switch } from "../../components/ui";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, SaveBar, Switch } from "../../components/ui";
 import { bytes } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { useSettingsDoc } from "./useSettingsDoc";
@@ -148,9 +148,9 @@ export function SoundPacksCard() {
                     {[t("{count} ambience", { count: p.ambience }), t("{count} effects", { count: p.sfx }), bytes(p.size), p.license].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <button type="button" onClick={() => setRemoving(p)} className="flex size-10 items-center justify-center rounded text-muted hover:bg-border hover:text-fg" aria-label={t("Remove the pack")}>
+                <IconButton className="size-10" onClick={() => setRemoving(p)} title={t("Remove the pack")}>
                   <Trash2 className="size-4" />
-                </button>
+                </IconButton>
               </li>
             ))}
           </ul>

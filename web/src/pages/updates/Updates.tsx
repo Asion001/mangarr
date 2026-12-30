@@ -7,7 +7,7 @@ import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useSeriesList } from "../../api/queries";
 import { Cover } from "../../components/Cover";
 import { TitlePicker } from "../../components/TitlePicker";
-import { Badge, Button, ButtonLink, Card, EmptyState, ErrorBox, Loading, Modal, PageHeader, Segmented, Select } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Checkbox, EmptyState, ErrorBox, Loading, Modal, PageHeader, Segmented, Select, TextButton } from "../../components/ui";
 import { languageName, relative } from "../../lib/format";
 import { useLiveUpdateStatus } from "../../lib/events";
 import { t } from "../../lib/i18n/core";
@@ -142,7 +142,7 @@ export function UpdatesPage() {
         {activeFilters > 0 ? (
           <>
             {t("Some updates are hidden by the filters.")}
-            <button type="button" className="text-accent-2 hover:underline" onClick={clear}>{t("Clear filters")}</button>
+            <TextButton onClick={clear}>{t("Clear filters")}</TextButton>
           </>
         ) : (
           t("Initial chapter catalogs are grouped into the new-title event.")
@@ -157,7 +157,7 @@ export function UpdatesPage() {
         <Card>
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
             {t("You're up to date.")}
-            <button type="button" className="text-accent-2 hover:underline" onClick={set(() => setShow("all"))}>{t("Show everything")}</button>
+            <TextButton onClick={set(() => setShow("all"))}>{t("Show everything")}</TextButton>
           </p>
         </Card>
       ) : (
@@ -236,7 +236,7 @@ function FilterControls(p: {
       )}
       {p.canFollow && (
         <label className="flex min-h-9 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-accent" checked={p.followed} onChange={(e) => p.onFollowed(e.target.checked)} />
+          <Checkbox checked={p.followed} onChange={(e) => p.onFollowed(e.target.checked)} />
           {t("Titles I follow")}
         </label>
       )}

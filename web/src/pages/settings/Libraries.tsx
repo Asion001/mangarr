@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { Globe, HardDrive, Lock, Pencil, Plus, Users, X } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
 import { useRootFolders, useUsers } from "../../api/queries";
-import { Badge, Button, EnvLock, ErrorBox, Field, Input, Loading, Modal, Switch } from "../../components/ui";
+import { AddTile, Badge, Button, Checkbox, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Modal, Radio, Switch } from "../../components/ui";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { LanguageSelect } from "../../components/LanguageSelect";
@@ -66,7 +66,7 @@ export function Libraries() {
       cell: (r) => (
         <>
           <span className="block">{r.name} {r.managedBy && <EnvLock env={envOf(r)} />}</span>
-          <span className="block font-normal"><LibraryPath r={r} /></span>
+          <span className="block max-w-44 truncate font-normal" title={r.path}><LibraryPath r={r} /></span>
         </>
       ),
     },
@@ -96,7 +96,7 @@ export function Libraries() {
         </>
       ),
     },
-    { id: "titles", label: t("Titles"), text: (r) => t("{count} titles", { count: r.seriesCount.toLocaleString() }), cell: (r) => r.seriesCount.toLocaleString(), sort: (r) => r.seriesCount, desc: true, right: true },
+    { id: "titles", label: t("Titles"), alone: true, text: (r) => t("{count} titles", { count: r.seriesCount.toLocaleString() }), cell: (r) => r.seriesCount.toLocaleString(), sort: (r) => r.seriesCount, desc: true, right: true },
     {
       id: "space", label: t("Space"), text: space, className: "whitespace-nowrap", tone: (r) => (r.accessible ? undefined : "text-err"),
       cell: (r) => (!r.accessible ? <Badge tone="err">{r.error}</Badge> : <span title={r.objectStorage ? t("A bucket has no free space to measure: this is what its files take.") : undefined}>{space(r) || "—"}</span>),
@@ -281,7 +281,7 @@ function LibraryEditor({
           <div className="grid gap-2 sm:grid-cols-3">
             {[{ id: "", label: primary ? storageName(primary) : defaultName, detail: tr("primary"), kind: primary?.kind ?? "local" }, ...saved.map((s) => ({ id: String(s.id), label: storageName(s), detail: s.kind === "local" ? tr("Disk") : "S3", kind: s.kind }))].map((o) => (
               <label key={o.id} className={clsx("flex cursor-pointer items-center gap-2.5 rounded-lg border p-3", storage === o.id ? "border-accent bg-accent/10" : "border-border", fixed && "cursor-default opacity-60")}>
-                <input type="radio" name={storageGroup} className="size-4 accent-accent" disabled={fixed} checked={storage === o.id} onChange={() => setStorage(o.id)} />
+                <Radio name={storageGroup} disabled={fixed} checked={storage === o.id} onChange={() => setStorage(o.id)} />
                 <HardDrive aria-hidden className="size-4 text-muted" />
                 <span>
                   <span className="block font-semibold">{o.label}</span>
@@ -290,10 +290,7 @@ function LibraryEditor({
               </label>
             ))}
             {!fixed && (
-              <button type="button" className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border p-3 text-sm text-accent-2" onClick={() => onAddStorage((id) => setStorage(String(id)))}>
-                <Plus aria-hidden className="size-4" />
-                {t("Add a storage…")}
-              </button>
+              <AddTile onClick={() => onAddStorage((id) => setStorage(String(id)))}>{t("Add a storage…")}</AddTile>
             )}
           </div>
           {moved && (
@@ -307,7 +304,7 @@ function LibraryEditor({
         <section className="flex flex-col gap-3 border-t border-border pt-5">
           <h3 className="font-semibold">{t("Languages")}</h3>
           <label className="flex cursor-pointer items-start gap-2.5">
-            <input type="checkbox" className="mt-0.5 size-4 accent-accent" disabled={managed} checked={any} onChange={(e) => setAny(e.target.checked)} />
+            <Checkbox className="mt-0.5" disabled={managed} checked={any} onChange={(e) => setAny(e.target.checked)} />
             <span>
               <span className="block font-medium">{t("Any language")}</span>
               <span className="text-sm text-muted">{t("Titles in every language can be added here.")}</span>
@@ -320,9 +317,9 @@ function LibraryEditor({
                 {languages.map((l) => (
                   <span key={l} className="inline-flex items-center gap-1 rounded-full border border-border bg-panel-2 py-1 pl-3 pr-1">
                     {languageName(l)}
-                    <button type="button" aria-label={tr("Remove {language}", { language: languageName(l) })} disabled={managed} className="inline-flex size-7 items-center justify-center rounded-full text-muted hover:text-fg" onClick={() => setLanguages(languages.filter((x) => x !== l))}>
+                    <IconButton title={tr("Remove {language}", { language: languageName(l) })} disabled={managed} className="size-7 rounded-full" onClick={() => setLanguages(languages.filter((x) => x !== l))}>
                       <X aria-hidden className="size-3.5" />
-                    </button>
+                    </IconButton>
                   </span>
                 ))}
                 {!managed && (
@@ -340,7 +337,7 @@ function LibraryEditor({
             </div>
           )}
           <label className="flex cursor-pointer items-start gap-2.5">
-            <input type="checkbox" className="mt-0.5 size-4 accent-accent" disabled={managed} checked={languageFolders} onChange={(e) => setLanguageFolders(e.target.checked)} />
+            <Checkbox className="mt-0.5" disabled={managed} checked={languageFolders} onChange={(e) => setLanguageFolders(e.target.checked)} />
             <span>
               <span className="block font-medium">{t("Subfolder per language")}</span>
               <span className="text-sm text-muted">{t("Keeps titles in {a}, {b}.", { a: `${folder}/en/`, b: `${folder}/${(any ? "ja" : languages.find((l) => l !== "en")) || "ja"}/` })}</span>

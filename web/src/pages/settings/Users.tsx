@@ -5,7 +5,7 @@ import { Copy, KeyRound, Link2, LogOut, Pencil, Plus, Trash2, UserPlus } from "l
 import clsx from "clsx";
 import { api, basePath, unwrap, type S } from "../../api/client";
 import { useTags, useUsers } from "../../api/queries";
-import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch, Tabs } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, Chip, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch, Tabs } from "../../components/ui";
 import { DataList } from "../../components/list/DataList";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
@@ -98,7 +98,7 @@ function UsersTab() {
     },
     { id: "group", label: t("Group"), text: (u) => (u.disabled ? `${u.group}, ${t("disabled")}` : u.group), sort: (u) => u.group, cell: (u) => <Badge tone="info">{u.group}</Badge> },
     { id: "read", label: t("Chapters read"), text: (u) => u.finished.toLocaleString(), sort: (u) => u.finished, desc: true, right: true },
-    { id: "signin", label: t("Last sign-in"), text: (u) => (u.lastLoginAt ? t("signed in {when}", { when: relative(u.lastLoginAt) }) : t("never signed in")), cell: (u) => (u.lastLoginAt ? relative(u.lastLoginAt) : t("never")), sort: (u) => u.lastLoginAt, desc: true, className: "whitespace-nowrap text-muted" },
+    { id: "signin", label: t("Last sign-in"), alone: true, text: (u) => (u.lastLoginAt ? t("signed in {when}", { when: relative(u.lastLoginAt) }) : t("never signed in")), cell: (u) => (u.lastLoginAt ? relative(u.lastLoginAt) : t("never")), sort: (u) => u.lastLoginAt, desc: true, className: "whitespace-nowrap text-muted" },
     { id: "devices", label: t("Signed in on"), text: (u) => signedIn(u), sort: (u) => u.sessions + u.devices, desc: true, className: "text-muted" },
     { id: "username", label: t("Username"), text: (u) => u.username, sort: (u) => u.username },
     { id: "apps", label: t("Reading apps"), text: (u) => String(u.devices), sort: (u) => u.devices, desc: true, right: true },
@@ -369,14 +369,14 @@ function Chips<T extends number | string>({ options, value, onChange }: { option
       {options.map((o) => {
         const on = value.includes(o.value);
         return (
-          <button
+          <Chip
             key={String(o.value)}
-            type="button"
+            size="sm"
+            on={on}
             onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
-            className={clsx("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-accent bg-accent/15 text-accent-2" : "border-border text-muted hover:text-fg")}
           >
             {o.label}
-          </button>
+          </Chip>
         );
       })}
     </div>
@@ -475,16 +475,15 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
               <span className="text-sm font-medium">{t("Start from a preset")}</span>
               <div role="radiogroup" aria-label={t("Preset")} className="flex flex-wrap items-center gap-2">
                 {presets.map((p) => (
-                  <button
+                  <Chip
                     key={p.name}
-                    type="button"
                     role="radio"
-                    aria-checked={preset === p.name}
+                    size="lg"
+                    on={preset === p.name}
                     onClick={() => setPermissions(p.permissions)}
-                    className={clsx("min-h-10 rounded-full border px-4 text-sm", preset === p.name ? "border-accent bg-accent/15 font-semibold text-fg" : "border-border text-muted hover:text-fg")}
                   >
                     {label(p.name)}
-                  </button>
+                  </Chip>
                 ))}
                 {!preset && <Badge>{t("Custom")}</Badge>}
               </div>
@@ -496,7 +495,7 @@ function GroupModal({ group, onClose }: { group?: Group; onClose: () => void }) 
                     <legend className="px-1 text-sm font-semibold">{label(section.title)}</legend>
                     {section.keys.map((key) => perms?.find((p) => p.key === key)).filter((p) => !!p).map((p) => (
                       <label key={p.key} className="flex items-start gap-2 text-sm">
-                        <input type="checkbox" className="mt-1" checked={permissions.includes(p.key)} onChange={(e) => toggle(p.key, e.target.checked)} />
+                        <Checkbox className="mt-1" checked={permissions.includes(p.key)} onChange={(e) => toggle(p.key, e.target.checked)} />
                         <span>
                           <span className="font-medium">{label(p.label)}</span>
                           <span className="block text-muted">{label(p.description)}</span>
@@ -573,8 +572,8 @@ function InvitesTab() {
   const columns: Column<Invite>[] = [
     { id: "for", label: t("For"), text: (i) => i.note || t("No note"), sort: (i) => i.note, cell: (i) => <span className={clsx(!i.active && "opacity-60")}>{i.note || <span className="text-muted">{t("No note")}</span>}</span> },
     { id: "group", label: t("Group"), text: (i) => i.group, sort: (i) => i.group, cell: (i) => <Badge tone="info">{i.group}</Badge> },
-    { id: "used", label: t("Used"), text: (i) => t("used {uses} of {max}", { uses: i.uses, max: i.maxUses }), cell: (i) => `${i.uses} / ${i.maxUses}`, sort: (i) => i.uses, desc: true, className: "whitespace-nowrap" },
-    { id: "expires", label: t("Expires"), text: (i) => (i.expiresAt ? t("until {time}", { time: dateTime(i.expiresAt) }) : t("never expires")), cell: (i) => (i.expiresAt ? dateTime(i.expiresAt) : t("never")), sort: (i) => i.expiresAt, className: "whitespace-nowrap text-muted" },
+    { id: "used", label: t("Used"), alone: true, text: (i) => t("used {uses} of {max}", { uses: i.uses, max: i.maxUses }), cell: (i) => `${i.uses} / ${i.maxUses}`, sort: (i) => i.uses, desc: true, className: "whitespace-nowrap" },
+    { id: "expires", label: t("Expires"), alone: true, text: (i) => (i.expiresAt ? t("until {time}", { time: dateTime(i.expiresAt) }) : t("never expires")), cell: (i) => (i.expiresAt ? dateTime(i.expiresAt) : t("never")), sort: (i) => i.expiresAt, className: "whitespace-nowrap text-muted" },
     { id: "created", label: t("Created"), text: (i) => relative(i.createdAt), sort: (i) => i.createdAt, desc: true, className: "whitespace-nowrap text-muted" },
     { id: "works", label: t("Still works"), text: (i) => (i.active ? t("Yes") : t("No")), sort: (i) => Number(i.active), desc: true, cell: (i) => (i.active ? <Badge tone="ok">{t("Yes")}</Badge> : <Badge>{t("No")}</Badge>) },
     { id: "by", label: t("Created by"), text: (i) => by(i), sort: by },

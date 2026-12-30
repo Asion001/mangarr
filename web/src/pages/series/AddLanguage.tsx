@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { api, unwrap, type S, type SourceManga } from "../../api/client";
-import { Badge, Button, IconButton, Modal, Select, Spinner, Textarea } from "../../components/ui";
+import { Badge, Button, IconButton, Modal, Radio, Select, Spinner, Textarea } from "../../components/ui";
 import { LanguageSelect, useLanguageFolders, useOfferedLanguages } from "../../components/LanguageSelect";
 import { LibraryPicker } from "../../components/LibraryPicker";
 import { pickedLibrary } from "../../lib/libraries";
@@ -163,7 +163,7 @@ export function AddLanguageModal({ series, onClose, initialLang, requestId }: {
             <legend className="mb-1.5 font-medium">{t("What to download")}</legend>
             {([["all", t("All chapters")], ["future", t("Only new chapters")], ["none", t("Nothing, just track it")]] as const).map(([v, label]) => (
               <label key={v} className={clsx("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2", monitor === v ? "border-accent/60 bg-accent/5" : "border-border")}>
-                <input type="radio" name="add-language-monitor" checked={monitor === v} onChange={() => setMonitor(v)} className="accent-accent" />
+                <Radio name="add-language-monitor" checked={monitor === v} onChange={() => setMonitor(v)} />
                 {label}
               </label>
             ))}

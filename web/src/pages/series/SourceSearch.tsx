@@ -7,7 +7,7 @@ import { Check, ChevronDown, ExternalLink, Search, SlidersHorizontal } from "luc
 import { api, apiUrl, unwrap, type Catalog, type S, type SearchGroup, type SourceManga } from "../../api/client";
 import { useCatalogs } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ErrorBox, Input, Modal, Spinner } from "../../components/ui";
+import { Badge, Button, Checkbox, ErrorBox, Input, Modal, Spinner } from "../../components/ui";
 import { languageMatches, languageName, relative } from "../../lib/format";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
 
@@ -98,11 +98,11 @@ export function ScopeBar({
       <span className="ml-auto">
         <LanguageMenu
           align="right"
-          label={<>{lang ? languageName(lang) : scope === "active" ? t("Your languages") : t("All languages")} ▾</>}
+          size="sm"
+          label={lang ? languageName(lang) : scope === "active" ? t("Your languages") : t("All languages")}
           options={langs.filter((l) => l !== "all" && l !== "multi")}
           top={[{ label: scope === "active" ? t("Your languages") : t("All languages"), value: "" }]}
           onPick={setLang}
-          className="h-8 rounded-md border border-border bg-bg px-2.5 text-xs"
         />
       </span>
       {picking && (
@@ -145,7 +145,7 @@ function CatalogPicker({ items, selected, onSave, onClose }: { items: Catalog[];
           const k = catKey(c);
           return (
             <label key={k} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-panel-2">
-              <input type="checkbox" checked={sel.includes(k)} onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))} />
+              <Checkbox checked={sel.includes(k)} onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))} />
               <span className="flex-1">{c.displayName}</span>
               <Badge>{languageName(c.lang)}</Badge>
               {!c.enabled && <Badge>{t("disabled")}</Badge>}

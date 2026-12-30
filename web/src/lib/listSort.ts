@@ -21,6 +21,8 @@ export type Column<T> = {
   badge?: boolean;
   /** tone colors the text on a phone */
   tone?: (row: T) => string | undefined;
+  /** alone: the text says what it is by itself, so a phone sheet leaves the label out */
+  alone?: boolean;
 };
 
 /** Grouping is something rows can be put together by. */

@@ -1,12 +1,12 @@
 import { label, t } from "../../lib/i18n/core";
 import { taskName, triggerText } from "../../lib/names";
-import { useEffect, useId, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Plus, X } from "lucide-react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, ErrorBox, IconButton, Input, Modal, Select, Spinner, Switch } from "../../components/ui";
+import { Badge, Button, Chip, Drawer, ErrorBox, IconButton, Input, Modal, Radio, Select, Spinner, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import {
   WEEKDAYS,
@@ -42,7 +42,7 @@ function scheduleOf(d: Draft): TaskSchedule {
 function KindOption({ checked, onSelect, title, help, children }: { checked: boolean; onSelect: () => void; title: string; help: string; children: React.ReactNode }) {
   return (
     <div className={clsx("flex gap-3 rounded-lg border p-3", checked ? "border-primary bg-accent/5" : "border-border")}>
-      <input type="radio" name="schedule-kind" checked={checked} onChange={onSelect} aria-label={title} className="mt-0.5 size-4 accent-accent" />
+      <Radio name="schedule-kind" checked={checked} onChange={onSelect} aria-label={title} className="mt-0.5" />
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         <button type="button" className="text-left" onClick={onSelect}>
           <div className="text-sm font-medium">{title}</div>
@@ -186,15 +186,14 @@ export function EditScheduleModal({ task, onClose }: { task: Task; onClose: () =
                     patch({ days: next.length === 0 || allDays(next) ? [] : next });
                   };
                   return (
-                    <button
+                    <Chip
                       key={d}
-                      type="button"
-                      aria-pressed={on}
+                      size="sm"
+                      on={on}
                       onClick={pick}
-                      className={clsx("h-7 min-w-10 rounded border px-2 text-xs", on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted")}
                     >
                       {weekdayName(d)}
-                    </button>
+                    </Chip>
                   );
                 })}
               </div>
@@ -265,40 +264,20 @@ function RunRow({ run, zone }: { run: Command; zone: string }) {
 
 /** TaskHistoryDrawer lists a task's recent runs from the command history. */
 export function TaskHistoryDrawer({ task, onClose, onEdit, onRun }: { task: Task; onClose: () => void; onEdit: () => void; onRun: () => void }) {
-  const titleId = useId();
   const { data, isLoading, error } = useQuery({
     queryKey: ["commands", "task", task.name],
     queryFn: () => unwrap(api.GET("/api/v1/commands", { params: { query: { name: task.name, limit: 20 } } })),
   });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   const runs = data ?? [];
   const ended = runs.filter((r) => r.endedAt);
   const ok = ended.filter((r) => r.status === "completed");
   const lastOk = ok[0];
   return (
-    <div className="fixed inset-0 z-50 bg-black/50" onMouseDown={onClose}>
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onMouseDown={(e) => e.stopPropagation()}
-        className="absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-border bg-panel shadow-2xl"
-      >
-        <header className="flex flex-col gap-3 border-b border-border px-5 py-4">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="font-semibold">{taskName(task.name)}</h2>
-              <p className="mt-0.5 text-sm text-muted">{label(task.description)}</p>
-            </div>
-            <IconButton title={t("Close")} onClick={onClose}>
-              <X className="size-4" />
-            </IconButton>
-          </div>
-          {task.scheduled && (
+    <Drawer
+      title={taskName(task.name)}
+      sub={label(task.description)}
+      onClose={onClose}
+      head={task.scheduled && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span>{scheduleText(task.schedule)}</span>
               {task.custom && <Badge tone="info">{t("Custom")}</Badge>}
@@ -310,8 +289,8 @@ export function TaskHistoryDrawer({ task, onClose, onEdit, onRun }: { task: Task
               </Button>
             </div>
           )}
-        </header>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+    >
+        <div className="flex flex-col gap-3 px-5 py-4">
           {isLoading && <Spinner />}
           {error && <ErrorBox error={error} />}
           {data && (
@@ -334,7 +313,6 @@ export function TaskHistoryDrawer({ task, onClose, onEdit, onRun }: { task: Task
             </>
           )}
         </div>
-      </section>
-    </div>
+    </Drawer>
   );
 }

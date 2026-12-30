@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
 import { api, unwrap, type ModuleResource, type S } from "../../api/client";
 import { useModules } from "../../api/queries";
 import { DataList } from "../../components/list/DataList";
-import { Badge, Button, Card, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, ErrorBox, Field, IconButton, Input, Loading, Modal, Select, Switch, TextButton } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes, relative } from "../../lib/format";
@@ -175,7 +175,7 @@ export function WorkersPage() {
     },
     { id: "limits", label: t("Limits"), text: (m) => [tasksText(m.tasks), pagesText(m.pages)].filter(Boolean).join(", "), cell: (m) => <><span className="block">{tasksText(m.tasks)}</span><span className="block text-xs text-muted">{pagesText(m.pages)}</span></>, className: "whitespace-nowrap" },
     { id: "priority", label: t("Priority"), text: (m) => (m.priority === undefined ? "" : String(m.priority)), sort: (m) => m.priority, right: true },
-    { id: "on", label: t("On"), text: (m) => (m.enabled ? "" : t("switched off")), tone: () => "text-warn", cell: (m) => <Switch checked={m.enabled} disabled={!m.worker && !limits.value} onChange={(on) => void switchOn(m, on)} label={<span className="sr-only">{t("Use {name}", { name: m.name })}</span>} /> },
+    { id: "on", label: t("On"), alone: true, text: (m) => (m.enabled ? "" : t("switched off")), tone: () => "text-warn", cell: (m) => <Switch checked={m.enabled} disabled={!m.worker && !limits.value} onChange={(on) => void switchOn(m, on)} label={<span className="sr-only">{t("Use {name}", { name: m.name })}</span>} /> },
     { id: "version", label: t("Version"), text: (m) => m.version, sort: (m) => m.version, className: "whitespace-nowrap" },
     { id: "update", label: t("Update ready"), text: (m) => m.worker?.updateTo ?? "", sort: (m) => m.worker?.updateTo },
     { id: "platform", label: t("Platform"), text: (m) => m.platform, sort: (m) => m.platform },
@@ -418,7 +418,7 @@ function MachineForm({ machine: m, phone, roles: jobs, routed, note, onSave, onS
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {jobs.map((r) => (
           <label key={r.key} title={translateLabel(r.help)} className={clsx("flex items-center gap-2 text-sm", phone && "min-h-11 text-base", r.fixed && "text-muted")}>
-            <input type="checkbox" className={phone ? "size-6" : "size-4"} disabled={r.fixed} checked={draft.roles.includes(r.key)} onChange={(e) => set({ roles: e.target.checked ? [...draft.roles, r.key] : draft.roles.filter((x) => x !== r.key) })} />
+            <Checkbox className={phone ? "size-6" : "size-4"} disabled={r.fixed} checked={draft.roles.includes(r.key)} onChange={(e) => set({ roles: e.target.checked ? [...draft.roles, r.key] : draft.roles.filter((x) => x !== r.key) })} />
             {translateLabel(r.label)}
           </label>
         ))}
@@ -480,9 +480,9 @@ function BusyList({ busy }: { busy: Busy[] }) {
         </div>
       ))}
       {busy.length > shownBusy && (
-        <button type="button" className="self-start text-xs text-accent hover:underline" onClick={() => setOpen(!open)}>
+        <TextButton className="self-start text-xs" onClick={() => setOpen(!open)}>
           {open ? t("Show less") : t("Show all {count}", { count: busy.length })}
-        </button>
+        </TextButton>
       )}
     </div>
   );
@@ -525,9 +525,7 @@ function AddWorker({ onClose, onCreated }: { onClose: () => void; onCreated: (na
           <span className="text-sm font-medium">{t("What it may do")}</span>
           {roles.map((r) => (
             <label key={r.key} className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
+              <Checkbox className="mt-1"
                 checked={picked.includes(r.key)}
                 onChange={(e) => setPicked(e.target.checked ? [...picked, r.key] : picked.filter((x) => x !== r.key))}
               />

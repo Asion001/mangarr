@@ -98,7 +98,7 @@ export function TasksPage() {
   useDocumentTitle(t("Tasks"));
 
   const name: Column<Task> = { id: "task", label: t("Task"), text: (x) => taskName(x.name), cell: (x) => <><span className={x.paused ? "text-muted" : undefined}>{taskName(x.name)}</span><span className="block text-xs font-normal text-muted">{label(x.description)}</span></>, sort: (x) => taskName(x.name) };
-  const last: Column<Task> = { id: "last", label: t("Last run"), text: (x) => (x.running ? t("Running") : failedRun(x) ? t("last run failed") : x.lastRun ? t("last run {when}", { when: lastTime(x) }) : t("Never run")), cell: (x) => <LastRun task={x} />, tone: (x) => (x.running ? "text-info" : failedRun(x) ? "text-err" : undefined), sort: (x) => x.lastRun?.endedAt, desc: true };
+  const last: Column<Task> = { id: "last", label: t("Last run"), alone: true, text: (x) => (x.running ? t("Running") : failedRun(x) ? t("last run failed") : x.lastRun ? t("last run {when}", { when: lastTime(x) }) : t("Never run")), cell: (x) => <LastRun task={x} />, tone: (x) => (x.running ? "text-info" : failedRun(x) ? "text-err" : undefined), sort: (x) => x.lastRun?.endedAt, desc: true };
   const more: Column<Task>[] = [
     { id: "took", label: t("How long it took"), text: (x) => (x.lastRun ? runDuration(x.lastRun.durationMs) : ""), sort: (x) => x.lastRun?.durationMs, desc: true, className: "whitespace-nowrap" },
     { id: "result", label: t("Last result"), text: (x) => (x.lastRun ? capitalize(commandStatus(x.lastRun.status)) : ""), sort: (x) => x.lastRun?.status },
@@ -112,7 +112,7 @@ export function TasksPage() {
       name,
       { id: "schedule", label: t("Schedule"), text: (x) => scheduleText(x.schedule), cell: (x) => <><span className={clsx("flex items-center gap-2 whitespace-nowrap", x.paused && "text-muted")}>{scheduleText(x.schedule)}{x.custom && <Badge tone="info">{t("Custom")}</Badge>}</span>{scheduleNotes[x.name] && <span className="block text-xs text-muted">{scheduleNotes[x.name]()}</span>}</>, sort: (x) => x.schedule?.intervalMinutes || 1440 },
       last,
-      { id: "next", label: t("Next run"), text: (x) => (x.paused || x.running ? nextText(x) : t("next {when}", { when: nextText(x) })), cell: (x) => (x.paused ? <Badge tone="warn">{t("Paused")}</Badge> : <span className={clsx("whitespace-nowrap", x.running && "text-muted")} title={runTime(x.nextRuns?.[0], x.timezone)}>{nextText(x)}</span>), tone: (x) => (x.paused ? "text-warn" : undefined), sort: (x) => (x.paused ? "" : x.nextRuns?.[0]) },
+      { id: "next", label: t("Next run"), alone: true, text: (x) => (x.paused || x.running ? nextText(x) : t("next {when}", { when: nextText(x) })), cell: (x) => (x.paused ? <Badge tone="warn">{t("Paused")}</Badge> : <span className={clsx("whitespace-nowrap", x.running && "text-muted")} title={runTime(x.nextRuns?.[0], x.timezone)}>{nextText(x)}</span>), tone: (x) => (x.paused ? "text-warn" : undefined), sort: (x) => (x.paused ? "" : x.nextRuns?.[0]) },
       ...more,
       { id: "after", label: t("Runs after that"), text: (x) => (x.nextRuns ?? []).slice(1, 3).map((r) => runTime(r, x.timezone)).join(", "), className: "whitespace-nowrap" },
       { id: "usual", label: t("Usual schedule"), text: (x) => scheduleText(x.defaultSchedule), className: "whitespace-nowrap" },

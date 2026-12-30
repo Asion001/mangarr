@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, GripVertical, MoreHorizontal } from "lucide-react";
 import { api, apiUrl, unwrap, type Catalog, type ModuleResource, type S } from "../../api/client";
 import { useCatalogs, useRootFolders, useSeriesList } from "../../api/queries";
-import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Menu, Modal, Select, Switch } from "../../components/ui";
+import { Badge, Button, Checkbox, EmptyState, ErrorBox, Input, Loading, Menu, Modal, Select, Switch, TextButton } from "../../components/ui";
 import { languageMatches, languageName, relative, sortLanguages } from "../../lib/format";
 import { LanguageMenu, useSearchLanguages } from "../../components/LanguageChooser";
 import { useToast } from "../../lib/toast";
@@ -190,7 +190,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
         {scope !== "global" && saved.length > 0 && (
           <>
             <Badge>{t("own order")}</Badge>
-            <button type="button" className="text-sm font-semibold text-accent-2 hover:underline" onClick={useGlobal}>{t("Use the global order")}</button>
+            <TextButton className="text-sm font-semibold" onClick={useGlobal}>{t("Use the global order")}</TextButton>
           </>
         )}
         <span className="flex-1" />
@@ -200,11 +200,10 @@ export function Catalogs({ module }: { module: ModuleResource }) {
       <div className="flex flex-wrap items-center gap-2">
         <Input className="max-w-64" aria-label={t("Filter catalogs")} placeholder={t("Filter catalogs…")} value={onFilter} onChange={(e) => setOnFilter(e.target.value)} />
         <LanguageMenu
-          label={<>{onLang ? languageName(onLang) : t("All languages")} ▾</>}
+          label={onLang ? languageName(onLang) : t("All languages")}
           options={onLangs}
           top={[{ label: t("All languages"), value: "" }]}
           onPick={setOnLang}
-          className="h-9 rounded-md border border-border bg-panel-2 px-3 text-sm"
         />
         <span className="text-sm text-muted">{t("{n} on", { n: ordered.length })}</span>
         <span className="flex-1" />
@@ -242,8 +241,7 @@ export function Catalogs({ module }: { module: ModuleResource }) {
                 onDrop={() => dragging !== null && void move(dragging, i)}
                 className={clsx("flex flex-wrap items-center gap-3 rounded-lg px-2 py-2.5 sm:flex-nowrap", n > 0 && "border-t border-border", dragging === i && "opacity-50")}
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label={t("Select {name}", { name: c.displayName })}
                   checked={picked.has(key(c))}
                   onChange={(e) => setPicked((cur) => {

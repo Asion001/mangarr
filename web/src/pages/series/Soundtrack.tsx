@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Music, Plus, Upload, X } from "lucide-react";
+import { ArrowLeft, Music, Upload, X } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
-import { Badge, Button, DownloadLink, ButtonLink, Card, ErrorBox, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
+import { AddTile, Badge, Button, ButtonLink, Card, Checkbox, DownloadLink, ErrorBox, Input, Loading, Modal, PageHeader, Segmented } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { tint, type Mood } from "../../lib/soundtrack/core";
@@ -124,7 +124,7 @@ export function SeriesSoundtrack({ seriesId }: { seriesId: number }) {
             </div>
             <MoodPicker label={t("Title mood")} moods={moods.data} value={mineMood} onChange={(id) => void edits.setCue("mine", { chapterNumber: 0, moodId: id ?? undefined })} disabled={edits.busy} />
             <label className="flex items-center gap-2.5 text-sm">
-              <input type="checkbox" className="size-5 accent-accent" checked={!!personal?.muted} disabled={edits.busy} onChange={(e) => void edits.setMuted(personal, e.target.checked)} />
+              <Checkbox className="size-5" checked={!!personal?.muted} disabled={edits.busy} onChange={(e) => void edits.setMuted(personal, e.target.checked)} />
               {t("Mute soundtrack for this title")}
             </label>
           </>
@@ -376,13 +376,11 @@ export function SoundtrackPage() {
         </div>
       )}
       {canEdit && (
-        <button type="button" onClick={() => setAdding(true)} className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-medium hover:border-muted/60">
-          <Plus className="size-4" aria-hidden="true" /> {t("Add a cue")}
-        </button>
+        <AddTile onClick={() => setAdding(true)}>{t("Add a cue")}</AddTile>
       )}
       {view === "mine" && user && (
         <label className="flex items-center gap-2.5 px-0.5 text-sm">
-          <input type="checkbox" className="size-5 accent-accent" checked={!!data.personal?.muted} disabled={edits.busy} onChange={(e) => void edits.setMuted(data.personal, e.target.checked)} />
+          <Checkbox className="size-5" checked={!!data.personal?.muted} disabled={edits.busy} onChange={(e) => void edits.setMuted(data.personal, e.target.checked)} />
           {t("Mute soundtrack for this title")}
         </label>
       )}

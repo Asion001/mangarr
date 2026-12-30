@@ -6,7 +6,7 @@ import { Plus, Trash2, Pencil, PlugZap } from "lucide-react";
 import { api, unwrap, type Implementation, type ModuleResource, type S } from "../../api/client";
 import { useModules, useSchema } from "../../api/queries";
 import { DynamicForm, defaultsOf } from "../../components/DynamicForm";
-import { Badge, Button, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Switch } from "../../components/ui";
+import { Badge, Button, Checkbox, Confirm, EmptyState, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Radio, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { MessengerBots } from "./MessengerBots";
 import { useSettingsDoc } from "./useSettingsDoc";
@@ -237,7 +237,7 @@ function Ratings({ primary, mods }: { primary?: ModuleResource; mods: ModuleReso
         <legend className="mb-1 text-sm font-medium">{tr("Score shown in the library")}</legend>
         {choices.map((c) => (
           <label key={c.value} className="flex items-start gap-2.5 text-sm">
-            <input type="radio" name="library-score" className="mt-1 accent-accent" checked={v.libraryScore === c.value} onChange={() => void cfg.save({ ...v, libraryScore: c.value })} />
+            <Radio name="library-score" className="mt-1" checked={v.libraryScore === c.value} onChange={() => void cfg.save({ ...v, libraryScore: c.value })} />
             <span>
               {c.label}
               {c.hint && <span className="block text-xs text-muted">{c.hint}</span>}
@@ -339,7 +339,7 @@ export function ModuleEditor({
             <div className="grid gap-1.5 sm:grid-cols-2">
               {impl.events.map((ev) => (
                 <label key={ev} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={d.events.includes(ev)} onChange={(e) => setD({ ...d, events: e.target.checked ? [...d.events, ev] : d.events.filter((x) => x !== ev) })} />
+                  <Checkbox checked={d.events.includes(ev)} onChange={(e) => setD({ ...d, events: e.target.checked ? [...d.events, ev] : d.events.filter((x) => x !== ev) })} />
                   {translateLabel(eventLabels[ev] ?? ev)}
                 </label>
               ))}

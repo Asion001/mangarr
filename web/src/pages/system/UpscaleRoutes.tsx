@@ -1,7 +1,7 @@
 import { t } from "../../lib/i18n/core";
 import { Plus, X } from "lucide-react";
 import { type S } from "../../api/client";
-import { Button, Card, IconButton, Input, Select } from "../../components/ui";
+import { Button, Card, Chip, IconButton, Input, Select } from "../../components/ui";
 
 export type UpscaleRoute = S["UpscaleRoute"];
 type UpscaleModel = { name: string; description?: string };
@@ -67,11 +67,10 @@ export function UpscaleRoutes({ routes, targets, onChange, onSave, saving, disab
                       {scales.map((s) => {
                         const on = (r.scales ?? []).includes(s);
                         return (
-                          <button key={s} type="button" aria-pressed={on}
-                            onClick={() => set(i, { scales: on ? (r.scales ?? []).filter((x) => x !== s) : [...(r.scales ?? []), s].sort((a, b) => a - b) })}
-                            className={`rounded border px-2.5 py-1 text-sm ${on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg"}`}>
+                          <Chip key={s} on={on}
+                            onClick={() => set(i, { scales: on ? (r.scales ?? []).filter((x) => x !== s) : [...(r.scales ?? []), s].sort((a, b) => a - b) })}>
                             ×{s}
-                          </button>
+                          </Chip>
                         );
                       })}
                     </span>

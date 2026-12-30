@@ -7,7 +7,8 @@ import { useUsers } from "../api/queries";
 import { t } from "../lib/i18n/core";
 import { languageName } from "../lib/format";
 import { useToast } from "../lib/toast";
-import { Button, ErrorBox, IconButton, Input, Loading, Modal } from "./ui";
+import { Popover } from "./Popover";
+import { Button, Checkbox, ErrorBox, IconButton, Input, Loading, Modal, Radio } from "./ui";
 
 type Library = S["LibraryAccessLibrary"];
 type Entry = S["LibraryAccessEntry"];
@@ -35,22 +36,6 @@ export function LanguagesButton({ library, value, onChange, heading }: { library
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // close the menu, not the dialog it sits in
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
   // the library's languages, and any the entry keeps that it holds no titles in
   const options = [...(library?.languages ?? [])];
   for (const l of value) if (!options.some((o) => o.language === l)) options.push({ language: l, titles: 0 });
@@ -62,14 +47,14 @@ export function LanguagesButton({ library, value, onChange, heading }: { library
         <ChevronDown className="size-3.5" />
       </Button>
       {open && (
-        <div id={id} role="dialog" aria-label={heading} className="absolute right-0 z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-panel-2 p-2 shadow-xl">
+        <Popover id={id} anchor={ref} label={heading} onClose={() => setOpen(false)} className="w-72 p-2">
           <div className="px-2 pb-2 pt-1 text-xs text-muted">{heading}</div>
           <label className={clsx("flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm", !only && "bg-border")}>
-            <input type="radio" className="size-4 accent-accent" checked={!only} onChange={() => onChange([])} />
+            <Radio checked={!only} onChange={() => onChange([])} />
             {t("All of the library's languages")}
           </label>
           <label className={clsx("flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm", only && "bg-border")}>
-            <input type="radio" className="size-4 accent-accent" checked={only} disabled={options.length === 0} onChange={() => options[0] && onChange([options[0].language])} />
+            <Radio checked={only} disabled={options.length === 0} onChange={() => options[0] && onChange([options[0].language])} />
             {t("Only these")}
           </label>
           {options.length === 0 ? (
@@ -78,9 +63,7 @@ export function LanguagesButton({ library, value, onChange, heading }: { library
             <div className="flex flex-col pl-9">
               {options.map((o) => (
                 <label key={o.language} className="flex cursor-pointer items-center gap-2.5 py-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-accent"
+                  <Checkbox
                     checked={value.includes(o.language)}
                     onChange={(e) => onChange(e.target.checked ? [...value, o.language] : value.filter((x) => x !== o.language))}
                   />
@@ -90,7 +73,7 @@ export function LanguagesButton({ library, value, onChange, heading }: { library
               ))}
             </div>
           )}
-        </div>
+        </Popover>
       )}
     </div>
   );
@@ -200,7 +183,7 @@ export function AccessFields({ library, restricted, onRestricted, entries, onEnt
           { value: true, label: t("Only these groups and users"), help: t("Nobody else sees its titles anywhere.") },
         ].map((o) => (
           <label key={String(o.value)} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-3", restricted === o.value ? "border-accent bg-accent/10" : "border-border")}>
-            <input type="radio" name={radioName} className="mt-0.5 size-4 accent-accent" checked={restricted === o.value} onChange={() => onRestricted(o.value)} />
+            <Radio name={radioName} className="mt-0.5" checked={restricted === o.value} onChange={() => onRestricted(o.value)} />
             <span>
               <span className="block font-semibold">{o.label}</span>
               <span className="text-xs text-muted">{o.help}</span>
@@ -338,9 +321,7 @@ export function MemberLibraries({ groupId, userId, name }: { groupId: number; us
             ) : (
               <>
                 <label className={clsx("flex min-w-40 flex-1 items-center gap-2.5", lib.restricted && "cursor-pointer")}>
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-accent"
+                  <Checkbox
                     checked={!lib.restricted || !!own}
                     disabled={!lib.restricted}
                     onChange={(e) => (e.target.checked ? set(lib, []) : drop(lib))}

@@ -1,7 +1,7 @@
 import { t as tr, t } from "../../lib/i18n/core";
 import { Plus, Trash2 } from "lucide-react";
 import { type S } from "../../api/client";
-import { Button, Card, EmptyState, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Locked, PageHeader, SaveBar, Select, Switch } from "../../components/ui";
+import { Button, Card, Chip, EmptyState, EnvLock, ErrorBox, Field, IconButton, Input, Loading, Locked, PageHeader, SaveBar, Select, Switch } from "../../components/ui";
 import { useSettingsDoc } from "./useSettingsDoc";
 
 type Schedule = S["Schedule"];
@@ -68,14 +68,14 @@ export function SchedulePage() {
                       {days.map((d) => {
                         const on = (w.days ?? []).includes(d);
                         return (
-                          <button
+                          <Chip
                             key={d}
-                            type="button"
+                            size="sm"
+                            on={on}
                             onClick={() => setWindow(i, { days: on ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })}
-                            className={`rounded border px-2 py-0.5 text-xs ${on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted"}`}
                           >
                             {d}
-                          </button>
+                          </Chip>
                         );
                       })}
                       <span className="self-center text-xs text-muted">{(w.days ?? []).length === 0 && tr("every day")}</span>

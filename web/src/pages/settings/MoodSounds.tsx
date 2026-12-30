@@ -1,10 +1,9 @@
 import { t } from "../../lib/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
-import { Pause, Play, Plus, Search, Square, X } from "lucide-react";
+import { Pause, Play, Search, Square, X } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Button, Input, Loading, Modal } from "../../components/ui";
+import { AddTile, Button, Chip, IconButton, Input, Loading, Modal } from "../../components/ui";
 import { dbGain, tint, type Mood } from "../../lib/soundtrack/core";
 import { AmbienceEngine } from "../../lib/soundtrack/engine";
 import { categoryColor, categoryName, TrackIcon, trackUrl } from "../../lib/soundtrack/tracks";
@@ -57,16 +56,7 @@ function TrackPicker({ kind, onPick, onClose, preview }: { kind: "ambience" | "s
         {cats.length > 1 && (
           <div role="radiogroup" aria-label={t("Kind of sound")} className="flex flex-wrap gap-1.5">
             {["", ...cats].map((c) => (
-              <button
-                key={c || "all"}
-                type="button"
-                role="radio"
-                aria-checked={cat === c}
-                onClick={() => setCat(c)}
-                className={clsx("h-8 rounded-full border px-3 text-xs font-medium", cat === c ? "border-accent bg-accent/20 text-accent-2" : "border-border text-fg/85")}
-              >
-                {c ? categoryName(c) : t("All")}
-              </button>
+              <Chip key={c || "all"} role="radio" on={cat === c} onClick={() => setCat(c)}>{c ? categoryName(c) : t("All")}</Chip>
             ))}
           </div>
         )}
@@ -87,14 +77,13 @@ function TrackPicker({ kind, onPick, onClose, preview }: { kind: "ambience" | "s
                     <span className="block truncate text-xs text-muted">{[tr.pack, categoryName(tr.category), tr.license].filter(Boolean).join(" · ")}</span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="flex size-10 shrink-0 items-center justify-center rounded hover:bg-border"
-                  aria-label={preview.playing === key ? t("Stop") : t("Preview")}
+                <IconButton
+                  className="size-10 shrink-0"
+                  title={preview.playing === key ? t("Stop") : t("Preview")}
                   onClick={() => (kind === "sfx" ? void preview.engine.playEffect(trackUrl(tr.id), dbGain(tr.gainDb)) : preview.play(key, [{ id: tr.id, gain: dbGain(tr.gainDb) }]))}
                 >
                   {preview.playing === key ? <Square className="size-4" /> : <Play className="size-4" />}
-                </button>
+                </IconButton>
               </div>
             );
           })}
@@ -138,27 +127,25 @@ export function MoodSounds({ ambience, sfx, onChange, preview }: { ambience: Lay
                 aria-label={t("{name} volume", { name: a.title })}
                 className="accent-accent"
               />
-              <button type="button" className="flex size-11 items-center justify-center rounded hover:bg-border" aria-label={preview.playing === key ? t("Stop") : t("Preview")} onClick={() => preview.play(key, [{ id: a.trackId, gain: a.volume * dbGain(a.gainDb) }])}>
+              <IconButton className="size-11" title={preview.playing === key ? t("Stop") : t("Preview")} onClick={() => preview.play(key, [{ id: a.trackId, gain: a.volume * dbGain(a.gainDb) }])}>
                 {preview.playing === key ? <Pause className="size-4" /> : <Play className="size-4" />}
-              </button>
-              <button type="button" className="flex size-11 items-center justify-center rounded text-muted hover:bg-border hover:text-fg" aria-label={t("Remove")} onClick={() => onChange({ ambience: ambience.filter((_, k) => k !== i) })}>
+              </IconButton>
+              <IconButton className="size-11" title={t("Remove")} onClick={() => onChange({ ambience: ambience.filter((_, k) => k !== i) })}>
                 <X className="size-4" />
-              </button>
+              </IconButton>
               <div className="col-span-full flex flex-wrap items-center gap-2" role="radiogroup" aria-label={t("When {name} plays", { name: a.title })}>
                 <span className="w-10 text-xs text-muted">{t("Plays")}</span>
                 {playsOptions.map(([value, label]) => {
                   const on = (a.plays ?? "normal") === value;
                   return (
-                    <button
+                    <Chip
                       key={value}
-                      type="button"
                       role="radio"
-                      aria-checked={on}
+                      on={on}
                       onClick={() => onChange({ ambience: ambience.map((x, k) => (k === i ? { ...x, plays: value } : x)) })}
-                      className={clsx("h-8 rounded-full border px-3 text-xs font-medium", on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:border-muted/60")}
                     >
                       {label()}
-                    </button>
+                    </Chip>
                   );
                 })}
               </div>
@@ -168,9 +155,7 @@ export function MoodSounds({ ambience, sfx, onChange, preview }: { ambience: Lay
         {ambience.length > 0 && <p className="text-xs text-muted">{t("Readers pick an intensity: Calm plays the loops marked Always, a little softer; Normal adds the rest; Intense adds the loops marked Intense only and turns ambience up a step.")}</p>}
         <div className="flex flex-wrap gap-2">
           {ambience.length < 4 && (
-            <button type="button" onClick={() => setAdding("ambience")} className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-[13px] font-medium hover:border-muted/60">
-              <Plus className="size-4" aria-hidden="true" /> {t("Add ambience")}
-            </button>
+            <AddTile className="flex-1" onClick={() => setAdding("ambience")}>{t("Add ambience")}</AddTile>
           )}
           {ambience.length > 0 && (
             <Button onClick={() => preview.play(allKey, ambience.map((a) => ({ id: a.trackId, gain: a.volume * dbGain(a.gainDb) })))}>
@@ -209,9 +194,7 @@ export function MoodSounds({ ambience, sfx, onChange, preview }: { ambience: Lay
             );
           })}
           {sfx.length < 8 && (
-            <button type="button" onClick={() => setAdding("sfx")} className="h-18 rounded-xl border border-dashed border-border text-xs font-medium text-muted hover:text-fg">
-              {t("+ Add effect")}
-            </button>
+            <AddTile className="h-18" onClick={() => setAdding("sfx")}>{t("Add effect")}</AddTile>
           )}
         </div>
       </div>

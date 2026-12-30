@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { api, basePath, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, ErrorBox, Segmented } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, ErrorBox, Segmented } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
 import { DiscordIcon, TelegramIcon } from "../settings/MessengerBots";
@@ -151,9 +151,7 @@ export function MessengerCard() {
   const digestAt = `${String(m.digestHour).padStart(2, "0")}:00`;
   const event = (key: string, label: string, help: string) => (
     <label className="flex items-start gap-2.5 text-sm">
-      <input
-        type="checkbox"
-        className="mt-0.5 size-4 accent-accent"
+      <Checkbox className="mt-0.5"
         checked={m.events.includes(key)}
         onChange={(e) => void setPreferences(m.mode, e.target.checked ? [...m.events, key] : m.events.filter((x) => x !== key))}
       />

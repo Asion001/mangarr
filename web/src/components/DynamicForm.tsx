@@ -1,7 +1,7 @@
 import { t as tr, t, label as translateLabel } from "../lib/i18n/core";
 import { useState } from "react";
 import type { ModuleField } from "../api/client";
-import { EnvLock, Field, Input, KeyValueEditor, Locked, SecretInput, Select, Switch, TagInput, Textarea } from "./ui";
+import { EnvLock, Field, Input, KeyValueEditor, Locked, SecretInput, Select, Switch, TagInput, Textarea, TextButton } from "./ui";
 
 type Values = Record<string, unknown>;
 
@@ -114,9 +114,9 @@ export function DynamicForm({
       {basic.map(render)}
       {advanced.length > 0 && (
         <>
-          <button type="button" className="self-start text-sm text-accent-2 hover:underline" onClick={() => setShowAdvanced(!showAdvanced)}>
+          <TextButton className="self-start text-sm" onClick={() => setShowAdvanced(!showAdvanced)}>
             {showAdvanced ? tr("Hide") : tr("Show")}{" " + t("advanced settings (")}{advanced.length})
-          </button>
+          </TextButton>
           {showAdvanced && advanced.map(render)}
         </>
       )}

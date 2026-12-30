@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, unwrap, type Catalog, type Extension, type ModuleResource, type S } from "../../api/client";
-import { Badge, Button, ErrorBox, IconButton, Input, Loading, Modal, Switch } from "../../components/ui";
+import { Badge, Button, Checkbox, Chip, ErrorBox, IconButton, Input, Loading, Modal, Switch, TextButton } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { useQueryParam } from "../../lib/urlState";
 import { useSettingsDoc } from "../settings/useSettingsDoc";
@@ -107,15 +107,14 @@ export function AddCatalogs({ module }: { module: ModuleResource }) {
           {langs.filter((l) => preferred.includes(l) || chosen.includes(l)).map((l) => {
             const on = chosen.includes(l);
             return (
-              <button
+              <Chip
                 key={l}
-                type="button"
-                aria-pressed={on}
+                size="sm"
+                on={on}
                 onClick={() => setPicked(on ? chosen.filter((x) => x !== l) : [...chosen, l])}
-                className={clsx("rounded-full border px-2.5 py-0.5 text-xs font-medium", on ? "border-accent bg-accent/12 text-fg" : "border-border text-muted hover:text-fg")}
               >
                 {languageName(l)}
-              </button>
+              </Chip>
             );
           })}
           <LanguageMenu
@@ -123,13 +122,13 @@ export function AddCatalogs({ module }: { module: ModuleResource }) {
             options={langs}
             exclude={[...preferred, ...chosen]}
             onPick={(l) => setPicked([...chosen, l])}
-            className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs font-medium text-fg hover:border-muted"
+            chip
           />
         </div>
         <span className="flex-1" />
         <span className="text-sm text-muted">
           {t("From {n} stores", { n: stores.data?.length ?? 0 })} ·{" "}
-          <button type="button" className="font-semibold text-accent-2 hover:underline" onClick={() => setManagingStores(true)}>{t("Manage stores")}</button>
+          <TextButton className="font-semibold" onClick={() => setManagingStores(true)}>{t("Manage stores")}</TextButton>
         </span>
         <IconButton title={t("Check stores for updates")} disabled={isFetching} onClick={() => (setRefresh(true), qc.invalidateQueries({ queryKey: ["extensions"] }))}>
           <RefreshCw className={clsx("size-4", isFetching && "animate-spin")} />
@@ -220,9 +219,7 @@ function LanguagePicker({ ext, catalogs, preferred, onClose }: { module: ModuleR
       <div className="flex flex-col gap-2">
         {shown.map((c) => (
           <label key={c.id} className="flex items-center gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-ok"
+            <Checkbox
               checked={on.has(c.id)}
               onChange={(e) => setOn((cur) => {
                 const next = new Set(cur);
@@ -237,7 +234,7 @@ function LanguagePicker({ ext, catalogs, preferred, onClose }: { module: ModuleR
         ))}
       </div>
       {!all && sorted.length > shown.length && (
-        <button type="button" className="mt-2 text-sm font-semibold text-accent-2 hover:underline" onClick={() => setAll(true)}>{t("Show all {n}", { n: sorted.length })}</button>
+        <TextButton className="mt-2 text-sm font-semibold" onClick={() => setAll(true)}>{t("Show all {n}", { n: sorted.length })}</TextButton>
       )}
     </Modal>
   );

@@ -1,9 +1,8 @@
 import { t } from "../../lib/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import clsx from "clsx";
 import { Trash2, X } from "lucide-react";
-import { Button, Card, Confirm, PageHeader, Progress, Segmented, Switch } from "../../components/ui";
+import { Button, Card, Chip, Confirm, IconButton, PageHeader, Progress, Segmented, Switch, TextButton } from "../../components/ui";
 import { DeviceIcon, useOfflineReady } from "../../components/OnDevice";
 import { bytes } from "../../lib/format";
 import { setAutoSaveCount, useAutoSaveCount } from "../../lib/offline/autoSave";
@@ -48,20 +47,20 @@ function SavingNow({ chapters, waiting }: { chapters: SavedChapter[]; waiting: Q
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-3 text-xs text-muted">
               <span>{t("Waiting: {count}", { count: waiting.length })}</span>
-              <button type="button" className="font-medium text-accent-2 hover:underline" onClick={() => unqueue(waiting.map((q) => q.id))}>{t("Cancel all")}</button>
+              <TextButton onClick={() => unqueue(waiting.map((q) => q.id))}>{t("Cancel all")}</TextButton>
             </div>
             <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
               {shown.map((q) => (
                 <li key={q.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
                   <span className="min-w-0 flex-1 truncate">{q.seriesTitle ? `${q.seriesTitle} · ` : ""}{t("Ch.")} {q.number}</span>
-                  <button type="button" aria-label={t("Don't save chapter {number}", { number: q.number })} className="rounded p-1 text-muted hover:bg-panel-2 hover:text-fg" onClick={() => unqueue([q.id])}>
+                  <IconButton title={t("Don't save chapter {number}", { number: q.number })} onClick={() => unqueue([q.id])}>
                     <X className="size-3.5" />
-                  </button>
+                  </IconButton>
                 </li>
               ))}
             </ul>
             {waiting.length > shown.length && (
-              <button type="button" className="self-start text-xs font-medium text-accent-2 hover:underline" onClick={() => setAll(true)}>{t("Show all {count}", { count: waiting.length })}</button>
+              <TextButton className="self-start text-xs" onClick={() => setAll(true)}>{t("Show all {count}", { count: waiting.length })}</TextButton>
             )}
           </div>
         )}
@@ -158,15 +157,13 @@ export function OnDevicePage() {
         {all.length > 0 && (
           <div role="group" aria-label={t("Show")} className="flex flex-wrap gap-1.5">
             {(Object.keys(shows) as Show[]).map((key) => (
-              <button
+              <Chip
                 key={key}
-                type="button"
-                aria-pressed={show === key}
+                on={show === key}
                 onClick={() => setShow(key)}
-                className={clsx("rounded-full border px-3 py-1.5 text-xs font-medium", show === key ? "border-accent bg-accent text-white" : "border-border bg-panel-2 text-fg hover:border-accent")}
               >
                 {{ all: t("All"), saving: t("Saving"), unread: t("Not read"), read: t("Read") }[key]} {counts[key]}
-              </button>
+              </Chip>
             ))}
           </div>
         )}

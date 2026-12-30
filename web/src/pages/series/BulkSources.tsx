@@ -6,7 +6,7 @@ import { Check, Search, X } from "lucide-react";
 import { api, unwrap, type Catalog, type S } from "../../api/client";
 import { followCommand, useCatalogs } from "../../api/queries";
 import { DataList } from "../../components/list/DataList";
-import { Badge, Button, ErrorBox, Input, Modal, Progress } from "../../components/ui";
+import { Badge, Button, Checkbox, ErrorBox, Input, Modal, Progress, Segmented } from "../../components/ui";
 import { languageMatches, languageName } from "../../lib/format";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
@@ -73,12 +73,12 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [searchFor, setSearchFor] = useState<Result | null>(null);
-  const actions: { id: Action; label: string }[] = [
-    { id: "add", label: t("Add fallback") },
-    { id: "replace", label: t("Replace") },
-    { id: "remove", label: t("Remove") },
-    { id: "enable", label: t("Turn on") },
-    { id: "disable", label: t("Turn off") },
+  const actions: { value: Action; label: string }[] = [
+    { value: "add", label: t("Add fallback") },
+    { value: "replace", label: t("Replace") },
+    { value: "remove", label: t("Remove") },
+    { value: "enable", label: t("Turn on") },
+    { value: "disable", label: t("Turn off") },
   ];
 
   const all = useMemo(() => [...(catalogs?.items ?? [])].sort((a, b) => a.displayName.localeCompare(b.displayName)), [catalogs]);
@@ -198,13 +198,7 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
       }
     >
       <div className="flex flex-col gap-4">
-        <div role="tablist" aria-label={t("Action")} className="grid grid-cols-5 gap-0.5 rounded-lg border border-border bg-bg p-0.5">
-          {actions.map((a) => (
-            <button key={a.id} type="button" role="tab" aria-selected={action === a.id} onClick={() => setAction(a.id)} className={clsx("rounded-md py-1.5 text-sm font-medium", action === a.id ? "bg-panel-2 text-fg" : "text-muted hover:text-fg")}>
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <Segmented label={t("Action")} value={action} options={actions} onChange={setAction} />
         <div className="flex flex-col gap-3 sm:flex-row">
           {action !== "add" && <CatalogChooser label={action === "replace" ? t("From") : t("Catalog")} catalogs={used} usage={usage} value={from} onChange={setFrom} />}
           {needsTo && <CatalogChooser label={action === "replace" ? t("To") : t("Catalog")} catalogs={action === "replace" ? all.filter((c) => key(c) !== from) : all} usage={usage} value={to} onChange={setTo} />}
@@ -235,7 +229,7 @@ export function BulkSourcesModal({ ids, onClose }: { ids: number[]; onClose: () 
                 search={false}
                 fill={false}
                 coverOf={(r) => r.seriesId}
-                lead={{ label: t("Include"), cell: (r) => <input type="checkbox" className="block size-4 accent-(--color-accent)" aria-label={t("Include {title}", { title: r.title })} disabled={rowState(r) === "skipped"} checked={included(r)} onChange={() => include(r)} /> }}
+                lead={{ label: t("Include"), cell: (r) => <Checkbox aria-label={t("Include {title}", { title: r.title })} disabled={rowState(r) === "skipped"} checked={included(r)} onChange={() => include(r)} /> }}
                 actions={(r) => [
                   ...(view.phone && rowState(r) !== "skipped" ? [{ label: included(r) ? t("Leave out") : t("Include"), icon: included(r) ? <X /> : <Check />, run: () => include(r) }] : []),
                   ...(needsTo && toCatalog && (rowState(r) !== "skipped" || /no confident match/.test(r.reason ?? "")) ? [{ label: rowState(r) === "skipped" ? t("Search…") : t("Change…"), icon: <Search />, main: true, run: () => setSearchFor(r) }] : []),

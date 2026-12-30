@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import clsx from "clsx";
 import { ChevronDown, Lock } from "lucide-react";
 import type { S } from "../api/client";
 import { useRootFolders } from "../api/queries";
 import { t } from "../lib/i18n/core";
 import { languageName } from "../lib/format";
+import { Popover } from "./Popover";
+import { Radio } from "./ui";
 
 type Choice = S["LibraryChoice"];
 
@@ -24,7 +26,7 @@ export function LibraryPicker({ lang, choices, value, onChange }: { lang: string
       <legend className="sr-only">{t("Library")}</legend>
       {choices.map((c) => (
         <label key={c.id} className={clsx("flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5", value === c.id ? "border-accent bg-accent/10" : "border-border")}>
-          <input type="radio" name={group} className="mt-0.5 size-4 accent-accent" checked={value === c.id} onChange={() => onChange(c.id)} />
+          <Radio name={group} className="mt-0.5" checked={value === c.id} onChange={() => onChange(c.id)} />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 font-semibold">
               {c.name}
@@ -36,7 +38,7 @@ export function LibraryPicker({ lang, choices, value, onChange }: { lang: string
       ))}
       {others.map((r) => (
         <label key={r.id} className="flex items-start gap-2.5 rounded-lg border border-border p-2.5 opacity-55">
-          <input type="radio" name={group} className="mt-0.5 size-4" disabled />
+          <Radio name={group} className="mt-0.5" disabled />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{r.name}</span>
             <span className="block text-xs text-muted">
@@ -68,7 +70,7 @@ export function LibraryCards({ value, onChange, inherit, compact, disabled }: { 
   const group = useId();
   const card = (key: number, title: string, detail: string, locked: boolean) => (
     <label key={key} className={clsx("flex items-start gap-2.5 rounded-lg border p-2.5", disabled ? "opacity-55" : "cursor-pointer", value === key ? "border-accent bg-accent/10" : "border-border")}>
-      <input type="radio" name={group} className="mt-0.5 size-4 accent-accent" disabled={disabled} checked={value === key} onChange={() => onChange(key)} />
+      <Radio name={group} className="mt-0.5" disabled={disabled} checked={value === key} onChange={() => onChange(key)} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 font-semibold">
           {title}
@@ -95,20 +97,6 @@ export function LibraryButton({ value, onChange, inherit, disabled }: { value: n
   const { data: roots } = useRootFolders();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", outside);
-    ref.current?.addEventListener("keydown", esc);
-    const el = ref.current;
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      el?.removeEventListener("keydown", esc);
-    };
-  }, [open]);
   const chosen = (roots ?? []).find((r) => r.id === value);
   return (
     <div ref={ref} className="relative">
@@ -125,7 +113,7 @@ export function LibraryButton({ value, onChange, inherit, disabled }: { value: n
         <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
       </button>
       {open && (
-        <div role="dialog" aria-label={t("Library")} className="absolute left-0 z-30 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-panel-2 p-2 shadow-xl">
+        <Popover anchor={ref} align="left" label={t("Library")} onClose={() => setOpen(false)} className="w-88 p-2">
           <LibraryCards
             compact
             inherit={inherit}
@@ -135,7 +123,7 @@ export function LibraryButton({ value, onChange, inherit, disabled }: { value: n
               setOpen(false);
             }}
           />
-        </div>
+        </Popover>
       )}
     </div>
   );

@@ -2,11 +2,13 @@ import { getLocale, t } from "../lib/i18n/core";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { basePath, type S } from "../api/client";
 import { useRootFolders } from "../api/queries";
 import { useAccount } from "../lib/account";
 import { languageHints, languageMatches, languageName, sortLanguages } from "../lib/format";
+import { Popover } from "./Popover";
+import { Button, Chip, IconButton } from "./ui";
 import { editionLang } from "./LanguageSelect";
 
 /** useSourcesSettings reads Settings → Search (admins only; shares the
@@ -57,7 +59,9 @@ export function LanguageMenu({
   options,
   exclude = [],
   onPick,
-  className,
+  icon,
+  size,
+  chip,
   align = "left",
   top,
 }: {
@@ -65,7 +69,10 @@ export function LanguageMenu({
   options: string[];
   exclude?: string[];
   onPick: (code: string) => void;
-  className?: string;
+  icon?: ReactNode;
+  size?: "sm" | "md";
+  /** chip shows it as the last of a row of chips */
+  chip?: boolean;
   align?: "left" | "right";
   /** top entries above the languages (e.g. "Any language"). */
   top?: { label: string; value: string }[];
@@ -87,14 +94,6 @@ export function LanguageMenu({
   };
   const shown = sorted.filter((c) => languageMatches(c, q)).sort((a, b) => rank(a) - rank(b));
   const entries = [...(q ? [] : (top ?? []).map((e) => ({ ...e, code: "" }))), ...shown.map((c) => ({ label: "", value: c, code: c }))];
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
-  }, [open]);
   useEffect(() => setActive(0), [q, open]);
   const pick = (value: string) => {
     onPick(value);
@@ -103,11 +102,16 @@ export function LanguageMenu({
   };
   return (
     <div ref={ref} className="relative inline-block">
-      <button type="button" aria-haspopup="listbox" aria-expanded={open} className={className} onClick={() => setOpen(!open)}>
-        {label}
-      </button>
+      {chip ? (
+        <Chip on={false} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</Chip>
+      ) : (
+        <Button size={size} icon={icon} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {label}
+          {!icon && <ChevronDown className="size-3.5" />}
+        </Button>
+      )}
       {open && (
-        <div className={clsx("absolute z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-panel-2 shadow-xl", align === "right" ? "right-0" : "left-0")}>
+        <Popover anchor={ref} align={align} label={t("Languages")} onClose={() => setOpen(false)} className="w-72">
           <div className="border-b border-border p-2">
             <input
               autoFocus
@@ -121,8 +125,7 @@ export function LanguageMenu({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setOpen(false);
-                else if (e.key === "ArrowDown") (e.preventDefault(), setActive((i) => Math.min(i + 1, entries.length - 1)));
+                if (e.key === "ArrowDown") (e.preventDefault(), setActive((i) => Math.min(i + 1, entries.length - 1)));
                 else if (e.key === "ArrowUp") (e.preventDefault(), setActive((i) => Math.max(i - 1, 0)));
                 else if (e.key === "Enter" && entries[active]) (e.preventDefault(), pick(entries[active].value));
               }}
@@ -146,13 +149,11 @@ export function LanguageMenu({
             ))}
             {!entries.length && <li className="px-2.5 py-2 text-sm text-muted">{t("No language matches")}</li>}
           </ul>
-        </div>
+        </Popover>
       )}
     </div>
   );
 }
-
-const chipCls = (on: boolean) => clsx("rounded-full border px-3 py-1 text-sm", on ? "border-accent bg-accent/15 text-fg" : "border-border text-muted hover:text-fg");
 
 /**
  * LanguageChips filters by one language: "Any", your search languages as
@@ -177,13 +178,13 @@ export function LanguageChips({
   const rest = options.filter((o) => !chips.includes(o));
   return (
     <div role="group" aria-label={t("Language")} className="flex flex-wrap items-center gap-2">
-      <button type="button" aria-pressed={!value} className={chipCls(!value)} onClick={() => onChange("")}>{anyLabel}</button>
+      <Chip on={!value} onClick={() => onChange("")}>{anyLabel}</Chip>
       {chips.map((code) => (
-        <button key={code} type="button" aria-pressed={value === code} className={chipCls(value === code)} onClick={() => onChange(value === code ? "" : code)}>
+        <Chip key={code} on={value === code} onClick={() => onChange(value === code ? "" : code)}>
           <LanguageLabel code={code} hint={hints.has(code)} />
-        </button>
+        </Chip>
       ))}
-      {rest.length > 0 && <LanguageMenu label={t("More…")} options={rest} onPick={onChange} className={clsx(chipCls(false), "border-dashed text-fg")} />}
+      {rest.length > 0 && <LanguageMenu label={t("More…")} options={rest} onPick={onChange} chip />}
     </div>
   );
 }
@@ -216,15 +217,13 @@ export function LanguageList({
             <li key={code} className="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0">
               <span className="flex-1">{languageName(code)}</span>
               {hints.has(code) && <span className="text-xs text-muted">{code}</span>}
-              <button
-                type="button"
+              <IconButton
                 disabled={disabled}
-                aria-label={t("Remove {name}", { name: languageName(code) })}
-                className="flex size-8 items-center justify-center rounded-md border border-border text-muted hover:text-fg disabled:opacity-50"
+                title={t("Remove {name}", { name: languageName(code) })}
                 onClick={() => onChange(value.filter((v) => v !== code))}
               >
                 <X className="size-3.5" />
-              </button>
+              </IconButton>
             </li>
           ))}
         </ul>
@@ -233,11 +232,12 @@ export function LanguageList({
       )}
       {!disabled && (
         <LanguageMenu
-          label={<><Plus className="mr-1 inline size-3.5" />{t("Add language…")}</>}
+          size="sm"
+          icon={<Plus className="size-3.5" />}
+          label={t("Add language…")}
           options={options}
           exclude={value}
           onPick={(code) => onChange([...value, code])}
-          className="h-8 rounded-md border border-border bg-panel-2 px-3 text-sm hover:border-muted"
         />
       )}
     </div>

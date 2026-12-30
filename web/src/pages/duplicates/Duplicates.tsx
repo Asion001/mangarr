@@ -7,7 +7,7 @@ import { RefreshCw } from "lucide-react";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useRootFolders } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, Confirm, EmptyState, ErrorBox, Loading, Modal, PageHeader, Switch, Tabs } from "../../components/ui";
+import { Badge, Button, Checkbox, Confirm, EmptyState, ErrorBox, Loading, Modal, PageHeader, Switch, Tabs } from "../../components/ui";
 import { languageName, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { MetadataSearch } from "../series/MetadataSearch";
@@ -361,7 +361,7 @@ function MetadataList({ findings, onDone, onSearchAgain }: { findings: Finding[]
     <div>
       <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-panel px-3 py-2 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" className="size-4 accent-accent" checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? sorted.map((f) => f.seriesA) : []))} />
+          <Checkbox checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? sorted.map((f) => f.seriesA) : []))} />
           {chosen.length ? t("{count} selected", { count: chosen.length }) : t("Select all")}
         </label>
         {chosen.length > 0 && <span className="text-xs text-muted">{t("{count} have a match", { count: withMatch.length })}</span>}
@@ -372,7 +372,7 @@ function MetadataList({ findings, onDone, onSearchAgain }: { findings: Finding[]
       <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
         {sorted.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-            <input type="checkbox" aria-label={t("Select {title}", { title: f.a.title })} className="size-4 accent-accent" checked={picked.has(f.seriesA)} onChange={() => toggle(f.seriesA)} />
+            <Checkbox aria-label={t("Select {title}", { title: f.a.title })} checked={picked.has(f.seriesA)} onChange={() => toggle(f.seriesA)} />
             <Cover src={apiUrl(f.a.coverUrl)} alt="" className="aspect-[2/3] w-10 shrink-0" />
             <div className="min-w-48 flex-1 text-sm">
               <Link to={`/series/${f.a.id}`} className="font-medium hover:underline">{f.a.title}</Link>
@@ -449,7 +449,7 @@ function PrimaryList({ primary, findings, onDone, onSearchAgain }: { primary: Pr
       <p className="mb-2 text-xs text-muted">{t("Titles linked to a lower provider only. The scan looked each one up at {provider} by its ids first, then by name.", { provider: primary.name })}</p>
       <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-panel px-3 py-2 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" className="size-4 accent-accent" checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? sorted.map((f) => f.seriesA) : []))} />
+          <Checkbox checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? sorted.map((f) => f.seriesA) : []))} />
           {chosen.length ? t("{count} selected", { count: chosen.length }) : t("Select all")}
         </label>
         {chosen.length > 0 && <span className="text-xs text-muted">{t("{count} have a {provider} match", { count: withMatch.length, provider: primary.name })}</span>}
@@ -460,7 +460,7 @@ function PrimaryList({ primary, findings, onDone, onSearchAgain }: { primary: Pr
       <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
         {sorted.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-            <input type="checkbox" aria-label={t("Select {title}", { title: f.a.title })} className="size-4 accent-accent" checked={picked.has(f.seriesA)} onChange={() => toggle(f.seriesA)} />
+            <Checkbox aria-label={t("Select {title}", { title: f.a.title })} checked={picked.has(f.seriesA)} onChange={() => toggle(f.seriesA)} />
             <Cover src={apiUrl(f.a.coverUrl)} alt="" className="aspect-[2/3] w-10 shrink-0" />
             <div className="min-w-48 flex-1 text-sm">
               <Link to={`/series/${f.a.id}`} className="font-medium hover:underline">{f.a.title}</Link>

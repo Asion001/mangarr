@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { api, apiUrl, unwrap, type AddEditionsRequest, type EditionOptions, type LookupResult, type S } from "../../api/client";
 import { useProfiles } from "../../api/queries";
 import { Cover } from "../../components/Cover";
-import { Badge, Button, ErrorBox, Field, IconButton, Input, Loading, PageHeader, Select, Spinner, Switch, ButtonLink } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBox, Field, IconButton, Input, Loading, PageHeader, Radio, Select, Spinner, Switch } from "../../components/ui";
 import { sessionState, useQueryParam } from "../../lib/urlState";
 import { useToast } from "../../lib/toast";
 import { useAccount } from "../../lib/account";
@@ -474,7 +474,7 @@ export function AddReviewStep() {
               const n = { all: total, future: 0, latest: total === undefined ? undefined : Math.min(o.latestCount, total), from: undefined, none: 0 }[m.id as "all"];
               return (
                 <label key={m.id} className={clsx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5", on ? "border-accent/60 bg-accent/5" : "border-border hover:border-muted/40")}>
-                  <input type="radio" name="monitor" checked={on} onChange={() => patch({ monitor: m.id })} className="accent-accent" />
+                  <Radio name="monitor" checked={on} onChange={() => patch({ monitor: m.id })} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="font-medium">{m.label}</span>
                     <span className="text-xs text-muted">{m.sub}</span>

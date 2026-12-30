@@ -254,12 +254,12 @@ type Endpoint = S["MetricsEndpoint"];
 function Endpoints({ rows }: { rows: Endpoint[] }) {
   const columns: Column<Endpoint>[] = [
     { id: "route", label: t("Endpoint"), text: (e) => e.route, sort: (e) => e.route, className: "break-all font-mono text-xs" },
-    { id: "calls", label: t("Calls"), text: (e) => t("{count} calls", { count: num(e.calls) }), cell: (e) => num(e.calls), sort: (e) => e.calls, desc: true, right: true },
+    { id: "calls", label: t("Calls"), alone: true, text: (e) => t("{count} calls", { count: num(e.calls) }), cell: (e) => num(e.calls), sort: (e) => e.calls, desc: true, right: true },
     { id: "p50", label: "p50", text: (e) => ms(e.p50Ms), sort: (e) => e.p50Ms, desc: true, right: true, className: "whitespace-nowrap" },
     { id: "p95", label: "p95", text: (e) => `p95 ${ms(e.p95Ms)}`, sort: (e) => e.p95Ms, desc: true, right: true, className: "whitespace-nowrap", cell: (e) => <span className={e.p95Ms >= 1000 ? "text-warn" : undefined}>{ms(e.p95Ms)}</span> },
     { id: "304", label: "304", text: (e) => (e.calls > 0 && e.notModified > 0 ? pct(e.notModified / e.calls) : ""), sort: (e) => (e.calls ? e.notModified / e.calls : 0), desc: true, right: true },
     { id: "sent", label: t("Sent"), text: (e) => bytes(e.bytes), sort: (e) => e.bytes, desc: true, right: true, className: "whitespace-nowrap" },
-    { id: "errors", label: t("Errors"), text: (e) => (e.errors ? t("{count} errors", { count: num(e.errors) }) : ""), sort: (e) => e.errors, desc: true, right: true, cell: (e) => <span className={e.errors > 0 ? "text-err" : undefined}>{num(e.errors)}</span> },
+    { id: "errors", label: t("Errors"), alone: true, text: (e) => (e.errors ? t("{count} errors", { count: num(e.errors) }) : ""), sort: (e) => e.errors, desc: true, right: true, cell: (e) => <span className={e.errors > 0 ? "text-err" : undefined}>{num(e.errors)}</span> },
   ];
   const view = useListView<Endpoint>({ id: "performance", param: "", columns, shown: ["calls", "p50", "p95", "304", "sent", "errors"], phoneShown: ["calls", "p95", "errors"] });
   const source = useLocalList(view, { rows, rowKey: (e) => e.route });

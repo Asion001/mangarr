@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Lock, Unlock } from "lucide-react";
 import { api, unwrap, type Series, type UpdateRequest } from "../../api/client";
 import { useProfiles, useRootFolders, useTags } from "../../api/queries";
-import { Button, Field, Input, Modal, Select, Switch, TagInput, Textarea } from "../../components/ui";
+import { Button, Checkbox, Field, Input, Modal, Select, Switch, TagInput, Textarea } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 
 export function EditSeriesModal({ series, onClose, onMetadata }: { series: Series; onClose: () => void; onMetadata: () => void }) {
@@ -121,7 +121,7 @@ export function EditSeriesModal({ series, onClose, onMetadata }: { series: Serie
           <div className="flex flex-wrap gap-2">
             {tags?.map((t) => (
               <label key={t.id} className="flex items-center gap-1 text-sm">
-                <input type="checkbox" checked={tagIds.includes(t.id)} onChange={(e) => setTagIds(e.target.checked ? [...tagIds, t.id] : tagIds.filter((x) => x !== t.id))} />
+                <Checkbox checked={tagIds.includes(t.id)} onChange={(e) => setTagIds(e.target.checked ? [...tagIds, t.id] : tagIds.filter((x) => x !== t.id))} />
                 {t.label}
               </label>
             ))}

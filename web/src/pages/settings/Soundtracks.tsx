@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { AlertTriangle, Check, Copy, ExternalLink, Music, Play, Plus, Search } from "lucide-react";
+import { AlertTriangle, Check, Copy, ExternalLink, Music, Play, Search } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, Modal, PageHeader, SaveBar, Segmented, Switch, Tabs, TagInput, Textarea } from "../../components/ui";
+import { AddTile, Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, Modal, PageHeader, SaveBar, Segmented, Switch, Tabs, TagInput, Textarea } from "../../components/ui";
 import { tint, type Mood } from "../../lib/soundtrack/core";
 import { MoodIcon, moodColors, moodIcons, moodName } from "../../lib/soundtrack/moods";
 import { connectSpotify, useMoods, useMySpotify, useSpotifyReturn } from "../../lib/soundtrack/spotify";
@@ -411,9 +411,7 @@ function MoodsTab() {
             </div>
           </div>
         ))}
-        <button type="button" onClick={() => setEditing("new")} className="flex min-h-44 items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm font-medium text-muted hover:border-muted/60 hover:text-fg">
-          <Plus className="size-4" aria-hidden="true" /> {t("New mood")}
-        </button>
+        <AddTile className="min-h-44" onClick={() => setEditing("new")}>{t("New mood")}</AddTile>
       </div>
       {editing && <MoodEditor mood={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>

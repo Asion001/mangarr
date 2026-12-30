@@ -2,10 +2,10 @@ import { t } from "../../lib/i18n/core";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { GripVertical, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { api, unwrap, type Catalog, type S } from "../../api/client";
 import { useCatalogs, useProfiles, useRootFolders } from "../../api/queries";
-import { ErrorBox, Field, Loading, SaveBar, Select } from "../../components/ui";
+import { ErrorBox, Field, IconButton, Loading, SaveBar, Select } from "../../components/ui";
 import { LanguageMenu } from "../../components/LanguageChooser";
 import { languageName, sortLanguages } from "../../lib/format";
 import { requestsFailing } from "./SourceAccount";
@@ -74,11 +74,11 @@ export function LanguageDefaults() {
       </div>
       {!defaults.length && <p className="text-sm text-muted">{t("No language has a list yet: adding a series searches your catalogs in their global order.")}</p>}
       <LanguageMenu
-        label={t("+ Add a language")}
+        icon={<Plus className="size-4" />}
+        label={t("Add a language")}
         options={languages}
         exclude={defaults.map((d) => d.language)}
         onPick={(language) => doc.patch({ languageDefaults: [...defaults, { language, sources: [], profileId: 0, readingDirection: "" }] })}
-        className="h-9 rounded-md border border-dashed border-border px-3 text-sm hover:border-muted"
       />
       <SaveBar dirty={doc.dirty} saving={doc.saving} onSave={() => void doc.save()} onDiscard={doc.reset} />
     </div>
@@ -121,9 +121,9 @@ function LanguageCard({
       <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <h3 className="flex-1 font-semibold">{languageName(item.language)}</h3>
         <span className="truncate font-mono text-xs text-muted" title={t("Set in Media management")}>{folder}</span>
-        <button type="button" aria-label={t("Remove {name}", { name: languageName(item.language) })} className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" onClick={onRemove}>
+        <IconButton title={t("Remove {name}", { name: languageName(item.language) })} onClick={onRemove}>
           <X className="size-4" />
-        </button>
+        </IconButton>
       </header>
       <ol className="flex flex-col">
         {item.sources.map((k, i) => {
@@ -150,12 +150,12 @@ function LanguageCard({
                 <span className="hidden md:inline">{st.text}</span>
               </span>
               <span className="flex sm:hidden">
-                <button type="button" aria-label={t("Move up")} disabled={i === 0} className="size-8 text-muted disabled:opacity-30" onClick={() => move(i, i - 1)}>↑</button>
-                <button type="button" aria-label={t("Move down")} disabled={i === item.sources.length - 1} className="size-8 text-muted disabled:opacity-30" onClick={() => move(i, i + 1)}>↓</button>
+                <IconButton title={t("Move up")} disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp className="size-4" /></IconButton>
+                <IconButton title={t("Move down")} disabled={i === item.sources.length - 1} onClick={() => move(i, i + 1)}><ArrowDown className="size-4" /></IconButton>
               </span>
-              <button type="button" aria-label={t("Remove {name}", { name: c?.displayName ?? k })} className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" onClick={() => onChange({ sources: item.sources.filter((x) => x !== k) })}>
+              <IconButton title={t("Remove {name}", { name: c?.displayName ?? k })} onClick={() => onChange({ sources: item.sources.filter((x) => x !== k) })}>
                 <X className="size-3.5" />
-              </button>
+              </IconButton>
             </li>
           );
         })}

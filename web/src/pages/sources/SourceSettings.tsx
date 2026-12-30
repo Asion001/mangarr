@@ -1,7 +1,7 @@
 import { t } from "../../lib/i18n/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
-import { ErrorBox, Input, Loading, Modal, Select, Switch } from "../../components/ui";
+import { Checkbox, ErrorBox, Input, Loading, Modal, Select, Switch } from "../../components/ui";
 import { useToast } from "../../lib/toast";
 import { SourceAccount, useSourceAccounts } from "./SourceAccount";
 
@@ -60,7 +60,7 @@ export function SourceSettings({ moduleId, sourceId, title, signIn, onClose }: {
                     const v = p.entryValues?.[i] ?? label;
                     return (
                       <label key={i} className="flex items-center gap-1 text-sm">
-                        <input type="checkbox" checked={cur.includes(v)} onChange={(e) => set(p.position, p.type, e.target.checked ? [...cur, v] : cur.filter((x) => x !== v))} />
+                        <Checkbox checked={cur.includes(v)} onChange={(e) => set(p.position, p.type, e.target.checked ? [...cur, v] : cur.filter((x) => x !== v))} />
                         {label}
                       </label>
                     );

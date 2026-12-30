@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { t } from "../../lib/i18n/core";
+import { Popover } from "../Popover";
 import { Button, ButtonLink, buttonClass, IconButton, sheetRow } from "../ui";
 
 /** RowAction is something to do with a row, a title or a selection, drawn as a button, in a menu or in a phone's sheet. */
@@ -23,70 +23,6 @@ export type RowAction = {
   /** items make it a menu */
   items?: RowAction[];
 };
-
-/** Popover is a panel under the button that opened it, above everything that scrolls. Escape and a press outside close it. */
-export function Popover({ anchor, onClose, children, className, label, role = "dialog" }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode; className?: string; label: string; role?: "dialog" | "menu" }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top?: number; bottom?: number; right: number; maxHeight: number }>();
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useLayoutEffect(() => {
-    const place = () => {
-      const a = anchor.current?.getBoundingClientRect();
-      const el = box.current;
-      if (!a || !el) return;
-      const below = window.innerHeight - a.bottom - 12;
-      const up = below < Math.min(el.scrollHeight, 260) && a.top > below;
-      const right = Math.min(Math.max(8, window.innerWidth - a.right), Math.max(8, window.innerWidth - el.offsetWidth - 8));
-      setAt(up ? { bottom: window.innerHeight - a.top + 4, right, maxHeight: a.top - 12 } : { top: a.bottom + 4, right, maxHeight: below });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [anchor]);
-  useEffect(() => {
-    const el = box.current;
-    const opener = anchor.current;
-    (el?.querySelector<HTMLElement>("[role=menuitem],input:not(:disabled),button:not(:disabled)") ?? el)?.focus({ preventScroll: true });
-    const down = (e: PointerEvent) => {
-      if (!el?.contains(e.target as Node) && !opener?.contains(e.target as Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        opener?.focus();
-        close.current();
-      }
-      if (role !== "menu" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
-      e.preventDefault();
-      const items = Array.from(el?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? []);
-      const i = items.indexOf(document.activeElement as HTMLElement);
-      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-    };
-    // a list scrolled under a menu would leave it pointing at another row; a
-    // scroll that ended just before it opened reports late and moves nothing
-    const was = opener?.getBoundingClientRect().top ?? 0;
-    const scroll = (e: Event) => {
-      if (role === "menu" && !el?.contains(e.target as Node) && Math.abs((opener?.getBoundingClientRect().top ?? 0) - was) > 2) close.current();
-    };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("keydown", key);
-    window.addEventListener("scroll", scroll, true);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", scroll, true);
-    };
-  }, [anchor, role]);
-  return createPortal(
-    <div ref={box} role={role} aria-label={label} tabIndex={-1} style={at ?? { top: 0, right: 0, visibility: "hidden" }} className={clsx("fixed z-[60] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-panel shadow-2xl outline-none", className)}>
-      {children}
-    </div>,
-    document.body,
-  );
-}
 
 function MenuItems({ items, done }: { items: RowAction[]; done: () => void }) {
   const cls = (a: RowAction) => clsx("flex w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-panel-2 focus:bg-panel-2 focus:outline-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0", a.danger ? "text-err" : "text-fg");
