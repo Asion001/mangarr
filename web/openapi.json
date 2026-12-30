@@ -1964,6 +1964,9 @@
           "monitored": {
             "type": "boolean"
           },
+          "new": {
+            "type": "boolean"
+          },
           "number": {
             "type": "string"
           },
@@ -13198,6 +13201,10 @@
             "type": "integer"
           },
           "monitoredCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "newCount": {
             "format": "int64",
             "type": "integer"
           },

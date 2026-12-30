@@ -422,6 +422,9 @@ func (s *Server) registerSeriesSearch() {
 			page, pageSize := max(in.Page, 1), min(max(in.PageSize, 12), 100)
 			start := min((page-1)*pageSize, total)
 			end := min(start+pageSize, total)
+			if err := s.addNewCounts(ctx, items[start:end]); err != nil {
+				return nil, toHTTPError(err)
+			}
 			langs := make([]string, 0, len(languages))
 			for language := range languages {
 				langs = append(langs, language)

@@ -38,6 +38,8 @@ type ChapterResource struct {
 	Releases []ReleaseView      `json:"releases"`
 	ReadBy   []ReadStateView    `json:"readBy"`
 	Job      *model.DownloadJob `json:"job,omitempty"`
+	// New: found in the last days, and you haven't seen or read it.
+	New bool `json:"new,omitempty"`
 }
 
 func (s *Server) chapterResources(ctx context.Context, seriesID int64) ([]ChapterResource, error) {
@@ -108,9 +110,13 @@ func (s *Server) chapterResources(ctx context.Context, seriesID int64) ([]Chapte
 		readBy[r.ChapterID] = append(readBy[r.ChapterID], ReadStateView{UserID: r.UserID,
 			Name: progressLabel(ctx, r.UserID, r.Name), Completed: r.Completed, Page: r.Page, ReadAt: r.ReadAt})
 	}
+	fresh, err := s.newChapters(ctx, seriesID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ChapterResource, 0, len(chapters))
 	for _, ch := range chapters {
-		cr := ChapterResource{Chapter: ch, File: fileBy[ch.ID], Releases: relBy[ch.ID], ReadBy: readBy[ch.ID], Job: jobBy[ch.ID]}
+		cr := ChapterResource{New: fresh[ch.ID] > 0, Chapter: ch, File: fileBy[ch.ID], Releases: relBy[ch.ID], ReadBy: readBy[ch.ID], Job: jobBy[ch.ID]}
 		if cr.Releases == nil {
 			cr.Releases = []ReleaseView{}
 		}

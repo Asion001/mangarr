@@ -2,7 +2,7 @@ import { t } from "../../lib/i18n/core";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ExternalLink, MoreHorizontal, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, MoreHorizontal, Plus, Radio } from "lucide-react";
 import { api, unwrap, type Series, type SeriesSource, type SourceManga } from "../../api/client";
 import { Badge, Button, Card, Confirm, IconButton, Menu, Switch } from "../../components/ui";
 import { languageName, relative } from "../../lib/format";
@@ -86,6 +86,16 @@ export function SourcesPanel({ series }: { series: Series }) {
     }
   };
 
+  // folded to one line: the chapters are what people open the page for
+  const [open, setOpen] = useState(false);
+  const folded = !open && sources.length > 0;
+  const used = sources.filter((ss) => ss.enabled);
+  const failing = used.filter((ss) => ss.consecutiveFailures > 0 || ss.failKind === "needs_account");
+  const checked = used.map((ss) => ss.lastCheckedAt).filter((at) => !!at).sort().at(-1);
+  const order = used.length === 0 ? t("all turned off")
+    : used.length === 1 ? t("Only {source}", { source: used[0].sourceName || used[0].sourceId })
+    : t("{source} first, then {count} more", { source: used[0].sourceName || used[0].sourceId, count: used.length - 1 });
+
   const linked = sources.map((s) => ({ moduleId: s.moduleId, sourceId: s.sourceId, url: s.mangaUrl }));
   const status = (ss: SeriesSource) =>
     !ss.enabled ? <Badge>{t("off")}</Badge>
@@ -94,9 +104,26 @@ export function SourcesPanel({ series }: { series: Series }) {
     : ss.lastSuccessAt ? <Badge tone="ok">{t("ok")}</Badge>
     : <Badge>{t("pending")}</Badge>;
 
+  if (folded) return (
+    <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="mb-4 flex min-h-12 w-full items-center gap-2.5 rounded-lg border border-border bg-panel px-3.5 py-2 text-left text-sm hover:border-accent">
+      <Radio className="size-4 shrink-0 text-muted" aria-hidden />
+      <span className="font-medium">{t("Sources")}</span>
+      <span className="min-w-0 flex-1 truncate text-muted">
+        <span className="sm:hidden">{sources.length}{failing.length === 0 && used.length > 0 && `, ${t("all working")}`}</span>
+        <span className="hidden sm:inline">{[order, checked && t("checked {when}", { when: relative(checked) }), failing.length === 0 && checked && t("all working")].filter(Boolean).join(", ")}</span>
+      </span>
+      {failing.length > 0 && <Badge tone="err">{t("{count} not working", { count: failing.length })}</Badge>}
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+    </button>
+  );
+
   return (
     <Card
-      title={<span>{t("Sources")} <span className="font-normal text-muted">{sources.length}</span></span>}
+      title={sources.length === 0 ? t("Sources") : (
+        <button type="button" aria-expanded onClick={() => setOpen(false)} className="inline-flex items-center gap-1.5 hover:text-accent-2">
+          {t("Sources")} <span className="font-normal text-muted">{sources.length}</span><ChevronDown className="size-4 text-muted" aria-hidden />
+        </button>
+      )}
       className="mb-6"
       actions={
         <div className="flex flex-wrap items-center gap-2">

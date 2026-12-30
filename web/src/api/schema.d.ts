@@ -5937,6 +5937,7 @@ export interface components {
             id: number;
             job?: components["schemas"]["DownloadJob"];
             monitored: boolean;
+            new?: boolean;
             number: string;
             /** Format: double */
             numberSort: number;
@@ -9318,6 +9319,8 @@ export interface components {
             missingCount: number;
             /** Format: int64 */
             monitoredCount: number;
+            /** Format: int64 */
+            newCount?: number;
             /** Format: int64 */
             readCount: number;
             /** Format: int64 */

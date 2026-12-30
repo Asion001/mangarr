@@ -25,7 +25,7 @@ import { useAccount } from "../../lib/account";
 import { useToast } from "../../lib/toast";
 import { RequestSearch } from "../requests/Requests";
 import { RatingHover, ScoreBadge } from "./Ratings";
-import { ColumnPicker, LibraryTable, progressOf, sortOrder, sorts, useLibraryColumns, type Order, type Sort } from "./LibraryTable";
+import { ColumnPicker, LibraryTable, sortOrder, sorts, useLibraryColumns, type Order, type Sort } from "./LibraryTable";
 import { readingListName, readingStatusName, readingStatuses, useReadingLists, type ReadingStatus } from "../../lib/readingLists";
 import { useQuery } from "@tanstack/react-query";
 
@@ -49,13 +49,24 @@ const downloadChoices: Choice[] = [{ value: "missing", label: "Missing chapters"
 const readingChoices: Choice[] = [{ value: "unstarted", label: "Not started" }, { value: "reading", label: "Started reading" }, { value: "finished", label: "Finished" }, { value: "unread", label: "With unread chapters" }];
 const chosen = (list: Choice[], value: string) => choiceLabel(list.find((c) => c.value === value)?.label ?? value);
 
-/** ReadBar is a thin bar of chapters read. */
-function ReadBar({ s }: { s: Series }) {
-  const pct = s.stats.chapterCount > 0 ? Math.min(100, (s.stats.readCount / s.stats.chapterCount) * 100) : 0;
+/** CardProgress is a cover's bar and the line that says what it means: your
+ * reading, or while managing, what is downloaded out of every chapter. */
+function CardProgress({ s, manage }: { s: Series; manage: boolean }) {
+  const { chapterCount: total, readCount: read, fileCount: have, cleanedCount: cleaned } = s.stats;
+  const done = manage ? have + cleaned : read;
+  const all = total > 0 && done >= total;
+  const text = manage
+    ? all && cleaned === 0 ? t("All {count} downloaded", { count: total }) : t("{have} of {total} downloaded", { have, total })
+    : read === 0 ? t("{count} chapters", { count: total })
+    : all ? t("All {count} read", { count: total }) : t("{read} of {total} read", { read, total });
   return (
-    <div className="-mt-1 h-1 overflow-hidden rounded-full bg-panel-2" title={t("{read} of {count} read", { read: s.stats.readCount, count: s.stats.chapterCount })}>
-      <div className="h-full rounded-full bg-info" style={{ width: `${pct}%` }} />
-    </div>
+    <>
+      <div className={clsx(!manage && read === 0 && "invisible")}>
+        <Progress value={done > 0 && total > 0 ? Math.min(100, Math.max(2, (100 * done) / total)) : 0} tone={all ? "ok" : manage ? "warn" : "accent"} />
+      </div>
+      <div className="line-clamp-2 text-sm font-medium leading-tight">{s.displayTitle || s.title}</div>
+      <div className="-mt-1 text-[13px] text-muted">{text}</div>
+    </>
   );
 }
 
@@ -512,7 +523,6 @@ export function SeriesIndex() {
       {view === "posters" ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
           {list.map((s, idx) => {
-            const p = progressOf(s);
             const on = selecting && selected.has(s.id);
             return (
               <Link
@@ -535,11 +545,9 @@ export function SeriesIndex() {
                     </span>
                   )}
                   <Cover eager={idx < 18} src={apiUrl(s.coverUrl)} alt={s.displayTitle || s.title} className="aspect-[2/3] w-full ring-accent/60 transition group-hover:ring-2" />
-                  {/* one wrapping row, so the two never cover each other on a narrow cover */}
-                  {manage && (!s.monitored || s.stats.missingCount > 0) && (
-                    <div className={`pointer-events-none absolute right-1.5 top-1.5 flex flex-wrap gap-1 ${selecting ? "left-9" : "left-1.5"}`}>
-                      {!s.monitored && <Badge tone="cover">{t("unmonitored")}</Badge>}
-                      {s.stats.missingCount > 0 && <span className="ml-auto flex"><Badge tone="cover">{s.stats.missingCount}{" " + t("missing")}</Badge></span>}
+                  {(manage ? !s.monitored : (s.stats.newCount ?? 0) > 0) && (
+                    <div className="pointer-events-none absolute right-1.5 top-1.5 flex">
+                      <Badge tone="cover">{manage ? t("Not monitored") : t("{count} new", { count: s.stats.newCount ?? 0 })}</Badge>
                     </div>
                   )}
                   {s.score != null && (
@@ -548,17 +556,12 @@ export function SeriesIndex() {
                     </RatingHover>
                   )}
                 </div>
-                <Progress value={p.pct} tone={p.tone} />
-                {s.stats.readCount > 0 && <ReadBar s={s} />}
-                <div className="line-clamp-2 text-sm font-medium leading-tight">{s.displayTitle || s.title}</div>
-                {(s.editions?.length ?? 0) > 0 && (
+                <CardProgress s={s} manage={manage} />
+                {(data?.languages?.length ?? 0) > 1 && (s.editions?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {(s.editions ?? []).map((edition) => <Badge key={edition.id}>{edition.language ? languageName(edition.language) : "—"}</Badge>)}
                   </div>
                 )}
-                <div className="-mt-1 text-xs text-muted">
-                  {s.stats.fileCount}/{s.stats.chapterCount}{" " + t("chapters")}{s.stats.readCount > 0 && ` · ${t("{count} read", { count: s.stats.readCount })}`}
-                </div>
               </Link>
             );
           })}

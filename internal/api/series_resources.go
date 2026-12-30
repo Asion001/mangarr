@@ -35,6 +35,9 @@ type SeriesStats struct {
 	ReadCount       int        `json:"readCount"`
 	InProgressCount int        `json:"inProgressCount"`
 	LastReadAt      *time.Time `json:"lastReadAt,omitempty"`
+	// NewCount is how many chapters of the last days you haven't seen or
+	// read (library search only).
+	NewCount int `json:"newCount,omitempty"`
 }
 
 // ReadingInfo is a series' reading progress (series detail).
@@ -449,6 +452,7 @@ func addStats(a, b SeriesStats) SeriesStats {
 	a.SpaceSaved += b.SpaceSaved
 	a.ReadCount += b.ReadCount
 	a.InProgressCount += b.InProgressCount
+	a.NewCount += b.NewCount
 	if b.LastChapter > a.LastChapter {
 		a.LastChapter = b.LastChapter
 	}

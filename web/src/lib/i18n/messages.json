@@ -14866,5 +14866,41 @@
   "Once they take this much, no more are saved ahead until you read some. Chapters you save yourself don't count.": {
     "ru": "Когда они займут столько места, новые главы не сохраняются заранее, пока вы не прочитаете часть. Главы, которые вы сохранили сами, не считаются.",
     "uk": "Коли вони займуть стільки місця, нові розділи не зберігаються наперед, доки ви не прочитаєте частину. Розділи, які ви зберегли самі, не враховуються."
+  },
+  "All {count} downloaded": {
+    "ru": "Скачаны все: {count}",
+    "uk": "Завантажено всі: {count}"
+  },
+  "{have} of {total} downloaded": {
+    "ru": "Скачано {have} из {total}",
+    "uk": "Завантажено {have} з {total}"
+  },
+  "All {count} read": {
+    "ru": "Прочитаны все: {count}",
+    "uk": "Прочитано всі: {count}"
+  },
+  "{count} new": {
+    "ru": "новых: {count}",
+    "uk": "нових: {count}"
+  },
+  "all turned off": {
+    "ru": "все выключены",
+    "uk": "усі вимкнено"
+  },
+  "Only {source}": {
+    "ru": "Только {source}",
+    "uk": "Лише {source}"
+  },
+  "{source} first, then {count} more": {
+    "ru": "Сначала {source}, затем ещё {count}",
+    "uk": "Спочатку {source}, потім ще {count}"
+  },
+  "all working": {
+    "ru": "все работают",
+    "uk": "усі працюють"
+  },
+  "{count} not working": {
+    "ru": "не работают: {count}",
+    "uk": "не працюють: {count}"
   }
 }

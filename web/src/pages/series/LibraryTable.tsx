@@ -40,7 +40,7 @@ export function statusTone(s: string) {
   return s === "ongoing" ? "ok" : s === "completed" ? "info" : s === "hiatus" ? "warn" : s === "cancelled" ? "err" : "default";
 }
 
-export function progressOf(s: Series) {
+function progressOf(s: Series) {
   const { fileCount, monitoredCount, missingCount } = s.stats;
   if (monitoredCount === 0) return { pct: 0, tone: "accent" as const };
   const pct = ((monitoredCount - missingCount) / monitoredCount) * 100;
