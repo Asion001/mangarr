@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,7 +40,7 @@ type Server struct {
 	cfg       Config
 	runner    Runner
 	log       *slog.Logger
-	slots     chan string
+	gpus      *gpus
 	configErr error
 	queued    atomic.Int32
 	// active are the work folders of running batches; lastSweep is when
@@ -70,10 +71,7 @@ func NewServer(cfg Config, runner Runner, log *slog.Logger) *Server {
 	if err != nil {
 		devices = []string{""}
 	}
-	s := &Server{cfg: cfg, runner: runner, log: log, slots: make(chan string, len(devices)), configErr: err}
-	for _, device := range devices {
-		s.slots <- device
-	}
+	s := &Server{cfg: cfg, runner: runner, log: log, gpus: newGPUs(devices), configErr: err}
 	s.maybeSweep()
 	return s
 }
@@ -186,20 +184,6 @@ func (s *Server) ProcessDevice(ctx context.Context, p Params, images []Image) ([
 	return out, device, err
 }
 
-// acquire waits for a free GPU and returns it with the function that frees
-// it again (safe to call twice).
-func (s *Server) acquire(ctx context.Context) (string, func(), error) {
-	s.queued.Add(1)
-	defer s.queued.Add(-1)
-	select {
-	case device := <-s.slots:
-		var once sync.Once
-		return device, func() { once.Do(func() { s.slots <- device }) }, nil
-	case <-ctx.Done():
-		return "", nil, ctx.Err()
-	}
-}
-
 func parseGPUs(value string) ([]string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -226,14 +210,74 @@ func parseGPUs(value string) ([]string, error) {
 // ParseGPUs validates a GPU setting, for use by module settings validators.
 func ParseGPUs(value string) ([]string, error) { return parseGPUs(value) }
 
-// process writes the images to disk, runs the engine and reads the results.
-// It holds a GPU only while the engine runs: writing the pages out before
-// and finishing them after is CPU work, and another batch can use the GPU
-// meanwhile instead of it sitting idle.
+// process upscales a batch on a free GPU. What fails or comes out broken
+// there goes to the machine's other GPUs: an integrated one beside a real
+// card can lack the memory for a model, or paint its pages black, while the
+// card does them right. Pages every GPU broke are redone on the CPU.
 func (s *Server) process(ctx context.Context, eng Engine, p Params, images []Image) ([]Image, string, error) {
+	out, broken, device, err := s.runOn(ctx, eng, p, images, nil)
+	failed := err
+	all := err != nil || len(broken) == len(images) // nothing came out right
+	tried := []string{device}
+	for device != "" && (err != nil || len(broken) > 0) && s.gpus.more(tried) && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
+		todo, sub := broken, images
+		if err == nil {
+			sub = pick(images, broken)
+		}
+		s.log.Warn("upscaler: trying the pages on another GPU", "model", eng.Name, "gpu", device, "pages", len(sub), "error", err)
+		redone, still, other, rerr := s.runOn(ctx, eng, p, sub, tried)
+		if other == "" { // stopped while it waited for one
+			break
+		}
+		tried = append(tried, other)
+		if rerr != nil {
+			continue
+		}
+		if all && len(still) < len(sub) {
+			for _, d := range tried[:len(tried)-1] {
+				s.gpus.sideline(eng.Name, d)
+				s.log.Warn("upscaler: this GPU can't run the model, another one can; leaving it out for a while", "model", eng.Name, "gpu", d, "for", sidelineFor)
+			}
+			all, device = false, other
+		}
+		if err != nil {
+			out, broken, err = redone, still, nil
+			continue
+		}
+		broken = nil
+		for k, i := range todo {
+			out[i] = redone[k]
+			if slices.Contains(still, k) {
+				broken = append(broken, i)
+			}
+		}
+	}
+	if err != nil {
+		return nil, tried[0], failed
+	}
+	if len(broken) > 0 {
+		s.redoOnCPU(ctx, eng, p, images, out, broken)
+	}
+	return out, device, nil
+}
+
+func pick(images []Image, which []int) []Image {
+	out := make([]Image, len(which))
+	for k, i := range which {
+		out[k] = images[i]
+	}
+	return out
+}
+
+// runOn writes the images to disk, runs the engine on a GPU that wasn't
+// tried and reads the results; the pages the GPU broke are in broken, and
+// come back as they were. It holds the GPU only while the engine runs:
+// writing the pages out before and finishing them after is CPU work, and
+// another batch can use the GPU meanwhile instead of it sitting idle.
+func (s *Server) runOn(ctx context.Context, eng Engine, p Params, images []Image, tried []string) (out []Image, broken []int, device string, err error) {
 	work, err := os.MkdirTemp(s.cfg.TmpDir, tmpPrefix+"*")
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	s.active.Store(work, struct{}{})
 	defer func() {
@@ -244,36 +288,33 @@ func (s *Server) process(ctx context.Context, eng Engine, p Params, images []Ima
 	in, outDir := filepath.Join(work, "in"), filepath.Join(work, "out")
 	names, engine, err := writeInput(images, in, outDir, p.Scale)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if engine == 0 {
 		out, _, err := s.finishAll(ctx, outDir, names, images, p)
-		return out, "", err
+		return out, nil, "", err
 	}
-	device, release, err := s.acquire(ctx)
+	s.queued.Add(1)
+	device, release, err := s.gpus.acquire(ctx, eng.Name, tried)
+	s.queued.Add(-1)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	defer release()
 	// the time limit is for the work, not for waiting on a GPU
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
-	var runErr error
 	if runner, ok := s.runner.(DeviceRunner); ok {
-		runErr = runner.RunDevice(ctx, eng, in, outDir, p.Scale, p.Noise, device)
+		err = runner.RunDevice(ctx, eng, in, outDir, p.Scale, p.Noise, device)
 	} else {
-		runErr = s.runner.Run(ctx, eng, in, outDir, p.Scale, p.Noise)
+		err = s.runner.Run(ctx, eng, in, outDir, p.Scale, p.Noise)
 	}
 	release()
-	if runErr != nil {
-		return nil, device, runErr
+	if err != nil {
+		return nil, nil, device, err
 	}
-	out, broken, err := s.finishAll(ctx, outDir, names, images, p)
-	if err != nil || len(broken) == 0 {
-		return out, device, err
-	}
-	s.redoOnCPU(ctx, eng, p, images, out, broken)
-	return out, device, nil
+	out, broken, err = s.finishAll(ctx, outDir, names, images, p)
+	return out, broken, device, err
 }
 
 // cpuDevice is the ncnn tools' -g value for the CPU.
@@ -294,10 +335,7 @@ func (s *Server) redoOnCPU(ctx context.Context, eng Engine, p Params, images, ou
 		return
 	}
 	s.log.Warn("upscaler: the GPU broke pages; upscaling them on the CPU", "model", eng.Name, "pages", names)
-	sub := make([]Image, len(broken))
-	for k, i := range broken {
-		sub[k] = images[i]
-	}
+	sub := pick(images, broken)
 	work, err := os.MkdirTemp(s.cfg.TmpDir, tmpPrefix+"*")
 	if err != nil {
 		return

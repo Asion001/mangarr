@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -319,5 +320,76 @@ func TestProcessThinPages(t *testing.T) {
 	}
 	if _, err := s.Process(context.Background(), p, []Image{{Name: "0003.jpg", Data: jpegPage(720, 4)}}); err != nil || runs != 1 {
 		t.Fatalf("thin-only batch: err %v, engine runs %d", err, runs)
+	}
+}
+
+// oneBadGPU has a GPU 1 that can't run models: it fails, or paints pages black.
+type oneBadGPU struct {
+	gpuBreaker
+	fails bool
+}
+
+func (g *oneBadGPU) RunDevice(ctx context.Context, e Engine, in, out string, scale, noise int, device string) error {
+	if device == "0" {
+		device = cpuDevice // gpuBreaker gets it right there
+		defer func() { g.devices[len(g.devices)-1] = "0" }()
+	}
+	err := g.gpuBreaker.RunDevice(ctx, e, in, out, scale, noise, device)
+	if device == "1" && g.fails {
+		return ErrOutOfMemory
+	}
+	return err
+}
+
+// TestAnotherGPUTakesOver: a batch that one GPU can't do is done on the
+// other, and the next one goes straight there.
+func TestAnotherGPUTakesOver(t *testing.T) {
+	for _, fails := range []bool{true, false} {
+		r := &oneBadGPU{gpuBreaker: gpuBreaker{black: map[string]bool{"0001": true, "0002": true}}, fails: fails}
+		s := NewServer(Config{TmpDir: t.TempDir(), GPU: "1,0"}, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		in := []Image{{Name: "0001.jpg", Data: lightPage(200, 300)}, {Name: "0002.jpg", Data: lightPage(200, 300)}}
+		for range 2 {
+			out, device, err := s.ProcessDevice(context.Background(), Params{Model: "waifu2x-cunet", Scale: 2, Format: "png"}, in)
+			if err != nil || device != "0" || len(out) != 2 {
+				t.Fatalf("fails=%v: %d pages on %q, %v", fails, len(out), device, err)
+			}
+			for i, img := range out {
+				if m := meanLuma(t, img.Data); m < 150 {
+					t.Fatalf("fails=%v: page %d is dark (%.0f)", fails, i, m)
+				}
+			}
+		}
+		if want := []string{"1", "0", "0"}; !slices.Equal(r.devices, want) {
+			t.Fatalf("fails=%v: runs = %q, want %q", fails, r.devices, want)
+		}
+		// another model still gets both GPUs
+		if a := s.gpus.allowed("realcugan", nil); len(a) != 2 {
+			t.Fatalf("GPUs for another model: %q", a)
+		}
+	}
+}
+
+// TestOneBrokenPageMovesAlone: only the page a GPU broke goes to the other
+// one, and the GPU keeps its work.
+func TestOneBrokenPageMovesAlone(t *testing.T) {
+	r := &oneBadGPU{gpuBreaker: gpuBreaker{black: map[string]bool{"0002": true}}}
+	s := NewServer(Config{TmpDir: t.TempDir(), GPU: "1,0"}, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	in := []Image{{Name: "0001.jpg", Data: lightPage(200, 300)}, {Name: "0002.jpg", Data: lightPage(200, 300)}}
+	out, err := s.Process(context.Background(), Params{Model: "waifu2x-cunet", Scale: 2, Format: "png"}, in)
+	if err != nil || meanLuma(t, out[1].Data) < 150 {
+		t.Fatalf("the broken page wasn't redone: %v", err)
+	}
+	if !slices.Equal(r.devices, []string{"1", "0"}) || len(s.gpus.allowed("waifu2x-cunet", nil)) != 2 {
+		t.Fatalf("runs = %q, GPUs left %q", r.devices, s.gpus.allowed("waifu2x-cunet", nil))
+	}
+}
+
+// TestEveryGPUFails: the first GPU's error is the one reported.
+func TestEveryGPUFails(t *testing.T) {
+	r := &oneBadGPU{fails: true}
+	s := NewServer(Config{TmpDir: t.TempDir(), GPU: "1"}, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	_, _, err := s.ProcessDevice(context.Background(), Params{Model: "waifu2x-cunet", Scale: 2, Format: "png"}, []Image{{Name: "0001.jpg", Data: lightPage(200, 300)}})
+	if !errors.Is(err, ErrOutOfMemory) || len(r.devices) != 1 {
+		t.Fatalf("err = %v after %q", err, r.devices)
 	}
 }

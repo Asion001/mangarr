@@ -804,6 +804,10 @@ someone else's NAT works exactly like one in the same rack.
    worker (or set the built-in upscaler's **GPU** setting to `0,1`). Each
    listed index gets one concurrent batch slot. `auto` keeps one default
    device slot. The worker stats API reports the GPU index used by its batches.
+   List only GPUs that are up to it: a processor's integrated graphics beside a
+   real card is slower and often can't run the larger models. A batch that
+   fails or comes out black on one listed GPU is done again on the others, and
+   the GPU that failed gets no batches of that model for an hour.
 
 The roles:
 
