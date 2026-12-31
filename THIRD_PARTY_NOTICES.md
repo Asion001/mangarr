@@ -42,7 +42,7 @@ at https://huggingface.co/Xenova/clip-vit-base-patch32; it isn't bundled.
 
 | Module | Version | Licence |
 |---|---|---|
-| Go standard library | go1.27.4 | BSD-3-Clause |
+| Go standard library | go1.27.5 | BSD-3-Clause |
 | github.com/PuerkitoBio/goquery | v1.14.0 | BSD-3-Clause |
 | github.com/andybalholm/cascadia | v1.3.5 | BSD-2-Clause |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
@@ -56,9 +56,7 @@ at https://huggingface.co/Xenova/clip-vit-base-patch32; it isn't bundled.
 | github.com/go-jose/go-jose/v4 | v4.1.8 | Apache-2.0 |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/jinzhu/inflection | v1.0.0 | MIT |
-| github.com/mattn/go-isatty | v0.0.24 | MIT |
 | github.com/mfridman/interpolate | v0.2.0 | MIT |
-| github.com/ncruces/go-strftime | v1.1.0 | MIT |
 | github.com/pressly/goose/v3 | v3.30.2 | MIT |
 | github.com/puzpuzpuz/xsync/v3 | v3.5.1 | Apache-2.0 |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
@@ -74,9 +72,9 @@ at https://huggingface.co/Xenova/clip-vit-base-patch32; it isn't bundled.
 | go.opentelemetry.io/otel | v1.47.0 | Apache-2.0 |
 | go.opentelemetry.io/otel/trace | v1.47.0 | Apache-2.0 |
 | go.uber.org/multierr | v1.11.0 | MIT |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause |
 | golang.org/x/image | v0.49.0 | BSD-3-Clause |
-| golang.org/x/net | v0.63.0 | BSD-3-Clause |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/oauth2 | v0.38.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause |
@@ -86,26 +84,26 @@ at https://huggingface.co/Xenova/clip-vit-base-patch32; it isn't bundled.
 | modernc.org/libc | v1.80.2 | BSD-3-Clause |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause |
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
-| modernc.org/sqlite | v1.62.0 | BSD-3-Clause |
+| modernc.org/sqlite | v1.64.0 | BSD-3-Clause |
 
 ## Web packages
 
 | Package | Version | Licence |
 |---|---|---|
 | @remix-run/route-pattern | 0.22.1 | MIT |
-| @tanstack/query-core | 5.108.7 | MIT |
-| @tanstack/react-query | 5.108.7 | MIT |
+| @tanstack/query-core | 5.108.9 | MIT |
+| @tanstack/react-query | 5.108.9 | MIT |
 | @types/react | 19.3.4 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
 | clsx | 2.1.1 | MIT |
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.3 | MIT |
-| lucide-react | 1.91.0 | ISC |
+| lucide-react | 1.94.0 | ISC |
 | openapi-fetch | 0.17.0 | MIT |
 | openapi-typescript-helpers | 0.1.0 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
-| react-router | 8.5.4 | MIT |
+| react-router | 8.5.5 | MIT |
 | scheduler | 0.28.0 | MIT |
 
 ## Licence texts
@@ -1008,20 +1006,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/mattn/go-isatty
-
-```
-Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>
-
-MIT License (Expat)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
 ### github.com/mfridman/interpolate
 
 ```
@@ -1049,32 +1033,6 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### github.com/ncruces/go-strftime
-
-```
-MIT License
-
-Copyright (c) 2022 Nuno Cruces
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### github.com/pressly/goose/v3
