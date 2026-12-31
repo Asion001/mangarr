@@ -270,7 +270,8 @@ func (s *Service) Login(ctx context.Context, username, password string, c access
 // a row the copy doesn't expect.
 func (s *Service) HoldSessions(on bool) { s.held.Store(on) }
 
-// StartSession creates a session for a user and returns its cookie.
+// StartSession creates a session for a user and returns its cookie. Only the
+// cookie's hash is stored, so a copy of the database signs nobody in.
 func (s *Service) StartSession(ctx context.Context, userID int64, c access.Client) (*http.Cookie, error) {
 	if s.held.Load() {
 		return nil, ErrSessionsHeld
@@ -280,17 +281,23 @@ func (s *Service) StartSession(ctx context.Context, userID int64, c access.Clien
 		return nil, err
 	}
 	now := time.Now().UTC()
-	sess := &model.Session{ID: hex.EncodeToString(b), UserID: userID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(sessionTTL),
+	secret := hex.EncodeToString(b)
+	sess := &model.Session{ID: hashToken(secret), UserID: userID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(sessionTTL),
 		IP: c.IP, UserAgent: textcut.Cut(c.UserAgent, 300)}
 	if _, err := s.db.NewInsert().Model(sess).Exec(ctx); err != nil {
 		return nil, err
 	}
 	_, _ = s.db.NewUpdate().Model((*model.User)(nil)).Set("last_login_at = ?", now).Where("id = ?", userID).Exec(ctx)
-	return &http.Cookie{Name: CookieName, Value: sess.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: c.Secure,
+	return &http.Cookie{Name: CookieName, Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: c.Secure,
 		Expires: sess.ExpiresAt}, nil
 }
 
-// EndSession signs a session out.
+// EndCookie signs out the session a cookie value belongs to.
+func (s *Service) EndCookie(ctx context.Context, value string) error {
+	return s.EndSession(ctx, hashToken(value))
+}
+
+// EndSession signs a session out, by its stored id.
 func (s *Service) EndSession(ctx context.Context, id string) error {
 	_, err := s.db.NewDelete().Model((*model.Session)(nil)).Where("id = ?", id).Exec(ctx)
 	s.mu.Lock()
@@ -353,7 +360,7 @@ func (s *Service) Authenticate(r *http.Request) *access.Principal {
 	if err != nil || c.Value == "" {
 		return nil
 	}
-	return s.sessionPrincipal(ctx, c.Value)
+	return s.sessionPrincipal(ctx, hashToken(c.Value))
 }
 
 func (s *Service) sessionPrincipal(ctx context.Context, id string) *access.Principal {

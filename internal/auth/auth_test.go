@@ -2,7 +2,9 @@ package auth_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -70,8 +72,16 @@ func TestUsersAndSessions(t *testing.T) {
 	if s.Authenticate(request(&http.Cookie{Name: auth.CookieName, Value: "forged"})) != nil {
 		t.Fatal("unknown session accepted")
 	}
-	if list, _ := s.Sessions(ctx, friend.ID); len(list) != 2 {
+	list, _ := s.Sessions(ctx, friend.ID)
+	if len(list) != 2 {
 		t.Fatalf("sessions %d", len(list))
+	}
+	// what is stored is the cookie's hash, which signs nobody in
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(c1.Value))); p.SessionID != want || (list[0].ID != want && list[1].ID != want) {
+		t.Fatalf("stored session %q, want the cookie's hash", p.SessionID)
+	}
+	if s.Authenticate(request(&http.Cookie{Name: auth.CookieName, Value: p.SessionID})) != nil {
+		t.Fatal("a stored id works as a cookie")
 	}
 
 	// a password change signs out the other sessions

@@ -250,7 +250,7 @@ type Principal struct {
 	GroupName   string
 	Perms       map[string]bool
 	Scope       Scope
-	// SessionID is the web session used (empty for API keys).
+	// SessionID is the stored id of the web session used (empty for API keys).
 	SessionID string
 	// SSOOnly: the account signs in with single sign-on and has no password.
 	SSOOnly bool

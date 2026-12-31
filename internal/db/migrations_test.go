@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"io/fs"
@@ -913,6 +914,40 @@ func TestRatingLimitsNamedBeforeTheyAreDropped(t *testing.T) {
 			log := buf.String()
 			if !strings.Contains(log, "group=Kids limit=teen") || strings.Contains(log, "group=Users") {
 				t.Fatalf("upgrade log does not name exactly the limited group:\n%s", log)
+			}
+		})
+	}
+}
+
+// TestSessionsAreHashed: a stored session becomes the hash of its cookie, so
+// the cookies people have keep working.
+func TestSessionsAreHashed(t *testing.T) {
+	for _, dialect := range []Dialect{SQLite, Postgres} {
+		t.Run(string(dialect), func(t *testing.T) {
+			d := migrationTestDB(t, dialect)
+			ctx := t.Context()
+			if _, err := migrationProvider(t, d).UpTo(ctx, 68); err != nil {
+				t.Fatal(err)
+			}
+			const at = "'2024-01-02T03:04:05Z'"
+			for _, q := range []string{
+				`INSERT INTO groups (id, name, builtin, created_at) VALUES (1, 'Admins', 'admins', ` + at + `)`,
+				`INSERT INTO users (id, username, password_hash, group_id, created_at) VALUES (1, 'boss', '', 1, ` + at + `)`,
+				`INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, ip, user_agent) VALUES
+					('cookie-1', 1, ` + at + `, ` + at + `, ` + at + `, '', ''), ('cookie-2', 1, ` + at + `, ` + at + `, ` + at + `, '', '')`,
+			} {
+				if _, err := d.ExecContext(ctx, q); err != nil {
+					t.Fatalf("seed: %v\n%s", err, q)
+				}
+			}
+			if err := d.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			for _, cookie := range []string{"cookie-1", "cookie-2"} {
+				var n int
+				if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE id = ?`, fmt.Sprintf("%x", sha256.Sum256([]byte(cookie)))).Scan(&n); err != nil || n != 1 {
+					t.Fatalf("%s: %d %v", cookie, n, err)
+				}
 			}
 		})
 	}

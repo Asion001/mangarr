@@ -13,6 +13,7 @@ import (
 func sqliteGoMigrations() []*goose.Migration {
 	return []*goose.Migration{
 		goose.NewGoMigration(44, &goose.GoFunc{RunDB: progressPerUser}, nil),
+		goose.NewGoMigration(69, &goose.GoFunc{RunTx: hashSessions}, nil),
 	}
 }
 

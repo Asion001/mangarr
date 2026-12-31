@@ -144,7 +144,7 @@ func (s *Server) registerAuth() {
 				return nil, huma.Error401Unauthorized(err.Error())
 			}
 			if err := s.passwordAllowed(ctx, u); err != nil {
-				_ = s.app.Auth.EndSession(ctx, cookie.Value)
+				_ = s.app.Auth.EndCookie(ctx, cookie.Value)
 				return nil, err
 			}
 			return s.sessionOutput(ctx, u.ID, cookie)
