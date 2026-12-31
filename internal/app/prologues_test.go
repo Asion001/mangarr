@@ -1,8 +1,11 @@
 package app_test
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -102,5 +105,53 @@ func TestProloguesAcrossSources(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A repaired prologue keeps its old file name (0.2). The twentieth prologue
+// is numbered 0.2 when it comes out, and must not take the file's place.
+func TestNewPrologueKeepsOlderFile(t *testing.T) {
+	sc := fakesource.NewScenario(t.Name())
+	sc.Sources = []source.SourceInfo{{ID: "A", Name: "A", Lang: "en"}}
+	chapters := make([]fakesource.Chapter, 20)
+	for i := range chapters {
+		label := fmt.Sprintf("0.%d", i+1)
+		n, _ := strconv.ParseFloat(label, 64)
+		chapters[i] = fakesource.Chapter{URL: "/a/c" + label, Name: "Chapter " + label, Number: n, Uploaded: time.Unix(1700000000+int64(i), 0)}
+	}
+	sc.AddManga(&fakesource.Manga{SourceID: "A", URL: "/a", Title: "Stories", Status: source.StatusOngoing, Chapters: chapters[:16]})
+	e := newTestApp(t, dbtest.DSNs(t)["sqlite"])
+	mod := e.addFakeModule(t, t.Name())
+	ser, err := e.App.Series.Add(e.Ctx, series.AddRequest{Title: "Stories", RootFolderID: e.RFID, Monitor: model.MonitorAll, SearchMissing: true,
+		Sources: []series.SourceLink{{ModuleID: mod, SourceID: "A", URL: "/a", SourceName: "A", Lang: "en"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.runCommand(t, "RefreshSeries", map[string]any{"seriesId": ser.ID})
+	waitFor(t, 60*time.Second, "sixteen files", func() bool { return len(e.chapterFiles(t, ser.ID)) == 16 })
+
+	dir := filepath.Join(e.Root, "Stories")
+	second := e.chapterFiles(t, ser.ID)["0.02"]
+	const oldName = "Stories Ch.0000.2.cbz"
+	if err := os.Rename(filepath.Join(dir, second.RelativePath), filepath.Join(dir, oldName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.App.DB.NewUpdate().Model((*model.ChapterFile)(nil)).Set("relative_path = ?", oldName).Where("id = ?", second.ID).Exec(e.Ctx); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(dir, oldName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sc.Update(func() { sc.Mangas["A|/a"].Chapters = chapters })
+	e.runCommand(t, "RefreshSeries", map[string]any{"seriesId": ser.ID})
+	waitFor(t, 60*time.Second, "twenty files", func() bool { return len(e.chapterFiles(t, ser.ID)) == 20 })
+	files := e.chapterFiles(t, ser.ID)
+	if files["0.02"].RelativePath != oldName || files["0.2"].RelativePath != "Stories Ch.0000.2 (2).cbz" {
+		t.Fatalf("second %q, twentieth %q", files["0.02"].RelativePath, files["0.2"].RelativePath)
+	}
+	if after, err := os.ReadFile(filepath.Join(dir, oldName)); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("the second prologue's file changed: %v", err)
 	}
 }
