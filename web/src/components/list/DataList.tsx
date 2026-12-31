@@ -72,8 +72,9 @@ export type DataListProps<T> = {
   above?: ReactNode;
   /** summary is said under the table instead of which rows are shown */
   summary?: ReactNode;
-  /** rowLink is the page a phone's row opens, instead of its actions */
-  rowLink?: (row: T) => string;
+  /** rowLink is the page a phone's row opens, instead of its actions; rowRun does what a row without one is pressed for */
+  rowLink?: (row: T) => string | undefined;
+  rowRun?: (row: T) => (() => void) | undefined;
   actions?: (row: T) => RowAction[];
   /** bulk are the actions on a selection; without them rows can't be selected */
   bulk?: (selection: Selection) => RowAction[];
@@ -705,7 +706,7 @@ const phoneButton = "inline-flex h-11 shrink-0 items-center justify-center gap-2
 
 /** PhoneList is a DataList on a phone: large rows with one control at the end, everything else in a sheet. */
 function PhoneList<T>(p: PhoneProps<T>) {
-  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, rowLink, focus, seriesName, section } = p;
+  const { view, source, rowKey, label, count, actions, bulk, pageActions = [], coverOf, titles, rowTitle, entries, selected, selecting, current, tint, rowSheet, rowLink, rowRun, focus, seriesName, section } = p;
   const title = (r: T) => seriesName?.(r) ?? view.drawn[0].text(r);
   const left = view.titlesLeft && titles;
   const card = "divide-y divide-border overflow-hidden rounded-lg border border-border bg-panel";
@@ -790,11 +791,15 @@ function PhoneList<T>(p: PhoneProps<T>) {
         </button>
       );
     }
-    if (rowLink) return <Link key={e.key} data-row={e.key} to={rowLink(r)} className={clsx(cls, "active:bg-panel-2")}>{inside}<ChevronRight aria-hidden className="size-5 shrink-0 text-muted" /></Link>;
+    const arrow = <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />;
+    const to = rowLink?.(r);
+    if (to) return <Link key={e.key} data-row={e.key} to={to} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</Link>;
+    const run = rowRun?.(r);
+    if (run) return <button key={e.key} data-row={e.key} type="button" onClick={run} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</button>;
     if (!rowSheet && (only || !own.length)) {
       return <div key={e.key} data-row={e.key} className={cls}>{inside}{only && <button type="button" aria-label={`${only.label}: ${name.text(r)}`} disabled={only.disabled} onClick={() => only.run?.()} className={clsx("-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md active:bg-panel-2 disabled:opacity-50 [&_svg]:size-5", only.danger ? "text-err" : "text-fg")}>{only.icon}</button>}</div>;
     }
-    return <button key={e.key} data-row={e.key} type="button" aria-haspopup="dialog" onClick={() => p.setOpened(e.key)} className={clsx(cls, "active:bg-panel-2")}>{inside}<ChevronRight aria-hidden className="size-5 shrink-0 text-muted" /></button>;
+    return <button key={e.key} data-row={e.key} type="button" aria-haspopup="dialog" onClick={() => p.setOpened(e.key)} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</button>;
   };
   // rows between two group headings share a card
   const blocks: { head?: Extract<Entry<T>, { path: string }>; rows: Entry<T>[] }[] = [];

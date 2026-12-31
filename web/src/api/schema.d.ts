@@ -696,13 +696,15 @@ export interface paths {
         };
         /**
          * Browse a Discover shelf with cursor paging
-         * @description Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending). Popularity is unavailable for library series.
+         * @description Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending), rating (best first). Order turns a sort around, except recommended. Popularity is unavailable for library series.
+         *
+         *     The q text of a library shelf holds words looked for in titles and typed filters: status, genre (genres and tags), format, language, library, source, tag, score, year and added (days). Popular's has the filters language, source, added (yes or no: whether the title is in the library) and library, and no words, as sources would have to be read to their end. The first page lists the values the filters can be set to in options.
          *
          *     Popular supports lang, source, inLibrary, popularity (default) and recently-updated (the source's Latest feed). Catalogs are traversed in configured priority order; ranking is per catalog, not global. Catalogs without Latest support are reported in sourceErrors and skipped for recently-updated sorting. Genre, tag, tagId, format, status, recommended, newest and title are unsupported because source browse pages do not expose the necessary metadata or ordering. Unsupported combinations return 400. Existing HideNSFW settings always exclude hidden source catalogs; as in the combined endpoint, this setting does not filter local library metadata. There is no per-request override.
          *
          *     Library membership is matched against visible titles and alternative titles, including series without chapters, as in the combined endpoint. Hidden library IDs are never exposed. RootFolderId narrows library results/membership and selects source priorities. Cards retain the existing Read/Add/Request identities; mutation permissions are unchanged.
          *
-         *     Continue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). No total count is provided.
+         *     Continue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). Library shelves give a total count, popular doesn't.
          */
         get: operations["discover-shelf"];
         put?: never;
@@ -6665,24 +6667,31 @@ export interface components {
             titles: string[];
         };
         DiscoverLibraryItem: {
+            /** Format: date-time */
+            addedAt: string;
             /** Format: int64 */
             books: number;
             /** Format: date-time */
             changedAt: string;
             coverUrl: string;
             description?: string;
+            format?: string;
             genres: string[];
             language: string;
             latestChapter?: string;
             matchingGenres?: string[];
             /** @enum {string} */
             reason?: "matches-genres" | "followed" | "recently-added" | "recent-update";
+            /** Format: double */
+            score?: number;
             /** Format: int64 */
             seriesId: number;
             status: string;
             title: string;
             /** Format: int64 */
             unread: number;
+            /** Format: int64 */
+            year?: number;
         };
         DiscoverResponse: {
             /** Format: date-time */
@@ -6693,11 +6702,21 @@ export interface components {
             sourceErrors: components["schemas"]["DiscoverSourceError"][];
             updates: components["schemas"]["DiscoverLibraryItem"][];
         };
+        DiscoverShelfOptions: {
+            genres: string[];
+            languages: string[];
+            libraries: string[];
+            sources: string[];
+            tags: string[];
+        };
         DiscoverShelfPage: {
             library: components["schemas"]["DiscoverLibraryItem"][];
             nextCursor?: string;
+            options?: components["schemas"]["DiscoverShelfOptions"];
             popular: components["schemas"]["DiscoverSourceItem"][];
             sourceErrors: components["schemas"]["DiscoverSourceError"][];
+            /** Format: int64 */
+            total?: number;
         };
         DiscoverSourceError: {
             error: string;
@@ -10453,6 +10472,8 @@ export interface components {
             sort?: string;
             /** @enum {string} */
             titles?: "left" | "inside" | "";
+            /** @enum {string} */
+            view?: "covers" | "table" | "";
             widths?: {
                 [key: string]: number;
             };
@@ -12678,7 +12699,11 @@ export interface operations {
                 source?: string;
                 /** @description Membership in the caller's visible library. Library shelves with false are empty. */
                 inLibrary?: "" | "true" | "false";
-                sort?: "" | "recommended" | "popularity" | "recently-updated" | "newest" | "title";
+                /** @description Search text with typed filters, like the library's (status=ongoing genre=action;drama score>7). */
+                q?: string;
+                sort?: "" | "recommended" | "popularity" | "recently-updated" | "newest" | "title" | "rating";
+                /** @description Turns a library shelf's sort around; empty is its usual direction. */
+                order?: "" | "asc" | "desc";
                 pageSize?: number;
                 /** @description Opaque continuation; repeat the same filters and sort. Expired cursors return 410; restart without a cursor. */
                 cursor?: string;

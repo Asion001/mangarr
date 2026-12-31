@@ -17,7 +17,7 @@ describe("Discover cursor paging", () => {
   it("follows empty pages, preserves filters and stops when there is no cursor", async () => {
     request.get.mockResolvedValueOnce(page("first")).mockResolvedValueOnce(page("second")).mockResolvedValueOnce(page());
     const qc = client();
-    const filters = { sort: "popularity" as const, lang: "uk", inLibrary: "false" as const };
+    const filters = { sort: "popularity" as const, q: "language=uk added=no" };
     const options = shelfQueryOptions("popular", filters, "reader:7");
     await qc.fetchInfiniteQuery(options);
     const observer = new InfiniteQueryObserver(qc, options);

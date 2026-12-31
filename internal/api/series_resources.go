@@ -404,15 +404,23 @@ func (s *Server) libraryScore(ctx context.Context, md model.SeriesMetadata) *flo
 	if len(md.Ratings) == 0 {
 		return nil
 	}
+	return s.libraryScores(ctx)(md)
+}
+
+// libraryScores is libraryScore for many titles: it reads the settings once.
+func (s *Server) libraryScores(ctx context.Context) func(model.SeriesMetadata) *float64 {
 	order, on := s.scoreOrder(ctx)
-	if !on {
-		return nil
-	}
-	if score, ok := md.Score(order); ok {
+	return func(md model.SeriesMetadata) *float64 {
+		if !on {
+			return nil
+		}
+		score, ok := md.Score(order)
+		if !ok {
+			return nil
+		}
 		score = math.Round(score*10) / 10
 		return &score
 	}
-	return nil
 }
 
 // scoreOrder is the providers whose score the library shows, the first

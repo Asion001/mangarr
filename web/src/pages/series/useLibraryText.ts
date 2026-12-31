@@ -1,25 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { joinValues, parseQuery, quote, setRules } from "../../lib/listQuery";
+import { useKeptText } from "../../lib/keptText";
+import { joinValues, setRules } from "../../lib/listQuery";
 import { useOldFilters } from "../../lib/useOldFilters";
 
 /** libraryKeys are every filter the library knows; "owner" says whose lists list means, and stays in the browser. */
 export const libraryKeys = ["reading", "status", "downloads", "genre", "list", "owner", "language", "library", "monitored", "following", "by", "score", "year", "chapters", "missing", "size", "added", "read"];
-const keyed = libraryKeys.map((key) => ({ key }));
 
 const storageKey = "mangarr:library:filters";
 // what this browser remembered before filters were text, by its old name
 const before: Record<string, string> = { reading: "reading", status: "status", downloads: "downloads", language: "language", monitored: "monitored", following: "following" };
 
-/** rulesOnly is the text without its plain words. */
-function rulesOnly(text: string) {
-  return parseQuery(text, keyed).rules.map((r) => r.key + r.op + r.any.map((g) => g.map(quote).join(";")).join(",")).join(" ");
-}
-
+/** remembered is what a browser kept before filters were text. */
 function remembered(): string {
   try {
-    const now = localStorage.getItem(storageKey);
-    if (now !== null) return now;
     let text = "";
     for (const [name, key] of Object.entries(before)) {
       const value = localStorage.getItem(`mangarr:library:${name}`);
@@ -56,22 +49,5 @@ export function useLibraryText(text: string, setText: (s: string) => void, names
     const said = field && value ? names(field, value) : value;
     return said === undefined ? undefined : [field ?? name, joinValues(said ? [said] : [], false)];
   });
-  const [kept, setKept] = useState(remembered);
-  // the address follows a moment later; until then the new text counts, so
-  // that two quick picks both hold
-  const [ahead, setAhead] = useState<string>();
-  useEffect(() => setAhead(undefined), [text]);
-  const own = params.has("q") || oldNames.some((n) => params.has(n));
-  const set = useCallback((next: string) => {
-    const rules = rulesOnly(next);
-    setKept(rules);
-    setAhead(next);
-    try {
-      localStorage.setItem(storageKey, rules);
-    } catch {
-      /* private mode */
-    }
-    setText(next);
-  }, [setText]);
-  return [ahead ?? (own ? text : kept), set];
+  return useKeptText({ keys: libraryKeys, storageKey, text, setText, own: params.has("q") || oldNames.some((n) => params.has(n)), old: remembered });
 }

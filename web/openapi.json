@@ -3474,6 +3474,10 @@
       "DiscoverLibraryItem": {
         "additionalProperties": false,
         "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "books": {
             "format": "int64",
             "type": "integer"
@@ -3486,6 +3490,9 @@
             "type": "string"
           },
           "description": {
+            "type": "string"
+          },
+          "format": {
             "type": "string"
           },
           "genres": {
@@ -3515,6 +3522,10 @@
             ],
             "type": "string"
           },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
           "seriesId": {
             "format": "int64",
             "type": "integer"
@@ -3528,6 +3539,10 @@
           "unread": {
             "format": "int64",
             "type": "integer"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -3539,7 +3554,8 @@
           "genres",
           "unread",
           "books",
-          "changedAt"
+          "changedAt",
+          "addedAt"
         ],
         "type": "object"
       },
@@ -3588,6 +3604,49 @@
         ],
         "type": "object"
       },
+      "DiscoverShelfOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "libraries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "languages",
+          "genres",
+          "sources",
+          "libraries",
+          "tags"
+        ],
+        "type": "object"
+      },
       "DiscoverShelfPage": {
         "additionalProperties": false,
         "properties": {
@@ -3600,6 +3659,9 @@
           "nextCursor": {
             "type": "string"
           },
+          "options": {
+            "$ref": "#/components/schemas/DiscoverShelfOptions"
+          },
           "popular": {
             "items": {
               "$ref": "#/components/schemas/DiscoverSourceItem"
@@ -3611,6 +3673,10 @@
               "$ref": "#/components/schemas/DiscoverSourceError"
             },
             "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -16071,6 +16137,14 @@
             ],
             "type": "string"
           },
+          "view": {
+            "enum": [
+              "covers",
+              "table",
+              ""
+            ],
+            "type": "string"
+          },
           "widths": {
             "additionalProperties": {
               "format": "int64",
@@ -20497,7 +20571,7 @@
     },
     "/api/v1/discover/{shelf}": {
       "get": {
-        "description": "Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending). Popularity is unavailable for library series.\n\nPopular supports lang, source, inLibrary, popularity (default) and recently-updated (the source's Latest feed). Catalogs are traversed in configured priority order; ranking is per catalog, not global. Catalogs without Latest support are reported in sourceErrors and skipped for recently-updated sorting. Genre, tag, tagId, format, status, recommended, newest and title are unsupported because source browse pages do not expose the necessary metadata or ordering. Unsupported combinations return 400. Existing HideNSFW settings always exclude hidden source catalogs; as in the combined endpoint, this setting does not filter local library metadata. There is no per-request override.\n\nLibrary membership is matched against visible titles and alternative titles, including series without chapters, as in the combined endpoint. Hidden library IDs are never exposed. RootFolderId narrows library results/membership and selects source priorities. Cards retain the existing Read/Add/Request identities; mutation permissions are unchanged.\n\nContinue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). No total count is provided.",
+        "description": "Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending), rating (best first). Order turns a sort around, except recommended. Popularity is unavailable for library series.\n\nThe q text of a library shelf holds words looked for in titles and typed filters: status, genre (genres and tags), format, language, library, source, tag, score, year and added (days). Popular's has the filters language, source, added (yes or no: whether the title is in the library) and library, and no words, as sources would have to be read to their end. The first page lists the values the filters can be set to in options.\n\nPopular supports lang, source, inLibrary, popularity (default) and recently-updated (the source's Latest feed). Catalogs are traversed in configured priority order; ranking is per catalog, not global. Catalogs without Latest support are reported in sourceErrors and skipped for recently-updated sorting. Genre, tag, tagId, format, status, recommended, newest and title are unsupported because source browse pages do not expose the necessary metadata or ordering. Unsupported combinations return 400. Existing HideNSFW settings always exclude hidden source catalogs; as in the combined endpoint, this setting does not filter local library metadata. There is no per-request override.\n\nLibrary membership is matched against visible titles and alternative titles, including series without chapters, as in the combined endpoint. Hidden library IDs are never exposed. RootFolderId narrows library results/membership and selects source priorities. Cards retain the existing Read/Add/Request identities; mutation permissions are unchanged.\n\nContinue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). Library shelves give a total count, popular doesn't.",
         "operationId": "discover-shelf",
         "parameters": [
           {
@@ -20621,6 +20695,17 @@
             }
           },
           {
+            "description": "Search text with typed filters, like the library's (status=ongoing genre=action;drama score\u003e7).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Search text with typed filters, like the library's (status=ongoing genre=action;drama score\u003e7).",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "sort",
@@ -20631,7 +20716,23 @@
                 "popularity",
                 "recently-updated",
                 "newest",
-                "title"
+                "title",
+                "rating"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Turns a library shelf's sort around; empty is its usual direction.",
+            "explode": false,
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "description": "Turns a library shelf's sort around; empty is its usual direction.",
+              "enum": [
+                "",
+                "asc",
+                "desc"
               ],
               "type": "string"
             }

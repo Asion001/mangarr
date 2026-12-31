@@ -6,36 +6,31 @@
 
 ## Web browsing
 
-Each Discover shelf has a **See all** link to `/discover/{shelf}`. The page
-reuses Discover cards and their permission-aware series, Add and Request links,
-and loads the next cursor as the end of the grid approaches. A **Load more**
-button also supports manual paging. Empty pages with a continuation keep loading;
-the end message appears only when no continuation remains. Failed requests can
-be retried without discarding loaded cards. An expired cursor offers **Restart
-browsing**, which clears the old pages and requests a fresh first page. Source
-warnings preserve successful results and offer a fresh traversal to retry sources.
+Each Discover shelf has a **See all** link to `/discover/{shelf}`. The page is
+built from the same parts as the library: a search with typed filters, a
+**Filters** panel, a sort button, and covers or a table. Filters are part of the
+search text (`status=ongoing genre=action;drama score>7`) and go to the server as
+`q`; the panel offers the values the first page lists in `options`.
 
-Filters open in a dialog from the **Filters** button (which shows how many are
-active) and are applied together with **Apply filters**; sorting applies
-immediately.
-Only controls supported by the shelf are offered. Genre and metadata tag match
-exact values. Language is a picker of language names built from available
-results, catalogs and root folders; the code is what is stored. The existing source content setting applies on the server; there
-is no separate NSFW override.
+The next page loads as the end of the list approaches, and empty pages with a
+continuation are followed on their own. Failed requests can be retried without
+discarding loaded titles. An expired cursor offers **Restart browsing**, which
+requests a fresh first page. Sources that did not answer are named behind one
+line above the list, with a button to ask them again.
 
-The URL contains the applied filters and sort, never a cursor. Choices are
-remembered in browser local storage per account and shelf, following the library
-page's browser-local persistence pattern. A bare shelf URL restores those choices;
-an explicit query string takes precedence as complete state. Browser Back restores
-previous choices, and changing filters starts a separate cursor chain.
+Popular can't be searched on the server: words typed there look through the
+titles loaded so far, loading stops meanwhile, and **Load more** goes on by hand.
 
-The catalog-list endpoint requires management permissions. Managers can select
-catalogs from that list; readers can select the named sources returned by Discover.
-A source selected in a shared URL remains clearable even when it is absent from
-those options. Catalog enumeration for readers would require a backend change.
+The chosen view, columns and sort are saved to the account for each kind of
+device. Filters are remembered in the browser per account and shelf; the address
+holds the search text (`?q=`), which wins over what is remembered. Older links
+with `lang`, `genre`, `tag`, `tagId`, `format`, `status`, `source`, `inLibrary`
+or `rootFolderId` are turned into the text; their `sort` is ignored.
 
 Responses contain `library` (existing `DiscoverLibraryItem` cards), `popular`
 (existing `DiscoverSourceItem` cards), `sourceErrors`, and optional `nextCursor`.
+Library shelves add `total`, how many titles were found. The first page adds
+`options`: the languages, genres, sources, libraries and tags filters can be set to.
 Only the array for the requested shelf contains cards. Source cards retain the
 module/source/URL/engine identity and signed thumbnail; local cards retain the
 series ID and reader counts. Existing Add, Request and Read endpoints retain
@@ -53,12 +48,15 @@ their own permissions.
 | `source` | Linked catalog key `moduleId:sourceId` | Narrows active, prioritized catalogs to that key |
 | `inLibrary` | `true` keeps all candidates; `false` returns none | `true`/`false` match membership in the caller's visible library |
 | `rootFolderId` | Restricts series | Restricts membership matching and selects catalog priorities |
+| `q` | Words in titles and alternative titles, and the filters `status`, `genre` (genres and tags), `format`, `language`, `library`, `source`, `tag`, `score`, `year`, `added` (days) | The filters `language`, `source`, `added` (`yes`/`no`) and `library`; words return **400** |
 | `sort` | See below | `popularity` (default), `recently-updated` |
+| `order` | `asc` or `desc` turns the sort around; not with `recommended` | Unsupported |
 | `pageSize` | 1–100, default 50 | 1–100, default 50 |
 | `cursor` | Opaque continuation | Opaque continuation |
 
 Library sorts are `recently-updated` (series/chapter modification time), `newest`
-(library added time), and `title` (case-insensitive ascending). Recommendations
+(library added time), `title` (case-insensitive ascending) and `rating` (best
+first; titles without a score come last in either direction). Recommendations
 also supports `recommended`, its default personalized genre/follow ranking.
 Recently updated defaults to `recently-updated`. Ties use title and series ID.
 Library popularity is unsupported because no popularity metric is stored.
@@ -86,7 +84,8 @@ selection does not limit membership matching to that language.
 Start, for example, with
 `/api/v1/discover/recommendations?genre=Adventure&sort=newest&pageSize=25`.
 Repeat the filters and sort with the returned `cursor`; `pageSize` may change.
-Stop when `nextCursor` is absent. There is no total count.
+Stop when `nextCursor` is absent. Only library shelves
+have a total count.
 
 Cursors keep immutable state in the existing bounded memory cache for up to
 15 minutes. They are bound to the caller, permissions, normalized query and

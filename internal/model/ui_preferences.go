@@ -64,6 +64,8 @@ type TableView struct {
 	Scroll string `json:"scroll,omitempty" enum:"endless,pages,"`
 	// Size is how many rows a page has.
 	Size int `json:"size,omitempty" minimum:"0" maximum:"100"`
+	// View is whether a list that has covers shows them or its table.
+	View string `json:"view,omitempty" enum:"covers,table,"`
 	// Widths are the columns' widths in pixels, once someone dragged one.
 	Widths map[string]int `json:"widths,omitempty" maxProperties:"60"`
 }

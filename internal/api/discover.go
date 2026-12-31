@@ -43,6 +43,11 @@ type DiscoverLibraryItem struct {
 	ChangedAt      time.Time `json:"changedAt"`
 	Reason         string    `json:"reason,omitempty" enum:"matches-genres,followed,recently-added,recent-update"`
 	MatchingGenres []string  `json:"matchingGenres,omitempty"`
+	Format         string    `json:"format,omitempty"`
+	Year           int       `json:"year,omitempty"`
+	AddedAt        time.Time `json:"addedAt"`
+	// Score is out of 10; left out when the library shows no scores.
+	Score *float64 `json:"score,omitempty"`
 }
 
 // DiscoverSourceItem is a popular title from one of the active, prioritized
@@ -100,12 +105,13 @@ type discoverThumbToken struct {
 
 func discoverTitleKey(value string) string { return titleinfo.Key(value) }
 
-func discoverLibraryItem(info reading.SeriesInfo) DiscoverLibraryItem {
+func discoverLibraryItem(info reading.SeriesInfo, score func(model.SeriesMetadata) *float64) DiscoverLibraryItem {
 	ser := info.Series
 	genres := append([]string{}, ser.Metadata.Genres...)
 	return DiscoverLibraryItem{SeriesID: ser.ID, Title: ser.Title, Description: ser.Metadata.Description,
 		CoverURL: seriesCoverURL(ser), Status: ser.Status, Language: ser.Language, Genres: genres,
-		Unread: info.Unread(), Books: info.Books, ChangedAt: info.LastModified()}
+		Unread: info.Unread(), Books: info.Books, ChangedAt: info.LastModified(),
+		Format: ser.Metadata.Format, Year: ser.Metadata.Year, AddedAt: ser.AddedAt, Score: score(ser.Metadata)}
 }
 
 func (s *Server) discoverLibrary(ctx context.Context, rootFolderID int64, lang string, limit int) ([]DiscoverLibraryItem, []DiscoverLibraryItem, map[string]int64, error) {
@@ -139,7 +145,8 @@ func (s *Server) discoverLibrary(ctx context.Context, rootFolderID int64, lang s
 		}
 	}
 
-	candidates := discoverRecommendations(all, s.follows(ctx))
+	scores := s.libraryScores(ctx)
+	candidates := discoverRecommendations(all, s.follows(ctx), scores)
 	recommendations := make([]DiscoverLibraryItem, 0, min(limit, len(candidates)))
 	for _, candidate := range candidates[:min(limit, len(candidates))] {
 		recommendations = append(recommendations, candidate.item)
@@ -156,7 +163,7 @@ func (s *Server) discoverLibrary(ctx context.Context, rootFolderID int64, lang s
 		if info.Books == 0 {
 			continue
 		}
-		item := discoverLibraryItem(info)
+		item := discoverLibraryItem(info, scores)
 		item.Reason = "recent-update"
 		updates = append(updates, item)
 		if len(updates) == limit {
@@ -175,7 +182,7 @@ type discoverCandidate struct {
 	added time.Time
 }
 
-func discoverRecommendations(all []reading.SeriesInfo, following map[int64]bool) []discoverCandidate {
+func discoverRecommendations(all []reading.SeriesInfo, following map[int64]bool, scores func(model.SeriesMetadata) *float64) []discoverCandidate {
 	genreWeight := map[string]int{}
 	genreDisplay := map[string]string{}
 	for _, info := range all {
@@ -200,7 +207,7 @@ func discoverRecommendations(all []reading.SeriesInfo, following map[int64]bool)
 		if info.Books == 0 || info.Read+info.InProgress > 0 {
 			continue
 		}
-		item := discoverLibraryItem(info)
+		item := discoverLibraryItem(info, scores)
 		matches := []string{}
 		score := 0
 		for _, genre := range info.Series.Metadata.Genres {

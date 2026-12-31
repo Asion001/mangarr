@@ -59,6 +59,11 @@ func TestUIPreferencesIsolation(t *testing.T) {
 	if code := boss.do("GET", path, "", &tables); code != 200 || tables.Options.Tables["computer"]["queue"].Size != 25 || tables.Options.Tables["computer"]["queue"].Widths["title"] != 240 || tables.Options.Tables["phone"] != nil {
 		t.Fatalf("saved table: %d %+v", code, tables.Options.Tables)
 	}
+	for view, want := range map[string]int{"table": 200, "": 200, "cards": 422} {
+		if code := boss.do("PUT", path, `{"locale":"en","mode":"editing","options":{"tables":{"phone":{"discover-popular":{"view":"`+view+`"}}}}}`, nil); code != want {
+			t.Fatalf("view %q: %d", view, code)
+		}
+	}
 	if code := boss.do("PUT", path, `{"locale":"xx","mode":"reading"}`, nil); code != 422 {
 		t.Fatalf("invalid locale: %d", code)
 	}

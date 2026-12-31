@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/catalogs"
+	"github.com/Asion001/mangarr/internal/listquery"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/source"
@@ -38,7 +38,9 @@ type DiscoverShelfInput struct {
 	Status       string `query:"status" enum:",unknown,ongoing,completed,hiatus,cancelled"`
 	Source       string `query:"source" doc:"Catalog key moduleId:sourceId. Library shelves match linked sources; popular narrows active catalogs."`
 	InLibrary    string `query:"inLibrary" enum:",true,false" doc:"Membership in the caller's visible library. Library shelves with false are empty."`
-	Sort         string `query:"sort" enum:",recommended,popularity,recently-updated,newest,title"`
+	Query        string `query:"q" maxLength:"1000" doc:"Search text with typed filters, like the library's (status=ongoing genre=action;drama score>7)."`
+	Sort         string `query:"sort" enum:",recommended,popularity,recently-updated,newest,title,rating"`
+	Order        string `query:"order" enum:",asc,desc" doc:"Turns a library shelf's sort around; empty is its usual direction."`
 	PageSize     int    `query:"pageSize" default:"50" minimum:"1" maximum:"100"`
 	Cursor       string `query:"cursor" maxLength:"128" doc:"Opaque continuation; repeat the same filters and sort. Expired cursors return 410; restart without a cursor."`
 }
@@ -49,6 +51,10 @@ type DiscoverShelfPage struct {
 	Popular      []DiscoverSourceItem  `json:"popular"`
 	SourceErrors []DiscoverSourceError `json:"sourceErrors"`
 	NextCursor   string                `json:"nextCursor,omitempty"`
+	// Total is how many titles a library shelf found; popular has none.
+	Total *int `json:"total,omitempty"`
+	// Options are what the filters can be set to, with the first page.
+	Options *DiscoverShelfOptions `json:"options,omitempty"`
 }
 
 const discoverCursorTTL = 15 * time.Minute
@@ -70,13 +76,15 @@ type discoverShelfCursor struct {
 func (s *Server) registerDiscoverShelves() {
 	huma.Register(s.api, huma.Operation{OperationID: "discover-shelf", Method: http.MethodGet, Path: "/api/v1/discover/{shelf}", Tags: []string{"Discover"},
 		Summary: "Browse a Discover shelf with cursor paging",
-		Description: `Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending). Popularity is unavailable for library series.
+		Description: `Library shelves support lang, genre, metadata tag, library tagId, format, status, linked source and inLibrary. They only contain series with chapters; recommendations excludes started series. Default sorts are personalized recommended and recently-updated respectively. Library sorts: recommended (recommendations only), recently-updated (series/chapter modification time), newest (library added time), title (case-insensitive ascending), rating (best first). Order turns a sort around, except recommended. Popularity is unavailable for library series.
+
+The q text of a library shelf holds words looked for in titles and typed filters: status, genre (genres and tags), format, language, library, source, tag, score, year and added (days). Popular's has the filters language, source, added (yes or no: whether the title is in the library) and library, and no words, as sources would have to be read to their end. The first page lists the values the filters can be set to in options.
 
 Popular supports lang, source, inLibrary, popularity (default) and recently-updated (the source's Latest feed). Catalogs are traversed in configured priority order; ranking is per catalog, not global. Catalogs without Latest support are reported in sourceErrors and skipped for recently-updated sorting. Genre, tag, tagId, format, status, recommended, newest and title are unsupported because source browse pages do not expose the necessary metadata or ordering. Unsupported combinations return 400. Existing HideNSFW settings always exclude hidden source catalogs; as in the combined endpoint, this setting does not filter local library metadata. There is no per-request override.
 
 Library membership is matched against visible titles and alternative titles, including series without chapters, as in the combined endpoint. Hidden library IDs are never exposed. RootFolderId narrows library results/membership and selects source priorities. Cards retain the existing Read/Add/Request identities; mutation permissions are unchanged.
 
-Continue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). No total count is provided.`},
+Continue with nextCursor and identical filters/sort; pageSize may change. Cursors snapshot library order and retain unread source page remainders, and deduplicate source titles across pages. Visibility, filters and membership are rechecked. Inserts do not shift library pages; changed or deleted series may disappear. Source providers use page numbers, so upstream reordering can still omit titles between fetched pages. At most eight source pages are fetched per request; an empty page can have a nextCursor. Source errors are returned alongside partial results and the failed catalog is skipped. Cursors expire after 15 minutes or cache eviction/restart (410); filter, caller, permission or catalog-setting changes invalidate them (400). Library shelves give a total count, popular doesn't.`},
 		func(ctx context.Context, in *DiscoverShelfInput) (*struct{ Body DiscoverShelfPage }, error) {
 			page, err := s.discoverShelf(ctx, *in)
 			if err != nil {
@@ -106,12 +114,18 @@ func normalizeDiscoverShelf(in *DiscoverShelfInput) error {
 			in.Sort = "popularity"
 		}
 	}
+	in.Query = strings.TrimSpace(in.Query)
 	if in.Shelf == "popular" {
-		if in.Genre != "" || in.Tag != "" || in.TagID != 0 || in.Format != "" || in.Status != "" || (in.Sort != "popularity" && in.Sort != "recently-updated") {
+		if _, words := discoverPopularFields.Parse(in.Query); words != "" {
+			return badRequest("popular can't be searched by words, only by language, source, added and library")
+		}
+		if in.Order != "" || in.Genre != "" || in.Tag != "" || in.TagID != 0 || in.Format != "" || in.Status != "" || (in.Sort != "popularity" && in.Sort != "recently-updated") {
 			return badRequest("popular supports language, source, inLibrary and popularity/recently-updated sorting only")
 		}
 	} else if in.Sort == "popularity" || (in.Sort == "recommended" && in.Shelf != "recommendations") {
 		return badRequest("unsupported sort for this library shelf")
+	} else if in.Sort == "recommended" && in.Order != "" {
+		return badRequest("the recommended order can't be turned around")
 	}
 	return nil
 }
@@ -159,9 +173,15 @@ func (s *Server) discoverShelf(ctx context.Context, in DiscoverShelfInput) (Disc
 		return out, err
 	}
 	if in.Shelf == "popular" {
+		library, err := s.libraryNames(ctx)
+		if err != nil {
+			return out, err
+		}
+		rules, _ := discoverQuery(discoverPopularFields, in.Query)
+		wanted := popularRules{rules: rules, library: library}
 		existing := map[string]int64{}
 		for _, info := range all {
-			if in.RootFolderID > 0 && info.Series.RootFolderID != in.RootFolderID {
+			if (in.RootFolderID > 0 && info.Series.RootFolderID != in.RootFolderID) || !wanted.root(info.Series.RootFolderID) {
 				continue
 			}
 			// Membership is independent of the catalog language: translations and
@@ -173,24 +193,25 @@ func (s *Server) discoverShelf(ctx context.Context, in DiscoverShelfInput) (Disc
 			}
 		}
 		if in.Cursor == "" {
-			targets, errs := s.app.Catalogs.Select(ctx, catalogs.Filter{RootFolderID: in.RootFolderID, Scope: catalogs.ScopeActive, Lang: in.Lang})
+			known, _ := s.app.Catalogs.List(ctx, false)
+			out.Options = discoverPopularOptions(known, all, library)
+			targets, errs := s.discoverPopularCatalogs(ctx, in, wanted, known)
 			for _, e := range errs {
 				out.SourceErrors = append(out.SourceErrors, DiscoverSourceError{Source: "catalogs", Name: "Catalogs", Error: e})
 			}
-			for _, target := range targets {
-				if in.Source == "" || target.Key() == in.Source {
-					state.Catalogs = append(state.Catalogs, target)
-				}
-			}
+			state.Catalogs = targets
 		}
-		s.discoverPopularPage(ctx, in, existing, &state, &out)
+		s.discoverPopularPage(ctx, in, wanted, existing, &state, &out)
 		out.Popular = s.addTitleInfo(ctx, out.Popular)
 	} else {
-		matching, err := s.discoverShelfLibrary(ctx, all, in)
+		matching, options, err := s.discoverShelfLibrary(ctx, all, in)
 		if err != nil {
 			return out, err
 		}
+		total := len(matching)
+		out.Total = &total
 		if in.Cursor == "" {
+			out.Options = options
 			for _, item := range matching {
 				state.IDs = append(state.IDs, item.SeriesID)
 			}
@@ -232,18 +253,12 @@ func discoverContains(values []string, value string) bool {
 	return slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), value) })
 }
 
-func (s *Server) discoverShelfLibrary(ctx context.Context, all []reading.SeriesInfo, in DiscoverShelfInput) ([]DiscoverLibraryItem, error) {
-	linked := map[int64]bool{}
-	if in.Source != "" {
-		mid, sid, _ := catalogs.ParseKey(in.Source)
-		var links []model.SeriesSource
-		if err := s.app.DB.NewSelect().Model(&links).Column("series_id").Where("module_id = ? AND source_id = ?", mid, sid).Scan(ctx); err != nil {
-			return nil, err
-		}
-		for _, link := range links {
-			linked[link.SeriesID] = true
-		}
+func (s *Server) discoverShelfLibrary(ctx context.Context, all []reading.SeriesInfo, in DiscoverShelfInput) ([]DiscoverLibraryItem, *DiscoverShelfOptions, error) {
+	facts, sources, err := s.discoverFacts(ctx, all)
+	if err != nil {
+		return nil, nil, err
 	}
+	rules, words := discoverQuery(discoverShelfFields, in.Query)
 	// Recommendation affinity uses the same root/language scope as Discover,
 	// before the additional result filters narrow the candidates.
 	scoped := []reading.SeriesInfo{}
@@ -256,13 +271,14 @@ func (s *Server) discoverShelfLibrary(ctx context.Context, all []reading.SeriesI
 		}
 		scoped = append(scoped, info)
 	}
+	scores := s.libraryScores(ctx)
 	candidates := []discoverCandidate{}
 	if in.Shelf == "recommendations" {
-		candidates = discoverRecommendations(scoped, s.follows(ctx))
+		candidates = discoverRecommendations(scoped, s.follows(ctx), scores)
 	} else {
 		for _, info := range scoped {
 			if info.Books > 0 {
-				item := discoverLibraryItem(info)
+				item := discoverLibraryItem(info, scores)
 				item.Reason = "recent-update"
 				candidates = append(candidates, discoverCandidate{item: item, added: info.Series.AddedAt})
 			}
@@ -272,46 +288,30 @@ func (s *Server) discoverShelfLibrary(ctx context.Context, all []reading.SeriesI
 	for _, info := range scoped {
 		infoByID[info.Series.ID] = info.Series
 	}
+	titles := make([]model.Series, 0, len(candidates))
+	for _, c := range candidates {
+		titles = append(titles, infoByID[c.item.SeriesID])
+	}
+	options := facts.options(titles, sources)
 	candidates = slices.DeleteFunc(candidates, func(c discoverCandidate) bool {
 		ser := infoByID[c.item.SeriesID]
 		return in.InLibrary == "false" || (in.Genre != "" && !discoverContains(ser.Metadata.Genres, in.Genre)) ||
 			(in.Tag != "" && !discoverContains(ser.Metadata.Tags, in.Tag)) || (in.TagID > 0 && !slices.Contains(ser.Tags, in.TagID)) ||
 			(in.Format != "" && !strings.EqualFold(ser.Metadata.Format, in.Format)) || (in.Status != "" && ser.Status != in.Status) ||
-			(in.Source != "" && !linked[ser.ID])
+			(in.Source != "" && !slices.Contains(facts.sources[ser.ID], in.Source)) || !discoverNamed(ser, words) ||
+			slices.ContainsFunc(rules, func(r listquery.Rule) bool {
+				return !r.Match(discoverShelfFields[r.Key].Kind, facts.value(r.Key, ser, c.item))
+			})
 	})
-	sort.Slice(candidates, func(i, j int) bool {
-		a, b := candidates[i], candidates[j]
-		switch in.Sort {
-		case "recommended":
-			if a.score != b.score {
-				return a.score > b.score
-			}
-			if !a.added.Equal(b.added) {
-				return a.added.After(b.added)
-			}
-		case "recently-updated":
-			if !a.item.ChangedAt.Equal(b.item.ChangedAt) {
-				return a.item.ChangedAt.After(b.item.ChangedAt)
-			}
-		case "newest":
-			if !a.added.Equal(b.added) {
-				return a.added.After(b.added)
-			}
-		}
-		at, bt := strings.ToLower(a.item.Title), strings.ToLower(b.item.Title)
-		if at != bt {
-			return at < bt
-		}
-		return a.item.SeriesID < b.item.SeriesID
-	})
+	slices.SortFunc(candidates, discoverOrder(in.Sort, in.Order))
 	out := make([]DiscoverLibraryItem, 0, len(candidates))
 	for _, c := range candidates {
 		out = append(out, c.item)
 	}
-	return out, nil
+	return out, options, nil
 }
 
-func (s *Server) discoverPopularPage(ctx context.Context, in DiscoverShelfInput, existing map[string]int64, state *discoverShelfCursor, out *DiscoverShelfPage) {
+func (s *Server) discoverPopularPage(ctx context.Context, in DiscoverShelfInput, wanted popularRules, existing map[string]int64, state *discoverShelfCursor, out *DiscoverShelfPage) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	fetches := 0
@@ -363,7 +363,7 @@ func (s *Server) discoverPopularPage(ctx context.Context, in DiscoverShelfInput,
 			}
 			state.Seen[key] = true
 			id := existing[key]
-			if (in.InLibrary == "true" && id == 0) || (in.InLibrary == "false" && id != 0) {
+			if (in.InLibrary == "true" && id == 0) || (in.InLibrary == "false" && id != 0) || !wanted.match("added", boolValue(id != 0)) {
 				continue
 			}
 			item := s.discoverSourceItem(ctx, catalog, manga, id)

@@ -37,17 +37,17 @@ export function Fold({ label, value, set, open, onOpen, large, id, children }: {
 }
 
 /** SortFold is what a phone's list is ordered by, over its filters. Pressing the chosen one again turns the order around. */
-export function SortFold({ options, now, down, usual, pick }: { options: { id: string; label: string }[]; now: string; down: boolean; /** usual: this is the list's own order */ usual?: boolean; pick: (id: string) => void }) {
+export function SortFold({ options, now, down, usual, pick }: { options: { id: string; label: string; /** fixed: it goes one way only */ fixed?: boolean }[]; now: string; down: boolean; /** usual: this is the list's own order */ usual?: boolean; pick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const Arrow = down ? ArrowDown : ArrowUp;
   const arrow = <Arrow role="img" aria-label={down ? t("Descending") : t("Ascending")} className="inline size-4 shrink-0" />;
   // the list's own order has no direction to turn
-  const turns = now !== "";
+  const turns = now !== "" && !options.find((o) => o.id === now)?.fixed;
   return (
     <Fold large id={id} label={t("Sort by")} set={!usual} open={open} onOpen={() => setOpen(!open)} value={<>{options.find((o) => o.id === now)?.label}{turns && <> {arrow}</>}</>}>
       {options.map((o) => <Chip key={o.id} size="sheet" on={o.id === now} onClick={() => pick(o.id)}><span className="inline-flex items-center gap-1.5">{o.label}{o.id === now && turns && arrow}</span></Chip>)}
-      <p className="w-full pt-1 text-xs text-muted">{t("Tap the chosen one again to turn it around.")}</p>
+      {options.some((o) => o.id && !o.fixed) && <p className="w-full pt-1 text-xs text-muted">{t("Tap the chosen one again to turn it around.")}</p>}
     </Fold>
   );
 }

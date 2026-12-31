@@ -38,6 +38,12 @@ export type ListConfig<T> = {
   pageSizes?: readonly [number, number, number];
   /** titles: titles can stand on the left, with one's rows beside them */
   titles?: boolean;
+  /** orders are what the list can also be sorted by without a column for it */
+  orders?: readonly string[];
+  /** covers: the list can show covers instead of its table, and does at first */
+  covers?: boolean;
+  /** cursor: the list only goes on from where it is, so it has no pages */
+  cursor?: boolean;
   /** param is the search text's name in the address (default "q"; "" keeps it out of the address) */
   param?: string;
 };
@@ -60,7 +66,8 @@ export function useListView<T>(config: ListConfig<T>) {
   const groupings = config.groupings ?? [];
   const groupIds = saved.group ? (saved.group === "-" ? [] : saved.group.split(",")) : (device === "phone" && config.phoneGroup) || config.group || [];
   const groups = groupIds.map((id) => groupings.find((g) => g.id === id)).filter((g): g is Grouping<T> => !!g).slice(0, maxGroups);
-  const sort = config.columns.some((c) => c.sort && c.id === (saved.sort ?? "").replace(/^-/, "")) ? saved.sort! : "";
+  const sortId = (saved.sort ?? "").replace(/^-/, "");
+  const sort = config.orders?.includes(sortId) || config.columns.some((c) => c.sort && c.id === sortId) ? saved.sort! : "";
 
   const inAddress = config.param !== "";
   const [param, setParam] = useQueryParam(config.param || "q");
@@ -104,8 +111,11 @@ export function useListView<T>(config: ListConfig<T>) {
     titlesLeft,
     setTitlesLeft: (on: boolean) => save({ titles: on ? undefined : "inside" }),
     /** endless loads more on scrolling; phones and lists with titles on the left always do */
-    endless: device === "phone" || titlesLeft || saved.scroll === "endless",
+    endless: !!config.cursor || device === "phone" || titlesLeft || saved.scroll === "endless",
     setEndless: (on: boolean) => save({ scroll: on ? "endless" : undefined }),
+    /** covers: covers stand in place of the table */
+    covers: !!config.covers && saved.view !== "table",
+    setCovers: (on: boolean) => save({ view: on ? undefined : "table" }),
     text,
     setText: inAddress ? setParam : setOwn,
     page,

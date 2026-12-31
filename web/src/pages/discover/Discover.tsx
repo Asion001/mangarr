@@ -1,12 +1,16 @@
+import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, Clock3, Compass, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, Clock3, Compass, RefreshCw, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { Cover } from "../../components/Cover";
 import { Badge, Button, EmptyState, ErrorBox, PageHeader, ButtonLink, Spinner } from "../../components/ui";
+import { TopBarActions, topBarButton } from "../../components/TopBar";
 import { useAccount } from "../../lib/account";
+import { useDocumentTitle } from "../../lib/documentTitle";
 import { relative } from "../../lib/format";
 import { useKeptPlace } from "../../lib/keptPlace";
+import { useDevice } from "../../lib/listView";
 import { edgeRow } from "../../lib/scroll";
 import { label, t } from "../../lib/i18n/core";
 import { formatName } from "../../lib/names";
@@ -17,12 +21,14 @@ import { coverScore } from "../series/LibraryCards";
 import { previewPermissions, useOpenPreview } from "../series/Preview";
 import { ScoreBadge } from "../series/Ratings";
 import { capital } from "../series/SeriesFacts";
+import { recommendationReason } from "./reasons";
+import { SourceProblems } from "./SourceProblems";
 import { useTitleInfo, type TitleInfo } from "./titleInfo";
 
 type LibraryItem = S["DiscoverLibraryItem"];
 type SourceItem = S["DiscoverSourceItem"];
 
-export function useDiscover() {
+function useDiscover() {
   return useQuery({
     queryKey: ["discover"],
     queryFn: () => unwrap(api.GET("/api/v1/discover", { params: { query: { limit: 24 } } })),
@@ -30,29 +36,24 @@ export function useDiscover() {
   });
 }
 
-function recommendationReason(item: LibraryItem) {
-  switch (item.reason) {
-    case "matches-genres":
-      return t("Based on your {genres} reading", { genres: item.matchingGenres?.map(genreName).join(" · ") || t("library") });
-    case "followed":
-      return t("You follow this series");
-    case "recently-added":
-      return t("Recently added to your library");
-    default:
-      return "";
-  }
-}
-
 function Shelf({ title, subtitle, icon, href, children }: { href: string; title: string; subtitle?: string; icon: React.ReactNode; children: React.ReactNode }) {
+  const phone = useDevice() === "phone";
   return (
-    <section className="mb-8" aria-label={title}>
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold">{icon}{title}</h2>
-          {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+    <section className={phone ? "mb-6" : "mb-8"} aria-label={title}>
+      {phone ? (
+        <Link to={href} className="mb-1 flex min-h-11 items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-base font-semibold">{title}</h2>
+          <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-accent-2">{t("See all")}<ChevronRight aria-hidden className="size-4" /></span>
+        </Link>
+      ) : (
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold">{icon}{title}</h2>
+            {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+          </div>
+          <Link to={href} className="flex shrink-0 items-center gap-1 rounded-md py-2 text-sm font-medium text-accent-2 hover:underline">{t("See all")}<ArrowRight className="size-4" /></Link>
         </div>
-        <Link to={href} className="flex shrink-0 items-center gap-1 rounded-md py-2 text-sm font-medium text-accent-2 max-sm:min-h-11 hover:underline">{t("See all")}<ArrowRight className="size-4" /></Link>
-      </div>
+      )}
       <div className={`${edgeRow} snap-x snap-mandatory gap-4 pb-3`}>{children}</div>
     </section>
   );
@@ -65,6 +66,7 @@ export function LibraryCard({ item, recommendation = false, grid = false }: { it
       <div className="relative">
         <Cover src={apiUrl(item.coverUrl)} alt={item.title} className="aspect-[2/3] w-full ring-accent/60 transition duration-200 group-hover:-translate-y-1 group-hover:ring-2" />
         {item.unread > 0 && <span className="absolute right-1.5 top-1.5"><Badge tone="cover">{item.unread} {t("unread")}</Badge></span>}
+        {item.score ? <ScoreBadge score={item.score} className={`absolute bottom-1.5 left-1.5 ${coverScore}`} /> : null}
       </div>
       <div className="mt-2 line-clamp-2 text-sm font-medium leading-tight group-hover:text-accent-2">{item.title}</div>
       <div className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-muted">{detail}</div>
@@ -103,6 +105,19 @@ export function SourceCard({ item, info, preview, grid = false }: { item: Source
 }
 
 function Spotlight({ item }: { item: LibraryItem }) {
+  if (useDevice() === "phone") {
+    return (
+      <section className="mb-4 flex gap-3.5 rounded-xl border border-border bg-panel p-3.5">
+        <Cover src={apiUrl(item.coverUrl)} alt={item.title} className="aspect-[2/3] w-23 shrink-0 self-start" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-accent-2">{recommendationReason(item) || t("Recently updated")}</p>
+          <h2 className="mt-0.5 line-clamp-2 text-lg font-semibold leading-6">{item.title}</h2>
+          {item.description && <p className="mt-1 line-clamp-3 text-sm text-fg/80">{item.description}</p>}
+          <ButtonLink to={`/series/${item.seriesId}`} variant="primary" className="mt-2 h-11!" icon={<BookOpen className="size-4" />}>{t("Open series")}</ButtonLink>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="relative mb-8 min-h-72 overflow-hidden rounded-xl border border-border bg-panel">
       <img src={apiUrl(item.coverUrl)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-xl" />
@@ -137,6 +152,8 @@ function DiscoverSkeleton() {
 }
 
 export function DiscoverPage() {
+  useDocumentTitle(t("Discover"));
+  const phone = useDevice() === "phone";
   const query = useDiscover();
   const { can } = useAccount();
   const data = query.data;
@@ -149,11 +166,18 @@ export function DiscoverPage() {
   const empty = data && data.recommendations.length === 0 && data.updates.length === 0 && data.popular.length === 0;
   return (
     <div ref={box}>
-      <PageHeader
-        title={t("Discover")}
-        subtitle={data ? t("Updated {when}", { when: relative(data.generatedAt) }) : t("Recommendations, library updates and popular titles in one place.")}
-        actions={<Button size="sm" loading={query.isFetching} icon={<RefreshCw className="size-4" />} onClick={() => void query.refetch()}>{t("Refresh")}</Button>}
-      />
+      {phone ? (
+        <>
+          <h1 className="sr-only">{t("Discover")}</h1>
+          <TopBarActions><button type="button" aria-label={t("Refresh")} disabled={query.isFetching} onClick={() => void query.refetch()} className={topBarButton}><RefreshCw className={clsx("size-5", query.isFetching && "animate-spin")} /></button></TopBarActions>
+        </>
+      ) : (
+        <PageHeader
+          title={t("Discover")}
+          subtitle={data ? t("Updated {when}", { when: relative(data.generatedAt) }) : t("Recommendations, library updates and popular titles in one place.")}
+          actions={<Button size="sm" loading={query.isFetching} icon={<RefreshCw className="size-4" />} onClick={() => void query.refetch()}>{t("Refresh")}</Button>}
+        />
+      )}
       {query.isLoading && <DiscoverSkeleton />}
       {query.error && <ErrorBox error={query.error} />}
       {data && (
@@ -176,12 +200,7 @@ export function DiscoverPage() {
             </Shelf>
           )}
           {empty && <EmptyState title={t("Nothing to discover yet")} icon={<Sparkles className="size-8" />}>{t("Add series or enable source catalogs to fill this page.")}</EmptyState>}
-          {data.sourceErrors.length > 0 && (
-            <details className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">
-              <summary className="flex cursor-pointer items-center gap-2 font-medium text-warn"><TriangleAlert className="size-4" />{t("Some sources are unavailable")} · {data.sourceErrors.length}</summary>
-              <ul className="mt-2 space-y-1 pl-6 text-xs text-muted">{data.sourceErrors.map((error) => <li key={error.source}><span className="text-fg">{error.name}:</span> {error.error}</li>)}</ul>
-            </details>
-          )}
+          <SourceProblems errors={data.sourceErrors} retry={() => void query.refetch()} busy={query.isFetching} />
         </>
       )}
     </div>

@@ -43,11 +43,18 @@ test("reader Discover page combines recommendations, updates and source titles",
   await expect(page.getByRole("heading", { name: "Recently updated" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Popular from your sources" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Preview: Popular One" })).toBeVisible();
-  await expect(page.getByText("Some sources are unavailable")).toBeVisible();
+  await page.getByRole("button", { name: "1 source didn’t answer" }).click();
+  await expect(page.getByRole("dialog", { name: "1 source didn’t answer" })).toContainText("Slow sourcetimed out");
+  await page.keyboard.press("Escape");
   for (const shelf of ["recommendations", "recently-updated", "popular"]) {
     await expect(page.locator(`a[href="/discover/${shelf}"]`)).toHaveText("See all");
   }
 });
+
+/** toEnd scrolls to the end of what is loaded. */
+const toEnd = (page: Page) => page.getByText("Loading more…").scrollIntoViewIfNeeded();
+const filters = (page: Page) => page.getByRole("button", { name: "Filters", exact: true });
+const search = (page: Page) => page.getByRole("combobox", { name: "Search" });
 
 function libraryItem(id: number, title = `Lantern Journey ${id}`) {
   return { seriesId: id, title, language: "en", status: "ongoing", books: 12, unread: 3, changedAt: "2026-09-19T11:00:00Z", coverUrl: "", genres: ["Adventure"], matchingGenres: ["Adventure"], reason: "matches-genres" };
@@ -67,77 +74,112 @@ test("shelves follow empty continuation pages and stop at the end", async ({ pag
   });
   await page.goto("/discover/popular");
   await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 0", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Load more", exact: true }).scrollIntoViewIfNeeded();
-  await expect(page.getByText("You’ve reached the end of this shelf.")).toBeVisible();
+  await toEnd(page);
+  await expect(page.getByRole("status").filter({ hasText: /^37 titles$/ })).toBeVisible();
   // StrictMode can cancel and replay the first request; continuation requests must not repeat.
   expect(cursors.filter(Boolean)).toEqual(["empty", "last"]);
   await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 99", exact: true })).toBeVisible();
 });
 
-test("filters and sort survive reload, Back and a return to the shelf", async ({ page }) => {
+test("filters, sort and view are the shared ones and come back on the next visit", async ({ page }) => {
   await mockDiscover(page);
   const queries: URLSearchParams[] = [];
   await page.route("**/api/v1/discover/recommendations?**", async (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    queries.push(params);
-    await route.fulfill({ json: { library: [libraryItem(1)], popular: [], sourceErrors: [] } });
+    queries.push(new URL(route.request().url()).searchParams);
+    await route.fulfill({ json: { library: [{ ...libraryItem(1), score: 8.1, format: "manga", year: 2019 }], popular: [], sourceErrors: [], total: 1, options: { languages: ["en", "uk"], genres: ["Adventure", "Drama"], sources: [], libraries: [], tags: [] } } });
   });
   await page.goto("/discover/recommendations");
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await page.getByRole("textbox", { name: "Genre", exact: true }).fill("Adventure");
-  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("uk");
-  await page.screenshot({ path: test.info().outputPath("discover-filters-desktop.png") });
-  await page.getByRole("combobox", { name: "Format", exact: true }).selectOption("manhwa");
-  await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page).toHaveURL(/genre=Adventure/);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Filters/ })).toHaveText("Filters3");
-  await page.getByRole("combobox", { name: "Sort by" }).selectOption("title");
-  await expect(page).toHaveURL(/sort=title/);
-  await page.reload();
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await expect(page.getByRole("textbox", { name: "Genre", exact: true })).toHaveValue("Adventure");
+  await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1" })).toContainText("8.1");
+  await filters(page).click();
+  const panel = page.getByRole("complementary", { name: "Filters" });
+  await panel.getByRole("button", { name: /^Status/ }).click();
+  await panel.getByRole("button", { name: "Completed", exact: true }).click();
+  await expect(search(page)).toHaveValue("status=completed");
+  await expect.poll(() => queries.at(-1)!.get("q")).toBe("status=completed");
+  // the only library and source are no choice
+  await expect(panel.getByRole("button", { name: /^Source/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sort: Recommended" }).click();
+  const by = page.getByRole("dialog", { name: "Sort by" }).getByRole("group", { name: "Sort by" });
+  await by.getByRole("button", { name: "Title" }).click();
+  await expect.poll(() => queries.at(-1)!.get("sort")).toBe("title");
+  await by.getByRole("button", { name: "Title" }).click();
+  await expect.poll(() => queries.at(-1)!.get("order")).toBe("desc");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
-  await page.getByRole("combobox", { name: "Sort by" }).selectOption("newest");
-  await page.goBack();
-  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
+  await expect(page.getByRole("button", { name: "Sort: Title, Descending" })).toBeVisible();
+
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("dialog", { name: "View" }).getByText("Table", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("link", { name: "Lantern Journey 1" })).toHaveAttribute("href", "/series/1");
+  await expect(table).toContainText("Based on your Adventure reading");
+
+  await search(page).fill("status=completed lantern");
+  await expect.poll(() => queries.at(-1)!.get("q")).toBe("status=completed lantern");
   await page.getByRole("link", { name: "Back to Discover" }).click();
   await page.locator('a[href="/discover/recommendations"]').click();
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await expect(page.getByRole("textbox", { name: "Genre", exact: true })).toHaveValue("Adventure");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
-  expect(queries.some((params) => params.get("lang") === "uk" && params.get("format") === "manhwa" && params.get("genre") === "Adventure")).toBe(true);
+  // the filters stay, the words don't
+  await expect(search(page)).toHaveValue("status=completed");
+  await expect(page.getByRole("button", { name: "Sort: Title, Descending" })).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
   expect(queries.every((params) => !params.has("cursor"))).toBe(true);
-  // An explicit shared URL must not inherit the receiver's remembered filters.
-  await page.goto("/discover/recommendations?sort=newest");
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await expect(page.getByRole("textbox", { name: "Genre", exact: true })).toHaveValue("");
+  // an address with its own search doesn't get the remembered filters
+  await page.goto("/discover/recommendations?q=genre%3DDrama");
+  await expect(search(page)).toHaveValue("genre=Drama");
 });
 
-test("popular strips unsupported URL filters and offers only supported controls on mobile", async ({ page }, testInfo) => {
+test("popular on a phone: older links, only its own filters, and rows that open", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDiscover(page);
+  let last = new URLSearchParams();
+  await page.route("**/api/v1/discover/popular?**", async (route) => {
+    last = new URL(route.request().url()).searchParams;
+    expect(last.get("sort")).toBe("popularity");
+    await route.fulfill({ json: { library: [], popular: [sourceItem(1), sourceItem(2, 9), sourceItem(3), sourceItem(4)], sourceErrors: [], options: { languages: ["en", "uk"], genres: [], sources: ["Cloud Catalog", "Other"], libraries: [], tags: [] } } });
+  });
+  await page.goto("/discover/popular?genre=Adventure&format=manga&lang=en&inLibrary=false&sort=title");
+  await expect(search(page)).toHaveValue("language=en added=no");
+  await expect.poll(() => last.get("q")).toBe("language=en added=no");
+  await expect(page.getByRole("link", { name: "Open series: Cloudbound Ledger 2" })).toHaveAttribute("href", "/series/9");
+  await page.screenshot({ path: testInfo.outputPath("discover-popular-phone-grid.png") });
+  await filters(page).click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  await expect(sheet.getByRole("button", { name: /^Genre/ })).toHaveCount(0);
+  await sheet.getByRole("button", { name: /^Sort by/ }).click();
+  for (const name of ["Popularity", "Recently updated"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Title", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("discover-popular-phone-filters.png") });
+  await sheet.getByRole("button", { name: "Show 4 titles" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Show as a table" }).click();
+  const list = page.locator("main");
+  await expect(list.getByRole("link", { name: /Cloudbound Ledger 2/ })).toHaveAttribute("href", "/series/9");
+  await page.route("**/api/v1/previews", (route) => route.fulfill({ json: { seriesId: 55, created: true, inLibrary: false } }));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await list.getByRole("button", { name: /Cloudbound Ledger 3/ }).click();
+  await expect(page).toHaveURL(/\/series\/55$/);
+});
+
+test("words look through the popular titles loaded so far", async ({ page }) => {
+  await mockDiscover(page);
+  const asked: URLSearchParams[] = [];
   await page.route("**/api/v1/discover/popular?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
-    expect(params.has("genre")).toBe(false);
-    expect(params.has("format")).toBe(false);
-    expect(params.get("sort")).toBe("popularity");
-    await route.fulfill({ json: { library: [], popular: [sourceItem(1), sourceItem(2, 9), sourceItem(3), sourceItem(4)], sourceErrors: [] } });
+    asked.push(params);
+    const from = Number(params.get("cursor") ?? 0);
+    await route.fulfill({ json: { library: [], popular: Array.from({ length: 36 }, (_, i) => sourceItem(from + i)), sourceErrors: [], nextCursor: String(from + 36) } });
   });
-  await page.goto("/discover/popular?genre=Adventure&format=manga&sort=title");
-  await expect(page.getByRole("heading", { name: "Popular from your sources" })).toBeVisible();
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await expect(page.getByRole("textbox", { name: "Genre", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Format", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Sort by" }).locator("option")).toHaveText(["Popularity", "Recently updated"]);
-  await expect(page.getByRole("link", { name: "Open series: Cloudbound Ledger 2" })).toHaveAttribute("href", "/series/9");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(await page.locator("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("discover-popular-phone-filters.png") });
-  await page.keyboard.press("Escape");
-  await page.screenshot({ path: testInfo.outputPath("discover-popular-phone-grid.png") });
+  await page.goto("/discover/popular");
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 0", exact: true })).toBeVisible();
+  await search(page).fill("ledger 40");
+  await expect(page.getByText("No matching titles", { exact: true })).toBeVisible();
+  await expect(page.getByText("Only the 36 titles loaded so far are searched.")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked.some((params) => params.has("cursor") || params.has("q"))).toBe(false);
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 40", exact: true })).toBeVisible();
+  await expect(page.getByText("1 title so far").first()).toBeVisible();
 });
 
 test("an expired cursor keeps cards visible and restarts without the cursor", async ({ page }) => {
@@ -160,7 +202,7 @@ test("an expired cursor keeps cards visible and restarts without the cursor", as
   await page.getByRole("button", { name: "Restart browsing" }).click();
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 2" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1" })).toHaveCount(0);
-  await expect(page.getByText("You’ve reached the end of this shelf.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restart browsing" })).toHaveCount(0);
   expect(firstPages).toBeGreaterThanOrEqual(2);
   expect(continuations).toBe(1);
 });
@@ -188,8 +230,8 @@ test("initial and continuation failures retry, and source warnings preserve resu
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   failContinuation = false;
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("You’ve reached the end of this shelf.")).toBeVisible();
-  await expect(page.getByText("Some sources are unavailable")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^2 titles$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "1 source didn’t answer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 2" })).toBeVisible();
   expect(cursors.filter(Boolean)).toEqual(["next", "next"]);
 });
@@ -216,34 +258,31 @@ test("changing filters after paging replaces the grid and starts without a curso
   await page.route("**/api/v1/discover/recommendations?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(params);
-    const filtered = params.get("status") === "completed";
+    const filtered = params.get("q") === "status=completed";
     const next = params.has("cursor");
     await route.fulfill({ json: { library: [libraryItem(filtered ? 3 : next ? 2 : 1)], popular: [], sourceErrors: [], nextCursor: !filtered && !next ? "next" : undefined } });
   });
   await page.goto("/discover/recommendations");
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 2" })).toBeVisible();
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("completed");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await search(page).fill("status=completed");
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 3" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 2" })).toHaveCount(0);
-  expect(requests.filter((params) => params.has("status")).every((params) => !params.has("cursor"))).toBe(true);
+  expect(requests.filter((params) => params.has("q")).every((params) => !params.has("cursor"))).toBe(true);
 });
 
-test("empty library shelves can clear filters on a phone while keeping their sort", async ({ page }) => {
+test("empty library shelves can clear filters on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDiscover(page);
   await page.route("**/api/v1/discover/recently-updated?**", async (route) => {
-    const empty = new URL(route.request().url()).searchParams.get("status") === "completed";
+    const empty = new URL(route.request().url()).searchParams.get("q") === "status=completed";
     await route.fulfill({ json: { library: empty ? [] : [libraryItem(1)], popular: [], sourceErrors: [] } });
   });
-  await page.goto("/discover/recently-updated?status=completed&sort=title");
+  await page.goto("/discover/recently-updated?status=completed");
   await expect(page.getByText("No matching titles", { exact: true })).toBeVisible();
   expect(await page.locator("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.getByRole("button", { name: "Clear filters" }).last().click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
   await expect(page).not.toHaveURL(/status/);
 });
 
@@ -262,7 +301,7 @@ test("a phone's browser tab loads more of a shelf only when you scroll to its en
   // the page scrolls here, not main: the old observer took main as its root and fetched every page
   await page.waitForTimeout(1000);
   expect(cursors.filter(Boolean)).toEqual([]);
-  await page.getByRole("button", { name: "Load more", exact: true }).scrollIntoViewIfNeeded();
+  await toEnd(page);
   await expect(page.getByRole("button", { name: "Preview: Cloudbound Ledger 36", exact: true })).toBeAttached();
   await page.waitForTimeout(500);
   expect(cursors.filter(Boolean)).toEqual(["36"]);

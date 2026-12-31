@@ -1,10 +1,12 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Columns3, GripVertical, Layers } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns3, GripVertical, Layers, LayoutGrid, List } from "lucide-react";
 import { t } from "../../lib/i18n/core";
 import { maxGroups, type ListView } from "../../lib/listView";
 import { Button, Segmented, Sheet, sheetRow, Switch, TextButton } from "../ui";
+import { Panel } from "../Panel";
 import { Popover } from "../Popover";
+import type { RowAction } from "./actions";
 import { SortFold } from "./filters";
 
 type Item = { id: string; label: string; note?: string };
@@ -172,7 +174,7 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
           </div>
           {/* the columns scroll above these when there are many */}
           <div className="sticky bottom-0 border-t border-border bg-panel">
-            {!view.titlesLeft && <div className="px-3.5 pt-3"><PageChoices view={view} label={t("Rows on a page")} /></div>}
+            {!view.titlesLeft && !view.config.cursor && <div className="px-3.5 pt-3"><PageChoices view={view} label={t("Rows on a page")} /></div>}
             <div className="flex items-center gap-3 px-3.5 py-2.5">
               <TextButton className="text-xs" onClick={view.resetColumns}>{t("Reset to default")}</TextButton>
               <span className="flex-1" />
@@ -184,6 +186,65 @@ export function HeaderMenus<T>({ view, className }: { view: ListView<T>; classNa
     </span>
   );
 }
+
+const barButton = "inline-flex h-10 min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-panel-2 px-3 text-sm font-medium hover:bg-border [&>svg]:size-4 [&>svg]:shrink-0";
+
+export type SortOption = { id: string; label: string; /** fixed: it goes one way only */ fixed?: boolean };
+
+/** SortChoices are the orders of a list as rows; pressing the chosen one turns it around. */
+export function SortChoices({ options, now, down, pick, className }: { options: readonly SortOption[]; now: string; down: boolean; pick: (id: string) => void; className?: string }) {
+  const Arrow = down ? ArrowDown : ArrowUp;
+  return (
+    <div role="group" aria-label={t("Sort by")} className={clsx("flex flex-col", className)}>
+      {options.map((o) => {
+        const on = o.id === now;
+        return <button key={o.id} type="button" aria-pressed={on} onClick={() => pick(o.id)} className={clsx("inline-flex h-8.5 shrink-0 items-center justify-between rounded-md px-2.5 text-sm hover:bg-panel-2", on && "bg-panel-2")}>{o.label}{on && !o.fixed && <Arrow role="img" aria-label={down ? t("Descending") : t("Ascending")} className="size-4 text-accent-2" />}</button>;
+      })}
+      {options.some((o) => !o.fixed) && <p className="w-full px-2.5 pt-2 text-xs text-muted">{t("Press the chosen one again to turn it around.")}</p>}
+    </div>
+  );
+}
+
+/** SortButton stands beside a list's search and says what it is sorted by; children are what its menu holds instead of only the orders. */
+export function SortButton({ options, now, down, pick, text, title, width = "w-60", children }: { options: readonly SortOption[]; now: string; down: boolean; pick: (id: string) => void; /** text says the order when its label doesn't say enough */ text?: string; title?: string; width?: string; children?: (choices: ReactNode) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const chosen = options.find((o) => o.id === now);
+  const Arrow = down || chosen?.fixed ? ArrowDown : ArrowUp;
+  const says = text ?? chosen?.label ?? "";
+  const choices = <SortChoices options={options} now={now} down={down} pick={pick} className={children && "w-48 shrink-0"} />;
+  return (
+    <div ref={ref} className="relative flex min-w-0">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${t("Sort")}: ${says}${chosen?.fixed ? "" : `, ${down ? t("Descending") : t("Ascending")}`}`} title={t("Sort")} onClick={() => setOpen(!open)} className={clsx(barButton, "shrink!")}>
+        <Arrow aria-hidden />
+        <span className="truncate">{says}</span>
+      </button>
+      {open && <Panel title={title ?? t("Sort by")} anchor={ref} onClose={() => setOpen(false)} className={clsx(width, "p-2")}>{children ? children(choices) : choices}</Panel>}
+    </div>
+  );
+}
+
+/** ViewMenu switches a list between covers and its table; children are more about how the covers stand. */
+export function ViewMenu({ covers, setCovers, children }: { covers: boolean; setCovers: (on: boolean) => void; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className={barButton}>{covers ? <LayoutGrid /> : <List />}{t("View")}</button>
+      {open && (
+        <Popover anchor={button} label={t("View")} onClose={() => setOpen(false)} className="w-72">
+          <div className="p-3.5"><Segmented label={t("View")} value={covers ? "covers" : "table"} onChange={(v) => setCovers(v === "covers")} options={[{ value: "covers", label: t("Covers") }, { value: "table", label: t("Table") }]} /></div>
+          {children}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/** viewAction is the same switch in a phone's menu. */
+export const viewAction = (covers: boolean, setCovers: (on: boolean) => void): RowAction => covers
+  ? { label: t("Show as a table"), icon: <List className="size-4" />, run: () => setCovers(false) }
+  : { label: t("Show as covers"), icon: <LayoutGrid className="size-4" />, run: () => setCovers(true) };
 
 /** ViewSort is a list's order as the first row of a phone's filters. */
 export function ViewSort<T>({ view }: { view: ListView<T> }) {

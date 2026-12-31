@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
-import { CheckSquare, Inbox, Layers, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, X } from "lucide-react";
+import { CheckSquare, Inbox, Layers, Plus, RefreshCw, X } from "lucide-react";
 import { api, apiUrl, unwrap, type Series } from "../../api/client";
 import { useProfiles, usePushCommand, useRootFolders, useSeriesPages, useSeriesSearch } from "../../api/queries";
-import { MoreMenu, SheetActions, type RowAction } from "../../components/list/actions";
+import { MoreMenu, type RowAction } from "../../components/list/actions";
 import { DataList, firstNames, SelectionBar, Sentinel } from "../../components/list/DataList";
-import { TopBarActions } from "../../components/TopBar";
+import { TopBarMenu } from "../../components/TopBar";
 import { FilterPanel, SearchBar } from "../../components/list/filters";
-import { GroupChoices, GroupSheet, PageChoices } from "../../components/list/settings";
-import { Popover } from "../../components/Popover";
-import { Button, ButtonLink, EmptyState, ErrorBox, Segmented, Sheet } from "../../components/ui";
+import { GroupChoices, GroupSheet, PageChoices, viewAction, ViewMenu } from "../../components/list/settings";
+import { Button, ButtonLink, EmptyState, ErrorBox } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, languageName } from "../../lib/format";
@@ -67,6 +66,7 @@ export function SeriesIndex() {
     saveOption({ libraryView: v });
   };
   const table = mode === "table";
+  const setCovers = (on: boolean) => chooseMode(on ? "posters" : "table");
   const library = (id: number) => { const r = roots?.find((x) => x.id === id); return r?.name || r?.path || t("Removed library"); };
   const usual = viewSort((sorts as readonly string[]).includes(ui.librarySort ?? "") ? (ui.librarySort as Sort) : "title", "");
   const own = useListView<Series>({
@@ -257,9 +257,7 @@ export function SeriesIndex() {
       /* private mode */
     }
   };
-  const [sheet, setSheet] = useState<"" | "menu" | "group">("");
-  const [viewOpen, setViewOpen] = useState(false);
-  const viewButton = useRef<HTMLButtonElement>(null);
+  const [grouping, setGrouping] = useState(false);
 
   const total = data?.total ?? 0;
   const countText = total === 1 ? t("1 title") : t("{count} titles", { count: total });
@@ -269,14 +267,12 @@ export function SeriesIndex() {
     : requester ? { label: t("Request a title"), icon: <Inbox className="size-4" />, to: words ? `/requests?tab=ask&q=${encodeURIComponent(words)}` : "/requests?tab=ask", primary: true } : undefined;
   const select: RowAction = { label: selecting ? t("Stop selecting") : t("Select"), icon: <CheckSquare className="size-4" />, run: () => (selecting ? stopSelecting() : setSelecting(true)) };
   const check: RowAction = { label: t("Check now"), icon: <RefreshCw className="size-4" />, run: () => push.mutate({ name: "RefreshSources", label: t("Checking sources for new chapters") }) };
-  const views = [{ id: "posters", label: t("Covers"), icon: <LayoutGrid className="size-4" /> }, { id: "table", label: t("Table"), icon: <List className="size-4" /> }] as const;
   const phoneMenu: RowAction[] = [
     ...(add ? [add] : []),
-    ...(table ? [] : [{ label: t("Group by"), icon: <Layers />, run: () => setSheet("group") }]), // a table's menu has its own
-    ...views.filter((v) => v.id !== mode).map((v) => ({ label: v.id === "table" ? t("Show as a table") : t("Show as covers"), icon: v.icon, run: () => chooseMode(v.id) })),
+    ...(table ? [] : [{ label: t("Group by"), icon: <Layers />, run: () => setGrouping(true) }]), // a table's menu has its own
+    viewAction(!table, setCovers),
     ...(manage ? (table ? [check] : [select, check]) : []),
   ];
-  const round = "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg max-sm:size-11";
 
   const cardActions = selecting && selected.size > 0
     ? massEdit.actions([...selected.keys()], (gone) => setSelected((cur) => new Map([...cur].filter(([id]) => !gone.includes(id)))))
@@ -299,16 +295,10 @@ export function SeriesIndex() {
   const sortMenu = !phone && <SortMenu {...sorting} />;
   // how the library looks, in one place; a table's own headings hold its columns and grouping
   const viewMenu = (
-    <>
-      <button ref={viewButton} type="button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(!viewOpen)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-panel-2 px-3 text-sm font-medium hover:bg-border [&>svg]:size-4">{views.find((v) => v.id === mode)?.icon}{t("View")}</button>
-      {viewOpen && (
-        <Popover anchor={viewButton} label={t("View")} onClose={() => setViewOpen(false)} className="w-72">
-          <div className="p-3.5"><Segmented label={t("View")} value={mode} onChange={chooseMode} options={views.map((v) => ({ value: v.id, label: v.label }))} /></div>
-          {!table && <div className="border-t border-border px-3.5 pb-3 pt-3"><GroupChoices view={own} /></div>}
-          {!table && <div className="border-t border-border p-3.5"><PageChoices view={own} label={t("Titles on a page")} /></div>}
-        </Popover>
-      )}
-    </>
+    <ViewMenu covers={!table} setCovers={setCovers}>
+      {!table && <div className="border-t border-border px-3.5 pb-3 pt-3"><GroupChoices view={own} /></div>}
+      {!table && <div className="border-t border-border p-3.5"><PageChoices view={own} label={t("Titles on a page")} /></div>}
+    </ViewMenu>
   );
   const moreItems: RowAction[] = [...(manage ? (table ? [check] : [select, check]) : []), ...(add ? [add] : [])];
   const barEnd = <>{sortMenu}{viewMenu}{moreItems.length > 0 && <MoreMenu items={moreItems} />}</>;
@@ -394,15 +384,10 @@ export function SeriesIndex() {
       ) : (
         <div className="mb-4 flex items-center gap-2 max-sm:gap-1.5">
           {searchBar}
-          {phone ? phoneMenu.length > 0 && (
-            <TopBarActions><button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button></TopBarActions>
-          ) : (
-            barEnd
-          )}
+          {phone ? <TopBarMenu title={t("Series")} actions={phoneMenu} /> : barEnd}
         </div>
       )}
-      {sheet === "menu" && <Sheet title={t("Series")} onClose={() => setSheet("")}><SheetActions actions={phoneMenu} done={() => setSheet("")} /></Sheet>}
-      {sheet === "group" && <GroupSheet view={own} onClose={() => setSheet("")} />}
+      {grouping && <GroupSheet view={own} onClose={() => setGrouping(false)} />}
       <div className="flex items-start gap-5">
         <div className="min-w-0 flex-1">
           {(minVotes || selecting) && (
