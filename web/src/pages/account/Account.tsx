@@ -1,38 +1,39 @@
-import { t as tr, t, label } from "../../lib/i18n/core";
+import { getLocale, t as tr, t, label } from "../../lib/i18n/core";
 import { useUIPreferences } from "../../lib/uiPreferences";
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useParams } from "react-router";
+import { useState, type FormEvent, type ReactNode } from "react";
+import clsx from "clsx";
+import { Link, Navigate, useLocation, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, KeyRound, Link2, LogOut, Monitor, Smartphone, Unlink } from "lucide-react";
-import { useOfflineReady } from "../../components/OnDevice";
-import { useSavedChapters } from "../../lib/offline/store";
+import { Bell, ChevronDown, ChevronRight, Copy, Download, KeyRound, Languages, Link2, LogOut, Monitor, Shield, SlidersHorizontal, Smartphone, Unlink } from "lucide-react";
+import { SectionTabs } from "../../components/Layout";
 import { api, apiUrl, unwrap } from "../../api/client";
 import { DynamicForm, defaultsOf } from "../../components/DynamicForm";
-import { Badge, Button, ButtonLink, Card, Confirm, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch, Tabs } from "../../components/ui";
-import { appAddress, appTabs, DevicesCard, Guide, type App } from "../settings/ReadingApps";
-import { useAccount } from "../../lib/account";
+import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, PageHeader, Select, Switch } from "../../components/ui";
+import { appAddress, DevicesCard, Guide, type App } from "../settings/ReadingApps";
+import { useAccount, useAccountPages, useLogout } from "../../lib/account";
+import { useMedia } from "../../lib/media";
 import { useAuthStatus } from "../../api/queries";
 import { AccentPicker, StartPageOptions } from "../../components/AccentPicker";
-import { bytes, relative } from "../../lib/format";
+import { languageName, relative } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { ReadingStatsCard } from "./ReadingStats";
 import { MessengerCard } from "./MessengerCard";
 import { MyLanguagesCard } from "./MyLanguages";
 import { YourDataCard } from "./YourDataCard";
 import { ReadingListsCard } from "./ReadingListsCard";
-import { ProgressSyncPanel } from "../settings/ProgressSync";
 
-const permLabel: Record<string, string> = {
-  "library.manage": "Manage the library",
-  "library.add": "Add titles",
-  "library.edit": "Edit titles",
-  "library.delete": "Delete titles and files",
-  "queue.manage": "Manage the queue",
-  "requests.manage": "Handle requests",
-  "requests.create": "Request titles",
-  "activity.view": "See downloads and processing",
-  apps: "Reading apps",
-  download: "Download files",
+/** permission is what a permission lets you do, after "You can". */
+const permission: Record<string, () => string> = {
+  "library.manage": () => t("manage the library"),
+  "library.add": () => t("add titles"),
+  "library.edit": () => t("edit titles"),
+  "library.delete": () => t("delete titles and files"),
+  "queue.manage": () => t("manage the queue"),
+  "requests.manage": () => t("handle requests"),
+  "requests.create": () => t("request titles"),
+  "activity.view": () => t("see downloads and processing"),
+  apps: () => t("use reading apps"),
+  download: () => t("download files"),
 };
 
 /** browser names a session's device from its user agent. */
@@ -43,81 +44,135 @@ function browser(ua: string) {
   return os ? `${b} on ${os}` : b;
 }
 
-/** AccountPage is My account; its sections are the tabs above it (see Layout). */
+/**
+ * AccountPage is My account. A computer has its pages as tabs under the
+ * heading; a phone lists them on Profile, and each has Back to there.
+ */
 export function AccountPage() {
-  const { account, name, can, isAdmin } = useAccount();
+  const { account, can } = useAccount();
+  const pages = useAccountPages();
+  const wide = useMedia("(min-width: 768px)");
   const { section = "" } = useParams();
-  const { hash, search } = useLocation();
+  const { hash, search, pathname } = useLocation();
   const user = account?.kind === "user";
   // older links pointed at the notifications card on one long page
   if (!section && (hash === "#notifications" || /[?&](linked|messenger_error)=/.test(search))) return <Navigate to={`/account/notifications${search}`} replace />;
-  if (account && section && !(user || (section === "apps" && can("apps")))) return <Navigate to="/account" replace />;
-  if (section) {
-    return (
-      <>
-        <PageHeader title={t("My account")} docTitle={t("My account")} />
-        <div className="flex flex-col gap-6">
-          {section === "languages" && <MyLanguagesCard />}
-          {section === "notifications" && <MessengerCard />}
-          {section === "apps" && <>
-            {user && <LibraryAccountsCard />}
-            {can("apps") && <ReadingAppsCard />}
-          </>}
-          {section === "security" && <>
-            {!account?.ssoOnly && <PasswordCard username={account?.username ?? ""} />}
-            <SessionsCard />
-          </>}
-        </div>
-      </>
-    );
-  }
+  const here = pages.find((p) => p.to === pathname.replace(/\/+$/, ""));
+  if (account && !here) return <Navigate to="/account" replace />;
+  const name = section && here ? label(here.label) : t("My account");
   return (
     <>
-      <PageHeader title={t("My account")} subtitle={
-          account?.kind === "user" ? t("Signed in as {name}", { name: account.username }) : account?.kind === "anonymous" ? tr("Logins are turned off (MANGARR_AUTH_DISABLED)") : tr("Signed in with the API key")
-        } />
-      <div className="flex flex-col gap-6">
-        <InterfaceCard />
-        {user && <Card title={name}>
-          <div className="flex flex-col gap-2 text-sm">
-            <div>{t("Group") + " "}<Badge tone="info">{account?.group || "—"}</Badge>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted">{t("You can:")}</span>
-              {/* an administrator has every permission: one badge says it */}
-              {isAdmin ? <Badge>{t("Everything")}</Badge> : <>
-                {t("read the library")}{(account?.permissions ?? []).map((p) => <Badge key={p}>{label(permLabel[p] ?? p)}</Badge>)}
-              </>}
-            </div>
-          </div>
-        </Card>}
-        <ReadingStatsCard />
-        <ReadingListsCard />
-        <YourDataCard />
-        <OnDeviceCard />
+      {/* a phone's top bar already names the page */}
+      <div className="max-md:sr-only [&>div]:md:mb-3"><PageHeader title={wide ? t("My account") : name} docTitle={name} /></div>
+      {wide && pages.length > 1 && <SectionTabs label={t("My account")} items={pages} />}
+      <div className="flex flex-col gap-4 md:gap-5">
+        {!section && <>
+          <WhoCard />
+          {!wide && <PageRows pages={pages} />}
+          <ReadingStatsCard />
+          <ReadingListsCard />
+          {!wide && <LogoutButton />}
+        </>}
+        {section === "preferences" && <PreferencesCards />}
+        {section === "languages" && <>
+          {user && <MyLanguagesCard />}
+          <ChapterListsCard />
+        </>}
+        {section === "notifications" && <MessengerCard />}
+        {section === "apps" && <>
+          {can("apps") && <ReadingAppsCards />}
+          {user && <LibraryAccountsCard />}
+        </>}
+        {section === "data" && <YourDataCard />}
+        {section === "security" && account && <>
+          {!account.ssoOnly && <PasswordCard username={account.username ?? ""} />}
+          <SessionsCard />
+        </>}
       </div>
     </>
   );
 }
 
-/** OnDeviceCard points at the chapters saved in this browser. */
-function OnDeviceCard() {
-  const ready = useOfflineReady();
-  const saved = Object.values(useSavedChapters());
-  if (!ready && saved.length === 0) return null;
-  const size = saved.reduce((n, c) => n + c.bytes, 0);
+/** WhoCard is whose account this is and what it may do. */
+function WhoCard() {
+  const { account, name, isAdmin } = useAccount();
+  if (!account) return null;
+  if (account.kind !== "user") {
+    return <p className="text-sm text-muted">{account.kind === "anonymous" ? t("Logins are turned off (MANGARR_AUTH_DISABLED)") : t("Signed in with the API key")}</p>;
+  }
+  const things = [t("read the library"), ...(account.permissions ?? []).map((p) => permission[p]?.() ?? p)];
+  const locale = getLocale();
+  const list = new Intl.ListFormat(locale === "en" ? "en-GB" : locale).format(things);
   return (
-    <Card title={t("On this device")} actions={<ButtonLink to="/on-device" size="sm" icon={<Smartphone className="size-3.5" />}>{t("Open")}</ButtonLink>}>
-      <p className="text-sm text-muted">
-        {saved.length ? `${t("{count} chapters", { count: saved.length })} · ${bytes(size)}` : t("Nothing saved yet. The reader saves the next chapters as you read; you can also save chapters from a title's chapter list.")}
-      </p>
-    </Card>
+    <div className="flex items-center gap-4">
+      <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-white md:size-16">{[...name][0]?.toUpperCase()}</span>
+      <div className="min-w-0">
+        <h2 className="truncate text-xl font-semibold">{name}</h2>
+        <p className="mt-0.5 text-sm text-muted">
+          {account.group && t("{group} group.", { group: account.group }) + " "}
+          {isAdmin ? t("You can do everything.") : t("You can {things}.", { things: list })}
+        </p>
+      </div>
+    </div>
   );
 }
 
-function ReadingAppsCard() {
+const pageIcons: Record<string, ReactNode> = {
+  "/account/preferences": <SlidersHorizontal />,
+  "/account/languages": <Languages />,
+  "/account/notifications": <Bell />,
+  "/account/apps": <Smartphone />,
+  "/account/data": <Download />,
+  "/account/security": <Shield />,
+};
+
+/** PageRows lists the other pages of My account on a phone, each with how it is set now. */
+function PageRows({ pages }: { pages: { to: string; label: string }[] }) {
+  const { account, can } = useAccount();
+  const user = account?.kind === "user";
+  const { data: languages } = useQuery({ queryKey: ["me", "languages"], queryFn: () => unwrap(api.GET("/api/v1/me/languages")), enabled: user });
+  const { data: messenger } = useQuery({ queryKey: ["me-messenger"], queryFn: () => unwrap(api.GET("/api/v1/me/messenger")), enabled: user });
+  const { data: devices } = useQuery({ queryKey: ["reading", "keys", false], queryFn: () => unwrap(api.GET("/api/v1/reading/keys", { params: { query: { all: false } } })), enabled: can("apps") });
+  const { data: sessions } = useQuery({ queryKey: ["me", "sessions"], queryFn: () => unwrap(api.GET("/api/v1/me/sessions")), enabled: user });
+  const modes = { off: t("Off"), instant: t("Instant"), daily_digest: t("Daily digest"), instant_and_digest: t("Instant and a daily digest") };
+  const counted = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  // a page whose answer isn't here yet just has its name
+  const now: Record<string, string | undefined> = {
+    "/account/preferences": t("Language, theme, start page"),
+    "/account/languages": !user ? undefined : languages?.perLibrary ? t("Per library") : languages?.languages && (languages.languages.map(languageName).join(", ") || t("Every language")),
+    "/account/notifications": messenger?.links && (messenger.links.length ? [...messenger.links.map((l) => (l.kind === "discord" ? "Discord" : "Telegram")), modes[messenger.mode].toLocaleLowerCase(getLocale())].join(", ") : t("Not linked")),
+    "/account/apps": Array.isArray(devices) ? counted(devices.length, t("1 device"), t("{count} devices", { count: devices.length })) : undefined,
+    "/account/data": t("Export or bring your library"),
+    "/account/security": Array.isArray(sessions) ? [!account?.ssoOnly && t("Password"), counted(sessions.length, t("1 browser"), t("{count} browsers", { count: sessions.length })).toLocaleLowerCase(getLocale())].filter(Boolean).join(", ") : undefined,
+  };
+  return (
+    <nav aria-label={t("My account")} className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-panel">
+      {pages.filter((p) => pageIcons[p.to]).map((p) => (
+        <Link key={p.to} to={p.to} className="flex min-h-15 items-center gap-3.5 px-3.5 py-2 active:bg-panel-2">
+          <span className="shrink-0 text-muted [&>svg]:size-5">{pageIcons[p.to]}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-medium leading-snug">{label(p.label)}</span>
+            {now[p.to] && <span className="block truncate text-sm text-muted">{now[p.to]}</span>}
+          </span>
+          <ChevronRight className="size-4.5 shrink-0 text-muted" />
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** LogoutButton ends a phone's Profile; with logins turned off there is nothing to log out of. */
+function LogoutButton() {
+  const { data: status } = useAuthStatus();
+  const logout = useLogout();
+  if (!status || status.authDisabled) return null;
+  return <Button className="min-h-11 w-full justify-center" icon={<LogOut className="size-4" />} onClick={logout}>{t("Log out")}</Button>;
+}
+
+/** ReadingAppsCards: your devices, then how to connect another app. */
+function ReadingAppsCards() {
   const { data: st, error } = useQuery({ queryKey: ["reading", "status"], queryFn: () => unwrap(api.GET("/api/v1/reading/status")) });
-  const [app, setApp] = useState<App>("mihon");
+  const [app, setApp] = useState<App | null>(null);
   const [exporting, setExporting] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
@@ -159,34 +214,65 @@ function ReadingAppsCard() {
       setExporting(false);
     }
   };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success(tr("Address copied"));
+    } catch {
+      toast.error(tr("Couldn't copy: select the address and copy it by hand"));
+    }
+  };
   return (
     <>
-      <Card title={t("Reading apps")}>
-        <p className="mb-3 text-sm text-muted">{t("Read in Mihon, KMReader, Paperback or KOReader: they connect as your account and sync your progress.")}</p>
-        <Tabs
-          tabs={appTabs}
-          value={app}
-          onChange={setApp}
-        />
-        <div className="mt-4 text-sm">
-          <Guide app={app} address={address} />
+      <DevicesCard />
+      <Card title={t("Connect an app")}>
+        <p className="mb-3 text-sm text-muted">{t("Pick your app to see its steps.")}</p>
+        <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md bg-panel-2 px-3 py-2.5 text-sm">
+          <span className="text-muted max-sm:flex-1">{t("Server address")}</span>
+          <code className="min-w-0 flex-1 break-all max-sm:order-last max-sm:basis-full">{address}</code>
+          <Button size="sm" icon={<Copy className="size-3.5" />} onClick={copy}>{t("Copy")}</Button>
         </div>
+        <div className="grid grid-cols-2 gap-2 md:gap-3 lg:grid-cols-4">
+          {apps.map((a) => (
+            <button
+              key={a.value}
+              type="button"
+              aria-expanded={app === a.value}
+              onClick={() => setApp(app === a.value ? null : a.value)}
+              className={clsx("flex min-h-12 items-center gap-2 rounded-md border px-3.5 py-1.5 text-left text-sm", app === a.value ? "border-accent bg-accent/10" : "border-border hover:bg-panel-2")}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{a.name}</span>
+                <span className="block text-xs text-muted">{a.on()}</span>
+              </span>
+              {app === a.value ? <ChevronDown className="size-4 shrink-0 text-muted" /> : <ChevronRight className="size-4 shrink-0 text-muted" />}
+            </button>
+          ))}
+        </div>
+        {app && (
+          <section aria-label={apps.find((a) => a.value === app)?.name} className="mt-4 text-sm">
+            <Guide app={app} address={address} />
+          </section>
+        )}
         {app === "mihon" && (
           <div className="mt-5 rounded-lg border border-border bg-panel-2 p-4">
             <h3 className="text-sm font-medium">{t("Set up Mihon from a backup")}</h3>
-            <p className="mt-1 text-sm text-muted">{t("Download your visible library and current progress with this server address already configured. The file contains a new device key; revoke that device below if the file is lost or replaced.")}</p>
+            <p className="mt-1 text-sm text-muted">{t("Download your visible library and current progress with this server address already configured. The file contains a new device key; revoke that device above if the file is lost or replaced.")}</p>
             <Button className="mt-3" icon={<Download className="size-4" />} loading={exporting} onClick={exportMihon}>{t("Download Mihon setup backup")}</Button>
             <p className="mt-2 text-xs text-muted">{t("Install the Komga extension, then restore this file in Mihon under More → Backup and restore. Select library entries and source settings during restore.")}</p>
           </div>
         )}
-        <div className="mt-4">
-          <ProgressSyncPanel />
-        </div>
       </Card>
-      <DevicesCard />
     </>
   );
 }
+
+const apps: { value: App; name: string; on: () => string }[] = [
+  { value: "mihon", name: "Mihon", on: () => "Android" },
+  { value: "kmreader", name: "KMReader", on: () => "iPhone, iPad" },
+  { value: "paperback", name: "Paperback", on: () => "iPhone, iPad" },
+  { value: "koreader", name: "KOReader", on: () => t("E-readers") },
+];
 
 function PasswordCard({ username }: { username: string }) {
   const qc = useQueryClient();
@@ -347,7 +433,7 @@ function LibraryAccountsCard() {
   };
   return (
     <Card title={t("Library servers")}>
-      <p className="mb-3 text-sm text-muted">{t("Read in Komga or Kavita with your own account? Link it and your progress there syncs with mangarr (and the other way).")}</p>
+      <p className="mb-3 text-sm text-muted">{t("Read in Komga or Kavita with your own account, and your progress syncs both ways.")}</p>
       <div className="flex flex-col gap-2">
         {servers.map((srv) => (
           <div key={srv.moduleId} className="rounded-md bg-panel-2 px-3 py-2 text-sm">
@@ -410,57 +496,84 @@ function LibraryAccountsCard() {
   );
 }
 
-function InterfaceCard() {
-  const {preferences,save,saving,error} = useUIPreferences();
-  const toast=useToast();
+/** useOptions is the account's interface options and a way to save some of them. */
+function useOptions() {
+  const { preferences, save, saving, error } = useUIPreferences();
+  const toast = useToast();
+  const put = (change: Parameters<typeof save>[0]) => void save(change).catch((e) => toast.fromError(e));
+  const options = preferences.options ?? {};
+  return { preferences, options, put, set: (o: Partial<typeof options>) => put({ options: o }), saving, failed: error ? <div role="alert"><ErrorBox error={t("Could not save preferences")} /></div> : null };
+}
+
+function PreferencesCards() {
+  const { preferences, options: o, put, set, saving, failed } = useOptions();
   const { data: status } = useAuthStatus();
-  const o = preferences.options ?? {};
-  const set = (options: Partial<typeof o>) => void save({ options }).catch((e) => toast.fromError(e));
   const serverTheme = { dark: t("Dark"), light: t("Light"), system: t("Follow system") }[status?.appearance?.theme ?? "dark"];
-  // sidebar items you can hide (Series and your account always stay)
+  // pages you can hide from the menu (Series and your account always stay)
   const hideable = [{ to: "/discover", label: t("Discover") }, { to: "/updates", label: t("Updates") }, { to: "/requests", label: t("Requests") }];
   const hidden = o.hiddenNav ?? [];
   return (
-    <Card title={t("Interface")}>
-      <div className="flex flex-col gap-5">
-        <div className="grid gap-4 md:grid-cols-3">
-          <Field label={t("Interface language")}>
-            <Select disabled={saving} value={preferences.locale} onChange={(e) => { void save({ locale: e.target.value as typeof preferences.locale }).catch((e) => toast.fromError(e)); }}>
-              <option value="auto">{t("Automatic")}</option><option value="en">English</option><option value="ru">Русский</option><option value="uk">Українська</option>
-            </Select>
-          </Field>
-          <Field label={t("Theme")}>
-            <Select value={o.theme ?? ""} onChange={(e) => set({ theme: e.target.value as typeof o.theme })}>
-              <option value="">{t("Server's ({theme})", { theme: serverTheme })}</option>
-              <option value="dark">{t("Dark")}</option>
-              <option value="light">{t("Light")}</option>
-              <option value="system">{t("Follow system")}</option>
-            </Select>
-          </Field>
-          <Field label={t("Start page")}>
-            <Select value={o.startPage ?? ""} onChange={(e) => set({ startPage: e.target.value as typeof o.startPage })}>
-              <option value="">{t("Server's default")}</option>
-              <StartPageOptions />
-            </Select>
+    <>
+      <p className="text-sm text-muted">{t("Saved to your account as you change them, so they follow you to other devices.")}</p>
+      {failed}
+      <Card title={t("Look")}>
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label={t("Interface language")}>
+              <Select disabled={saving} value={preferences.locale} onChange={(e) => put({ locale: e.target.value as typeof preferences.locale })}>
+                <option value="auto">{t("Automatic")}</option><option value="en">English</option><option value="ru">Русский</option><option value="uk">Українська</option>
+              </Select>
+            </Field>
+            <Field label={t("Theme")}>
+              <Select value={o.theme ?? ""} onChange={(e) => set({ theme: e.target.value as typeof o.theme })}>
+                <option value="">{t("Server's ({theme})", { theme: serverTheme })}</option>
+                <option value="dark">{t("Dark")}</option>
+                <option value="light">{t("Light")}</option>
+                <option value="system">{t("Follow system")}</option>
+              </Select>
+            </Field>
+          </div>
+          <Field label={t("Accent colour")}>
+            <AccentPicker value={o.accent ?? ""} onChange={(accent) => set({ accent })} defaultLabel={t("Server's")} />
           </Field>
         </div>
-        <Field label={t("Accent colour")}>
-          <AccentPicker value={o.accent ?? ""} onChange={(accent) => set({ accent })} defaultLabel={t("Server's")} />
+      </Card>
+      <Card title={t("Navigation")}>
+        <Field label={t("Start page")}>
+          <Select value={o.startPage ?? ""} onChange={(e) => set({ startPage: e.target.value as typeof o.startPage })}>
+            <option value="">{t("Server's default")}</option>
+            <StartPageOptions />
+          </Select>
         </Field>
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">{t("Sidebar")}</span>
-          {hideable.map((item) => (
-            <Switch key={item.to} checked={!hidden.includes(item.to)} onChange={(on) => set({ hiddenNav: on ? hidden.filter((x) => x !== item.to) : [...hidden, item.to] })} label={item.label} />
-          ))}
-          <Switch checked={!!o.sidebarCollapsed} onChange={(v) => { try { localStorage.removeItem("mangarr:nav-collapsed"); } catch { /* private mode */ } set({ sidebarCollapsed: v }); }} label={t("Start collapsed")} />
-          <p className="text-sm text-muted">{t("Saved to your account, so it follows you to other devices.")}</p>
+        <h3 className="mb-1 mt-4 text-[13px] font-semibold text-muted">{t("Pages in the menu")}</h3>
+        {hideable.map((item) => (
+          <Switch row key={item.to} checked={!hidden.includes(item.to)} onChange={(on) => set({ hiddenNav: on ? hidden.filter((x) => x !== item.to) : [...hidden, item.to] })} label={item.label} />
+        ))}
+        {/* a phone has no sidebar to collapse */}
+        <div className="mt-3 max-md:hidden">
+          <Switch row checked={!!o.sidebarCollapsed} onChange={(v) => { try { localStorage.removeItem("mangarr:nav-collapsed"); } catch { /* private mode */ } set({ sidebarCollapsed: v }); }} label={t("Start with the sidebar collapsed")} />
         </div>
-        <div>
-          <Switch disabled={saving} checked={o.otherLanguageChapters ?? true} onChange={(v) => set({ otherLanguageChapters: v })} label={t("Show chapters from other languages")} />
-          <p className="mt-1 text-sm text-muted">{t("When a title has several language editions, chapters only another edition has appear in the list with a language tag.")}</p>
-        </div>
-        {error ? <div role="alert"><ErrorBox error={t("Could not save preferences")} /></div> : null}
-      </div>
+      </Card>
+    </>
+  );
+}
+
+/** ChapterListsCard is whether chapters of other language editions show in a title's list. */
+function ChapterListsCard() {
+  const { options: o, set, saving, failed } = useOptions();
+  return (
+    <Card title={t("In chapter lists")}>
+      <Switch
+        row
+        disabled={saving}
+        checked={o.otherLanguageChapters ?? true}
+        onChange={(v) => set({ otherLanguageChapters: v })}
+        label={<span className="min-w-0 flex-1">
+          <span className="block">{t("Show chapters from other languages")}</span>
+          <span className="block text-[13px] text-muted">{t("Chapters only another edition has appear with a language tag.")}</span>
+        </span>}
+      />
+      {failed}
     </Card>
   );
 }

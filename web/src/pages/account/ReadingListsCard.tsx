@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, unwrap } from "../../api/client";
 import { Button, Card, Confirm, ErrorBox, IconButton, Input } from "../../components/ui";
+import { MoreMenu } from "../../components/list/actions";
 import { useToast } from "../../lib/toast";
 import { readingListName, readingStatusName, useReadingLists, type ReadingList, type ReadingStatus } from "../../lib/readingLists";
 
@@ -31,13 +32,14 @@ export function ReadingListsCard() {
   };
   if (error) return <Card title={t("Your lists")}><ErrorBox error={error} /></Card>;
   if (!data?.lists) return null;
+  const empty = [...data.statuses, ...data.lists].every((l) => !l.count);
   const link = (key: string) => `/?list=${encodeURIComponent(key)}`;
   return (
-    <Card title={t("Your lists")} actions={!adding && <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => { setAdding(true); setEditing(null); setName(""); }}>{t("New list…")}</Button>}>
+    <Card title={t("Your lists")} actions={!adding && <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => { setAdding(true); setEditing(null); setName(""); }}>{t("New list")}</Button>}>
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex flex-wrap gap-2">
           {data.statuses.map((s) => (
-            <Link key={s.status} to={link(s.status)} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-panel px-3 py-1 hover:border-accent-2 max-sm:min-h-11 max-sm:px-3.5">
+            <Link key={s.status} to={link(s.status)} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-panel px-3 py-1 hover:border-accent-2 max-sm:min-h-[34px] max-sm:text-[13px]">
               {readingStatusName(s.status as ReadingStatus)} <span className="text-muted">{s.count}</span>
             </Link>
           ))}
@@ -56,11 +58,13 @@ export function ReadingListsCard() {
                   <Link to={link(String(l.id))} className="flex min-h-10 min-w-0 flex-1 items-center hover:text-accent-2"><span className="truncate">{readingListName(l)}</span></Link>
                   <span className="text-muted">{l.count}</span>
                   {l.kind !== "favorites" && (
-                    <>
-                      <IconButton title={t("Rename")} onClick={() => { setEditing(l.id); setName(l.name); setAdding(false); }}><Pencil className="size-4" /></IconButton>
-                      <IconButton title={t("Delete")} onClick={() => setDeleting(l)}><Trash2 className="size-4" /></IconButton>
-                    </>
+                    <MoreMenu label={t("Actions for {name}", { name: l.name })} items={[
+                      { label: t("Rename"), icon: <Pencil />, run: () => { setEditing(l.id); setName(l.name); setAdding(false); } },
+                      { label: t("Delete"), icon: <Trash2 />, danger: true, run: () => setDeleting(l) },
+                    ]} />
                   )}
+                  {/* keeps the counts in one column */}
+                  {l.kind === "favorites" && <span aria-hidden className="w-8" />}
                 </>
               )}
             </li>
@@ -73,7 +77,7 @@ export function ReadingListsCard() {
             <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(false)}>{t("Cancel")}</Button>
           </form>
         )}
-        <p className="text-xs text-muted">{t("Put a title in a status or a list from its page. Lists brought in from another app or site land here too.")}</p>
+        {empty && <p className="text-xs text-muted">{t("Put a title in a status or a list from its page. Lists brought in from another app or site land here too.")}</p>}
       </div>
       <Confirm
         open={!!deleting}

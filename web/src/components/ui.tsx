@@ -197,6 +197,7 @@ export function Switch({
   label,
   disabled,
   env,
+  row,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
@@ -204,10 +205,12 @@ export function Switch({
   disabled?: boolean;
   /** Environment variable that pins this value (renders it locked). */
   env?: string;
+  /** row fills the line: the label at its start, the switch at its end. */
+  row?: boolean;
 }) {
   disabled = disabled || !!env;
   return (
-    <label className={clsx("inline-flex cursor-pointer select-none items-center gap-2 text-sm", disabled && "opacity-50")}>
+    <label className={clsx("cursor-pointer select-none items-center text-sm", row ? "flex min-h-11 w-full flex-row-reverse justify-between gap-4" : "inline-flex gap-2", disabled && "opacity-50")}>
       <button
         type="button"
         role="switch"

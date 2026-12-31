@@ -246,7 +246,7 @@ download. Progress syncs both ways.
    Publish it, e.g. `"25601:25600"` when Komga already uses 25600 on the
    host, and set *Address apps should use* to the address the apps reach.
 2. **Add device** for each app (here, or by each person under **My account →
-   Apps & servers → Reading apps**). Each one gets its own API key, so you can see
+   Apps & servers**). Each one gets its own API key, so you can see
    what every device synced and revoke one without the others. Apps that only
    ask for a username and password (Paperback) take any username with the
    key as the password.
@@ -259,14 +259,14 @@ download. Progress syncs both ways.
 | Paperback (iPhone, iPad) | Komga extension: address, any username and a device key as the password (or your mangarr login) | Finished chapters, through its Komga tracker |
 | KOReader | Add the `/opds` catalog; set its sync server to the mangarr address | Page progress through mangarr's KOReader sync server |
 
-For Mihon there is a shortcut: **My account → Apps & servers → Reading apps → Set up Mihon
+For Mihon there is a shortcut: **My account → Apps & servers → Mihon → Set up Mihon
 from a backup** downloads a backup that restores your library with the
 extension already configured. See [Reading in Mihon](mihon.md).
 
 Each device key belongs to the account that made it, so everyone's progress
 stays their own; keys made before accounts existed (and the API key) use the
 first administrator's progress. What every device reports is logged under
-My account → Apps & servers → *Devices & sync* (administrators see anyone's in Settings →
+My account → Apps & servers → *Progress reports*, in the menu of *Your devices* (administrators see anyone's in Settings →
 Users & groups), next to what Komga and Kavita report. mangarr passes every change on to
 the library servers, so Komga's own web reader stays up to date too. It
 never lowers progress, except when you mark a chapter unread in an app.
@@ -292,7 +292,7 @@ or Kavita. They then only see downloaded chapters:
 
 **KOReader directly from mangarr.** Enable **Settings → Reading apps → Allow
 Komga apps to connect** (the same listener serves OPDS and the Komga API), then
-add `http://<mangarr-host>:25600/opds` as a catalog in KOReader (the same steps are under **My account → Apps & servers → Reading apps → KOReader**). Sign in with
+add `http://<mangarr-host>:25600/opds` as a catalog in KOReader (the same steps are under **My account → Apps & servers → KOReader**). Sign in with
 your mangarr username and a reading-app device key. The catalog shows only the
 libraries and series your account can access. Open a chapter to download its
 CBZ; AVIF and JPEG XL pages are converted to JPEG for the downloaded copy.
@@ -364,13 +364,13 @@ devices and their own notifications. The library itself is shared.
    land there, and deleting the account deletes it (My account → *Your data*
    exports it first). On a series page an
    administrator sees how far everyone got; others see only themselves.
-5. **Sessions**: My account lists where you're signed in, and signs other
+5. **Sessions**: My account → *Security* lists where you're signed in, and signs other
    sessions out. Changing a password, disabling an account or *Sign out
    everywhere* ends its sessions at once.
 6. **Login protection**: 10 failed attempts for the same name or address
    (30 from one address) lock signing in there for 15 minutes; it covers the
    web login, invite links and the Komga API.
-7. **Language and mode**: My account → *Interface* picks the UI language
+7. **Language and mode**: My account → *Preferences* picks the UI language
    (English, Russian or Ukrainian; *Automatic* follows the browser). People who
    may change the library start in **reading mode**, which hides the editing
    controls; the switch at the bottom of the sidebar turns on **editing
@@ -378,7 +378,7 @@ devices and their own notifications. The library itself is shared.
 8. **Your data**: My account → *Your data* → **Export my data** downloads a
    file with your own progress (down to the page), reading history and time,
    followed titles, and reader and interface settings; nothing of other users,
-   no password and no library files. **Import a file…** on another mangarr
+   no password and no library files. *From another mangarr* in the same place on the other
    server matches each title to that library (by source, then AniList/MAL id,
    then name) and shows the result first; titles it doesn't have are listed,
    and a match can be changed or skipped. Progress that is already further
@@ -512,7 +512,7 @@ Searching, adding titles, downloads and settings still need the server.
 Every account has a **status** per title (Reading, Planned, Completed, On hold,
 Dropped), the built-in **Favorites** and lists of its own: the bookmark button
 next to *Follow* on a title page sets them, the library's *List* filter shows
-them, and My account → *Your lists* renames or deletes them. They belong to
+them, and My account → *Profile* renames or deletes them. They belong to
 the title, so its language editions share them. Importing from a site account
 or an app backup fills them in (§14).
 
@@ -1211,7 +1211,7 @@ page count is known (when it's downloaded).
 ### Users bringing their own library
 
 Every signed-in user can do the same for themselves under **My account → Your
-data → Bring my library**, from an app backup or a site account. The review
+data → Bring your library here**, from an app backup or a site account. The review
 shows which titles are on this server: those get the user's progress (and a
 follow) at once, never lowering progress that's further along. Titles that
 aren't here can be ticked to **ask for them**: together they go to the

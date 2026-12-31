@@ -1,8 +1,8 @@
 import { label, t as tr, t } from "../../lib/i18n/core";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, Upload } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import clsx from "clsx";
 import { api, apiUrl, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -29,6 +29,11 @@ export function YourDataCard() {
   // from names the app or site an export was read from (not another server)
   const [from, setFrom] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const read = (d: Export, name: string) => {
+    setError(null);
+    setFrom(name);
+    setData(d);
+  };
   const open = async (f: File) => {
     setError(null);
     try {
@@ -43,49 +48,54 @@ export function YourDataCard() {
     }
   };
   return (
-    <Card title={t("Your data")}>
-      <div className="flex flex-col gap-3 text-sm">
-        <p className="text-muted">{t("Take your reading with you to another mangarr server, or bring it here from one. Only your own data: nothing from other users, no password and no library files.")}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-            <div className="font-medium">{t("Export")}</div>
-            <ul className="list-disc pl-5 text-muted">
-              <li>{sum ? t("Progress in {count} titles, down to the page", { count: n(sum.titles) }) : t("Progress, down to the page")}</li>
-              <li>{sum ? t("Reading history ({count} entries) and reading time", { count: n(sum.history) }) : t("Reading history and reading time")}</li>
-              <li>{sum ? t("{count} followed titles", { count: n(sum.follows) }) : t("Followed titles")}</li>
-              <li>{t("Reader and interface settings")}</li>
-            </ul>
-            <DownloadLink href={apiUrl("api/v1/me/data")} variant="primary" className="self-start">{t("Export my data")}</DownloadLink>
-          </div>
-          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-            <div className="font-medium">{t("Import")}</div>
-            <p className="text-muted">{t("Upload a file exported from another server. You'll see which titles match this library before anything changes. Progress that's already further here is kept.")}</p>
-            <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && void open(e.target.files[0])} />
-            <Button className="self-start" icon={<Upload className="size-4" />} onClick={() => file.current?.click()}>{t("Import a file…")}</Button>
-          </div>
+    <div className="flex flex-col gap-4 text-sm">
+      <Card title={t("Bring your library here")}>
+        <p className="mb-3 text-muted">{t("You see what matches this library before anything changes. Progress that is already further here is kept, and missing titles can be requested.")}</p>
+        <div className="grid gap-3 md:auto-cols-fr md:grid-flow-col">
+          <FromApp onRead={read} />
+          <FromSite onRead={read} />
+          <Box title={t("From another mangarr")} text={t("A file exported on another server.")}>
+            <input ref={file} type="file" aria-label={t("A file exported on another server.")} accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && void open(e.target.files[0])} />
+            <Button icon={<Upload className="size-4" />} onClick={() => file.current?.click()}>{t("Choose a file")}</Button>
+          </Box>
         </div>
-        <BringLibrary onRead={(d, name) => (setFrom(name), setData(d))} />
-        {error ? <ErrorBox error={error} /> : null}
-      </div>
+        {error ? <div className="mt-3"><ErrorBox error={error} /></div> : null}
+      </Card>
+      <Card title={t("Take your data with you")}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-[1_1_18rem] text-muted">
+            {sum
+              ? t("Progress in {titles} titles, {history} history entries, {follows} followed titles, your lists and settings. No password and no library files.", { titles: n(sum.titles), history: n(sum.history), follows: n(sum.follows) })
+              : t("Your progress, reading history, followed titles, lists and settings. No password and no library files.")}
+          </p>
+          <DownloadLink href={apiUrl("api/v1/me/data")} variant="primary">{t("Export my data")}</DownloadLink>
+        </div>
+      </Card>
       {data && <ImportReview data={data} from={from} onClose={() => setData(null)} />}
-    </Card>
+    </div>
+  );
+}
+
+/** Box is one way to bring a library: what it takes, then its button. */
+function Box({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col items-start gap-2 rounded-md border border-border p-3.5">
+      <h3 className="font-semibold">{title}</h3>
+      <p className="flex-1 text-muted">{text}</p>
+      {children}
+    </section>
   );
 }
 
 type Filter = "all" | "title" | "missing";
 
-/** BringLibrary reads another app's backup or a manga site account as the user's own data. */
-function BringLibrary({ onRead }: { onRead: (d: Export, from: string) => void }) {
+type OnRead = (d: Export, from: string) => void;
+
+/** FromApp reads another app's backup as the user's own data. */
+function FromApp({ onRead }: { onRead: OnRead }) {
   const toast = useToast();
   const file = useRef<HTMLInputElement>(null);
-  const sources = useQuery({ queryKey: ["me", "data", "accounts"], queryFn: () => unwrap(api.GET("/api/v1/me/data/accounts")) });
-  const list = Array.isArray(sources.data) ? sources.data : [];
-  const [picked, setPicked] = useState("");
-  const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reading, setReading] = useState(false);
-  const key = (a: (typeof list)[number]) => `${a.moduleId}:${a.sourceId}`;
-  const site = list.find((a) => key(a) === picked) ?? list[0];
   const backup = async (f: File) => {
     setBusy(true);
     try {
@@ -102,12 +112,37 @@ function BringLibrary({ onRead }: { onRead: (d: Export, from: string) => void })
       if (file.current) file.current.value = "";
     }
   };
+  return (
+    <Box title={t("From an app")} text={t("A backup from Mihon, Tachiyomi, Suwayomi or Aidoku.")}>
+      <input ref={file} type="file" hidden accept=".tachibk,.gz,.proto,.aib,.json,.plist" onChange={(e) => e.target.files?.[0] && void backup(e.target.files[0])} />
+      <Button loading={busy} icon={<Upload className="size-4" />} onClick={() => file.current?.click()}>{t("Choose a backup")}</Button>
+    </Box>
+  );
+}
+
+/** FromSite reads a manga site account as the user's own data; servers without such a site leave it out. */
+function FromSite({ onRead }: { onRead: OnRead }) {
+  const toast = useToast();
+  const form = useId();
+  const sources = useQuery({ queryKey: ["me", "data", "accounts"], queryFn: () => unwrap(api.GET("/api/v1/me/data/accounts")) });
+  const list = Array.isArray(sources.data) ? sources.data : [];
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [value, setValue] = useState("");
+  const [reading, setReading] = useState(false);
+  const key = (a: (typeof list)[number]) => `${a.moduleId}:${a.sourceId}`;
+  const site = list.find((a) => key(a) === picked) ?? list[0];
+  if (!site) return null;
+  const close = () => {
+    setOpen(false);
+    setValue("");
+  };
   const account = async () => {
-    if (!site || !value.trim()) return;
+    if (!value.trim()) return;
     setReading(true);
     try {
       const d = await unwrap(api.POST("/api/v1/me/data/from-account", { body: { moduleId: site.moduleId, sourceId: site.sourceId, token: value.trim() } }));
-      setValue("");
+      close();
       onRead(d, tr("{site} account", { site: site.name }));
     } catch (e) {
       toast.fromError(e, tr("Couldn't read the account"));
@@ -116,19 +151,21 @@ function BringLibrary({ onRead }: { onRead: (d: Export, from: string) => void })
     }
   };
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
-      <div className="font-medium">{t("Bring my library from another app or site")}</div>
-      <p className="text-muted">{t("Titles on this server get your progress right away. The ones that aren't can be asked for: each becomes a request, and your progress is written once it's added.")}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">{t("From an app backup")}</div>
-          <p className="text-xs text-muted">{t("Mihon, Tachiyomi and forks, Suwayomi:") + " "}<code>.tachibk</code> / <code>.proto.gz</code>{". Aidoku: "}<code>.aib</code></p>
-          <input ref={file} type="file" hidden accept=".tachibk,.gz,.proto,.aib,.json,.plist" onChange={(e) => e.target.files?.[0] && void backup(e.target.files[0])} />
-          <Button className="self-start" loading={busy} icon={<FileUp className="size-4" />} onClick={() => file.current?.click()}>{t("Choose a backup…")}</Button>
-        </div>
-        {site && (
-          <form className="flex flex-col gap-2" onSubmit={(e) => (e.preventDefault(), void account())}>
-            <div className="text-xs font-medium uppercase tracking-wide text-muted">{t("From a site account")}</div>
+    <Box title={t("From a site")} text={t("Your lists and progress from a site account. Your token is used once and not saved.")}>
+      <Button icon={<ChevronRight className="size-4" />} onClick={() => setOpen(true)}>{t("Choose a site")}</Button>
+      {open && (
+        <Modal
+          open
+          onClose={close}
+          title={t("From a site account")}
+          footer={
+            <>
+              <Button onClick={close}>{t("Cancel")}</Button>
+              <Button variant="primary" type="submit" form={form} loading={reading} disabled={!value.trim()}>{t("Read my lists")}</Button>
+            </>
+          }
+        >
+          <form id={form} className="flex flex-col gap-3" onSubmit={(e) => (e.preventDefault(), void account())}>
             <Field label={t("Site")}>
               <Select value={key(site)} onChange={(e) => (setPicked(e.target.value), setValue(""))}>
                 {list.map((a) => (
@@ -140,7 +177,7 @@ function BringLibrary({ onRead }: { onRead: (d: Export, from: string) => void })
               {site.secret ? <SecretInput value={value} onChange={setValue} /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}
             </Field>
             {site.steps.length > 0 && (
-              <details className="text-xs text-muted">
+              <details className="text-sm text-muted">
                 <summary className="cursor-pointer font-medium text-fg">{t("How to find it")}</summary>
                 <ol className="mt-1 list-decimal space-y-0.5 pl-5">
                   {site.steps.map((step) => (
@@ -149,11 +186,10 @@ function BringLibrary({ onRead }: { onRead: (d: Export, from: string) => void })
                 </ol>
               </details>
             )}
-            <Button type="submit" className="self-start" loading={reading} disabled={!value.trim()}>{t("Read my lists")}</Button>
           </form>
-        )}
-      </div>
-    </div>
+        </Modal>
+      )}
+    </Box>
   );
 }
 

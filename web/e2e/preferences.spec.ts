@@ -5,7 +5,7 @@ test('switches languages and keeps an anonymous preference after reload',async({
     const body=p.endsWith('/auth/status')?{authenticated:true,authDisabled:true,account:{kind:'anonymous',id:0,permissions:[]}}:{};
     await route.fulfill({json:body});
   });
-  await page.goto('/account');
+  await page.goto('/account/preferences');
   await page.getByRole('combobox').first().selectOption('ru');
   await expect(page.locator('html')).toHaveAttribute('lang','ru');
   await expect(page.getByRole('heading',{name:'Мой аккаунт'})).toBeVisible();
@@ -41,7 +41,7 @@ test('saves signed-in editor mode and language without response-only fields',asy
     }
     await route.fulfill({json:{}});
   });
-  await page.goto('/account');
+  await page.goto('/account/preferences');
   await page.getByRole('group',{name:'Mode'}).getByRole('button',{name:'Manage',exact:true}).click();
   await page.getByRole('combobox').first().selectOption('ru');
   await expect.poll(()=>saves).toEqual([

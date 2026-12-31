@@ -15,6 +15,15 @@ async function mock(page: Page, account: Record<string, unknown> = {}) {
       { id: "b", userId: 1, ip: "2001:db8:1234:5678:9abc:def0:1234:5678", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) CriOS/140 Safari/604", createdAt: ago(900), lastSeenAt: ago(30), expiresAt: ago(-99) },
     ],
     "/me/messenger": { telegram: { available: true }, discord: { available: false }, links: [{ id: 1, kind: "telegram", displayName: "@sample", status: "ok", events: [], mode: "instant", userId: 1, createdAt: ago(9), updatedAt: ago(9) }], mode: "instant", events: [], allowInstant: true, digestHour: 9 },
+    "/reading/keys": [
+      { id: 1, comment: "Phone", prefix: "abc", languages: [], lastClient: "Mihon", lastUsedAt: ago(1), createdAt: ago(500) },
+      { id: 2, comment: "Tablet", prefix: "def", languages: ["en", "ja"], lastClient: "", createdAt: ago(400) },
+    ],
+    "/me/sync": {
+      devices: [{ client: "Mihon", device: "Phone", origin: "app", events: 3, kept: 0, lastSeen: ago(2), last: { id: 1, at: ago(2), origin: "app", client: "Mihon", device: "Phone", outcome: "applied", completed: true, chapter: "12", chapters: 1, page: 0, seriesId: 7, seriesTitle: "Sample series" } }],
+      keys: [],
+      events: [],
+    },
     "/reading/status": { enabled: true, listening: true, address: "127.0.0.1:25600", publicUrl: "" },
   };
   await page.route("**/api/v1/**", async (route) => {
@@ -81,7 +90,7 @@ test("unlinking a messenger asks first", async ({ page }) => {
 
 test("dragging through colours saves only the one picked", async ({ page }) => {
   const { saved } = await mock(page);
-  await page.goto("/account");
+  await page.goto("/account/preferences");
   const colour = page.getByLabel("Any colour");
   await colour.evaluate((el: HTMLInputElement) => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -97,22 +106,65 @@ test("dragging through colours saves only the one picked", async ({ page }) => {
   await expect.poll(() => saved.length).toBe(2);
 });
 
-test("an administrator's permissions are one badge", async ({ page }) => {
-  await mock(page, { group: "Admins", permissions: ["admin", "library.manage", "library.edit", "apps"] });
+test("Profile says who you are and what you may do in a sentence", async ({ page }) => {
+  await mock(page, { permissions: ["requests.create", "apps", "download"] });
   await page.goto("/account");
-  await expect(page.getByText("Everything", { exact: true })).toBeVisible();
-  await expect(page.getByText("Edit titles")).toHaveCount(0);
+  await expect(page.getByText("Users group. You can read the library, request titles, use reading apps and download files.")).toBeVisible();
+  // a computer has the other pages as tabs
+  const tabs = page.getByRole("navigation", { name: "My account" });
+  await expect(tabs.getByRole("link")).toHaveText(["Profile", "Preferences", "Languages", "Notifications", "Apps & servers", "Your data", "Security"]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
 });
 
-test("on a phone the app tabs scroll inside their card and Add device is in sight", async ({ page }) => {
+test("an administrator can do everything", async ({ page }) => {
+  await mock(page, { group: "Admins", permissions: ["admin", "library.manage", "library.edit", "apps"] });
+  await page.goto("/account");
+  await expect(page.getByText("Admins group. You can do everything.")).toBeVisible();
+});
+
+test("a phone's Profile lists the other pages with how they are set, and each goes back", async ({ page }) => {
+  await page.setViewportSize(phone);
+  await mock(page);
+  await page.goto("/account");
+  const rows = page.getByRole("navigation", { name: "My account" });
+  await expect(rows.getByRole("link")).toHaveCount(6);
+  await expect(rows.getByRole("link", { name: /Languages/ })).toContainText("English");
+  await expect(rows.getByRole("link", { name: /Notifications/ })).toContainText("Telegram, instant");
+  await expect(rows.getByRole("link", { name: /Apps & servers/ })).toContainText("2 devices");
+  await expect(rows.getByRole("link", { name: /Security/ })).toContainText("Password, 2 browsers");
+  await expect(page.getByRole("main").getByRole("button", { name: "Log out" })).toBeVisible();
+  await rows.getByRole("link", { name: /Preferences/ }).click();
+  await expect(page.getByRole("banner")).toContainText("Preferences");
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+});
+
+test("one list of devices says what each last reported", async ({ page }) => {
+  await mock(page);
+  await page.goto("/account/apps");
+  await expect(page.getByRole("row", { name: /Phone/ })).toContainText("Sample series, read ch. 12, 2 hours ago");
+  await expect(page.getByRole("row", { name: /Tablet/ })).toContainText("key not used yet");
+  await expect(page.getByRole("heading", { name: "Your devices" })).toBeVisible();
+});
+
+test("chapters from other languages are set next to the languages", async ({ page }) => {
+  const { saved } = await mock(page);
+  await page.goto("/account/languages");
+  await page.getByRole("switch", { name: /Show chapters from other languages/ }).click();
+  await expect.poll(() => saved.map((s) => s.options)).toEqual([{ otherLanguageChapters: false }]);
+});
+
+test("on a phone an app's steps open under the apps and Add device is in sight", async ({ page }) => {
   await page.setViewportSize(phone);
   await mock(page);
   await page.goto("/account/apps");
-  const last = page.getByRole("button", { name: /KOReader/ });
-  await last.click();
-  await expect(last).toHaveAttribute("aria-pressed", "true");
-  const box = (await last.boundingBox())!;
-  expect(box.x + box.width).toBeLessThanOrEqual(phone.width);
-  expect(await page.locator("main").evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
   await expect(page.getByRole("button", { name: "Add device" })).toBeVisible();
+  const app = page.getByRole("button", { name: /KOReader/ });
+  await app.click();
+  await expect(app).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("region", { name: "KOReader" })).toContainText("Keep document matching on Binary");
+  expect(await page.locator("main").evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+  await app.click();
+  await expect(page.getByRole("region", { name: "KOReader" })).toHaveCount(0);
 });

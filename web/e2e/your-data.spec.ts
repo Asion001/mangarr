@@ -37,12 +37,12 @@ async function mockAccount(page:Page) {
 
 test('imports your data after a review of what matches here',async({page})=>{
   const sent=await mockAccount(page);
-  await page.goto('/account');
-  const card=page.locator('section',{has:page.getByRole('heading',{name:'Your data',exact:true})});
-  await expect(card.getByText('Progress in 312 titles, down to the page')).toBeVisible();
+  await page.goto('/account/data');
+  const card=page.getByRole('main');
+  await expect(card.getByText(/^Progress in 312 titles, 9,406 history entries, 46 followed titles/)).toBeVisible();
   await expect(card.getByRole('link',{name:'Export my data'})).toHaveAttribute('href',/api\/v1\/me\/data$/);
 
-  await card.locator('input[type=file]').first().setInputFiles({name:'data.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+  await card.getByLabel('A file exported on another server.').setInputFiles({name:'data.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
   const dialog=page.getByRole('dialog',{name:'Import your data'});
   await expect(dialog.getByText('Exported by anna')).toBeVisible();
   await expect(dialog.getByRole('row',{name:/Dandadan/}).getByText('Not on this server')).toBeVisible();
@@ -63,9 +63,9 @@ test('imports your data after a review of what matches here',async({page})=>{
 test('a phone changes a match in the row\'s sheet',async({page},info)=>{
   await page.setViewportSize({width:390,height:844});
   await mockAccount(page);
-  await page.goto('/account');
-  const card=page.locator('section',{has:page.getByRole('heading',{name:'Your data',exact:true})});
-  await card.locator('input[type=file]').first().setInputFiles({name:'data.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+  await page.goto('/account/data');
+  const card=page.getByRole('main');
+  await card.getByLabel('A file exported on another server.').setInputFiles({name:'data.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
   const dialog=page.getByRole('dialog',{name:'Import your data'});
   const row=dialog.locator('[data-row]').filter({hasText:'Kaguya-sama'});
   await page.screenshot({path:info.outputPath('review.png')});
@@ -80,8 +80,8 @@ test('a phone changes a match in the row\'s sheet',async({page},info)=>{
 
 test('says so when the file is not an export',async({page})=>{
   await mockAccount(page);
-  await page.goto('/account');
-  const card=page.locator('section',{has:page.getByRole('heading',{name:'Your data',exact:true})});
-  await card.locator('input[type=file]').first().setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{"hello":1}')});
+  await page.goto('/account/data');
+  const card=page.getByRole('main');
+  await card.getByLabel('A file exported on another server.').setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{"hello":1}')});
   await expect(card.getByText("This isn't a mangarr data export.")).toBeVisible();
 });

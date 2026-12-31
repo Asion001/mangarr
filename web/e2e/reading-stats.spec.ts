@@ -45,13 +45,14 @@ test('shows a reader their reading time, top series and breakdowns',async({page}
   await expect(genres.getByText('Action')).toBeVisible();
   await expect(genres.getByText('2 chapters',{exact:true})).toBeVisible();
   // the rest of the page still renders beside it
-  await expect(page.getByRole('heading',{name:'Interface'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Preferences'})).toBeVisible();
 });
 
 test('formats the statistics in Ukrainian',async({page})=>{
   await mockAccount(page,route=>route.fulfill({json:populated}));
-  await page.goto('/account');
+  await page.goto('/account/preferences');
   await page.getByRole('combobox').first().selectOption('uk');
+  await page.getByRole('link',{name:'Профіль'}).click();
   const stats=card(page,'Статистика читання');
   await expect(stats.getByText('3 год 25 хв',{exact:true})).toBeVisible();
   await expect(stats.getByText('Найактивніший місяць')).toBeVisible();
@@ -83,7 +84,7 @@ test('shows loading, then an error that can be retried without blocking the page
   await page.goto('/account');
   const stats=card(page);
   await expect(stats.getByRole('status',{name:'Loading reading statistics'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Interface'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Preferences'})).toBeVisible();
   release();
   await expect(stats.getByText('Could not load reading statistics')).toBeVisible({timeout:15000});
   await stats.getByRole('button',{name:'Try again'}).click();

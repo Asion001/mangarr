@@ -30,12 +30,13 @@ async function mockAccount(page:Page) {
 
 test('brings a site library: progress for titles here, one request for the rest',async({page})=>{
   const sent=await mockAccount(page);
-  await page.goto('/account');
-  const card=page.locator('section',{has:page.getByRole('heading',{name:'Your data',exact:true})});
-  await expect(card.getByText('Bring my library from another app or site')).toBeVisible();
-  await expect(card.locator('input[type=password]')).toHaveCount(0); // a profile link isn't a secret
-  await card.locator('form input').fill(' https://mangalib.me/ru/user/77 ');
-  await card.getByRole('button',{name:'Read my lists'}).click();
+  await page.goto('/account/data');
+  await page.getByRole('region',{name:'From a site'}).getByRole('button',{name:'Choose a site'}).click();
+  const ask=page.getByRole('dialog',{name:'From a site account'});
+  await expect(ask.locator('input[type=password]')).toHaveCount(0); // a profile link isn't a secret
+  await ask.getByLabel('Profile link').fill(' https://mangalib.me/ru/user/77 ');
+  await ask.getByRole('button',{name:'Read my lists'}).click();
+  await expect(ask).toHaveCount(0);
   expect(sent.account).toEqual({moduleId:3,sourceId:'9',token:'https://mangalib.me/ru/user/77'});
 
   const dialog=page.getByRole('dialog',{name:'Import your data'});

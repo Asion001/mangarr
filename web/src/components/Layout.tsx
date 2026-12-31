@@ -7,7 +7,6 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react
 import { PageHeader } from "./ui";
 import { RouteBoundary } from "./RouteBoundary";
 import clsx from "clsx";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
@@ -34,9 +33,8 @@ import {
   Pause,
   Smartphone,
 } from "lucide-react";
-import { api } from "../api/client";
 import { useAuthStatus, useHealth, usePendingRequests, useQueue, useUpdatesUnseen } from "../api/queries";
-import { useAccount, type Perm } from "../lib/account";
+import { useAccount, useLogout, type Perm } from "../lib/account";
 import { OfflineBanner, useOfflineReady } from "./OnDevice";
 import { isStandalone } from "../pages/reader/fullscreen";
 import { useReachable } from "../lib/offline/connection";
@@ -60,7 +58,7 @@ const settingsGroups: { title: string; items: { to: string; label: string }[] }[
 ];
 
 /** SectionTabs is the row of tabs at the top of a section with several pages; it scrolls sideways when the tabs don't fit. */
-function SectionTabs({ label: name, items }: { label: string; items: { to: string; label: string }[] }) {
+export function SectionTabs({ label: name, items }: { label: string; items: { to: string; label: string }[] }) {
   const row = useRef<HTMLElement>(null);
   const loc = useLocation();
   // keep the current page's tab in view when the row scrolls
@@ -182,13 +180,12 @@ export function Layout() {
       await save({mode:editing?"reading":"editing"});
     } catch(e) { toast.fromError(e); }
   };
-  const { account, can, isAdmin, name } = useAccount();
+  const { can, isAdmin, name } = useAccount();
   const { data: queue } = useQueue({ pageSize: 1 }, can("activity.view"));
   const queued = queue?.total ?? 0;
   const queuePaused = !!queue?.state?.paused;
   useTitleBadge(queued > 0 && !queuePaused ? `(${queued})` : "");
   const { data: health } = useHealth(isAdmin);
-  const qc = useQueryClient();
   const issues = (health?.checks ?? []).filter((c) => c.type === "error" || c.type === "warning").length;
   const { data: requestCount } = usePendingRequests(can(["requests.manage", "library.manage"]));
   const pendingRequests = requestCount?.pending ?? 0;
@@ -259,17 +256,6 @@ export function Layout() {
 
   // Activity and System pages share a row of tabs instead of nesting in the sidebar
   const tabsFor = nav.find((item) => (item.to === "/activity" || item.to === "/system") && loc.pathname.startsWith(item.to) && (!item.need || can(item.need)));
-  // so does My account, with the parts this kind of account has
-  const user = account?.kind === "user";
-  const accountTabs = [
-    { to: "/account", label: "Profile", show: true },
-    { to: "/account/languages", label: "Languages", show: user },
-    { to: "/account/notifications", label: "Notifications", show: user },
-    { to: "/account/apps", label: "Apps & servers", show: user || can("apps") },
-    { to: "/account/security", label: "Security", show: user },
-  ].filter((tab) => tab.show);
-  const onAccount = loc.pathname === "/account" || loc.pathname.startsWith("/account/");
-
   // phones: the top bar names the page and goes back up from a page under another
   const pageTitle = usePageTitle();
   const parent = parentOf(loc.pathname);
@@ -278,11 +264,7 @@ export function Layout() {
   // offline only the library and what this device has saved can open
   const tabBar = nav.filter((item) => item.section === "library" && item.show !== false && !hiddenNav.includes(item.to) && (!item.need || can(item.need)) && (item.to !== "/requests" || can("requests.create")) && (reachable || item.to === "/" || item.to === "/on-device"));
 
-  const logout = async () => {
-    await api.POST("/api/v1/auth/logout");
-    qc.clear();
-    window.location.reload();
-  };
+  const logout = useLogout();
 
   const sidebar = (mobile = false) => {
     const compact = collapsed && !mobile;
@@ -357,7 +339,6 @@ export function Layout() {
       <main className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
         <OfflineBanner/>
         {tabsFor&&<SectionTabs label={label(tabsFor.label)} items={tabsFor.children!.filter((c)=>!c.need||can(c.need))}/>}
-        {onAccount&&accountTabs.length>1&&<SectionTabs label={t("My account")} items={accountTabs}/>}
         {loc.pathname.startsWith("/settings")&&can("admin")
           ? <div className="md:flex md:gap-8"><SettingsNav/><div className="min-w-0 flex-1"><RouteBoundary><Outlet/></RouteBoundary></div></div>
           : <RouteBoundary><Outlet/></RouteBoundary>}

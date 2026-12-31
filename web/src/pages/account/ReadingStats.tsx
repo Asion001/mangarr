@@ -57,7 +57,7 @@ function StatsBody({ stats }: { stats: Stats }) {
   const top = stats.topSeries;
   return (
     <div className="flex flex-col gap-5">
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <Tile icon={<Clock className="size-4" />} label={t("Reading time")} value={readingTime(total)} />
         <Tile icon={<BookCheck className="size-4" />} label={t("Chapters finished")} value={new Intl.NumberFormat(getLocale()).format(completed)} />
         <Tile
@@ -108,7 +108,7 @@ function Breakdown({ title, rows, by }: { title: string; rows: Row[]; by: "secon
   const top = max(weight);
   return (
     <section aria-label={title}>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="mb-2 text-[13px] font-semibold text-muted">{title}</h3>
       <ul className="flex flex-col gap-2.5">
         {rows.map((r) => (
           <li key={r.key} className="flex flex-col gap-1 text-sm">

@@ -10,6 +10,7 @@ export function parentOf(pathname: string): string | null {
     [/^\/series\/[^/]+/, "/"],
     [/^\/title\/.+/, "/"],
     [/^\/settings\/[^/]+/, "/settings"],
+    [/^\/account\/[^/]+/, "/account"],
     [/^\/discover\/[^/]+/, "/discover"],
     [/^\/import\/[^/]+/, "/import"],
     [/^\/add\/.+/, "/add"],

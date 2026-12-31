@@ -271,10 +271,6 @@
     "ru": "Настроить Mihon из резервной копии",
     "uk": "Налаштувати Mihon із резервної копії"
   },
-  "Download your visible library and current progress with this server address already configured. The file contains a new device key; revoke that device below if the file is lost or replaced.": {
-    "ru": "Скачайте доступную вам библиотеку и текущий прогресс с уже настроенным адресом сервера. Файл содержит новый ключ устройства; отзовите это устройство ниже, если файл потерян или заменён.",
-    "uk": "Завантажте доступну вам бібліотеку та поточний прогрес із уже налаштованою адресою сервера. Файл містить новий ключ пристрою; відкличте цей пристрій нижче, якщо файл втрачено або замінено."
-  },
   "Download Mihon setup backup": {
     "ru": "Скачать резервную копию для настройки Mihon",
     "uk": "Завантажити резервну копію для налаштування Mihon"
@@ -2575,10 +2571,6 @@
     "ru": "Прочитано",
     "uk": "Прочитано"
   },
-  "Read in Komga or Kavita with your own account? Link it and your progress there syncs with mangarr (and the other way).": {
-    "ru": "Читаете в Komga или Kavita? Подключите свой аккаунт для двусторонней синхронизации прогресса с mangarr.",
-    "uk": "Читаєте в Komga чи Kavita? Підключіть свій обліковий запис для двобічної синхронізації прогресу з mangarr."
-  },
   "Read in Mihon, KMReader or Paperback: they connect as your account and sync your progress.": {
     "ru": "Читайте в Mihon, KMReader или Paperback: они подключаются к вашему аккаунту и синхронизируют прогресс.",
     "uk": "Читайте в Mihon, KMReader чи Paperback: вони підключаються до вашого облікового запису й синхронізують прогрес."
@@ -3543,10 +3535,6 @@
     "ru": "Записывается в ComicInfo (поле Manga).",
     "uk": "Записується в ComicInfo (поле Manga)."
   },
-  "You can:": {
-    "ru": "Вы можете:",
-    "uk": "Ви можете:"
-  },
   "You're invited to read here": {
     "ru": "Вас пригласили читать здесь",
     "uk": "Вас запросили читати тут"
@@ -4358,10 +4346,6 @@
   "Device added": {
     "ru": "Устройство добавлено",
     "uk": "Пристрій додано"
-  },
-  "Each of your apps gets its own key: it reads and writes your progress, and you can revoke one without the others.": {
-    "ru": "У каждого приложения свой ключ для вашего прогресса. Любой ключ можно отозвать отдельно.",
-    "uk": "Кожен застосунок має власний ключ для вашого прогресу. Будь-який ключ можна відкликати окремо."
   },
   "Each series is looked up at the catalog by title and linked last, so downloads keep preferring the sources it already has. A preview searches the first 25.": {
     "ru": "Произведения ищутся по названию и привязываются последними, сохраняя приоритет существующих источников. Предпросмотр проверяет первые 25.",
@@ -7679,10 +7663,6 @@
     "ru": "Mihon, KMReader, Paperback и KOReader смогут читать эту библиотеку, когда администратор включит приложения для чтения.",
     "uk": "Mihon, KMReader, Paperback і KOReader зможуть читати цю бібліотеку, коли адміністратор увімкне застосунки для читання."
   },
-  "Read in Mihon, KMReader, Paperback or KOReader: they connect as your account and sync your progress.": {
-    "ru": "Читайте в Mihon, KMReader, Paperback или KOReader: они подключаются от вашей учётной записи и синхронизируют прогресс.",
-    "uk": "Читайте в Mihon, KMReader, Paperback чи KOReader: вони підключаються від вашого облікового запису й синхронізують прогрес."
-  },
   "Add a device under Devices and keep its key: KOReader uses it as the password for both the catalog and progress sync.": {
     "ru": "Добавьте устройство в разделе «Устройства» и сохраните ключ: KOReader использует его как пароль и для каталога, и для синхронизации прогресса.",
     "uk": "Додайте пристрій у розділі «Пристрої» й збережіть ключ: KOReader використовує його як пароль і для каталогу, і для синхронізації прогресу."
@@ -7971,10 +7951,6 @@
     "ru": "Показывать главы на других языках",
     "uk": "Показувати розділи іншими мовами"
   },
-  "When a title has several language editions, chapters only another edition has appear in the list with a language tag.": {
-    "ru": "Если у тайтла несколько языковых изданий, главы, которые есть только в другом издании, появляются в списке с меткой языка.",
-    "uk": "Якщо тайтл має кілька мовних видань, розділи, які є лише в іншому виданні, з'являються в списку з міткою мови."
-  },
   "Follows {lang} defaults": {
     "ru": "По умолчанию для языка: {lang}",
     "uk": "За замовчуванням для мови: {lang}"
@@ -8126,18 +8102,6 @@
   "Server's": {
     "ru": "Как на сервере",
     "uk": "Як на сервері"
-  },
-  "Sidebar": {
-    "ru": "Боковая панель",
-    "uk": "Бічна панель"
-  },
-  "Start collapsed": {
-    "ru": "Свёрнута при открытии",
-    "uk": "Згорнута під час відкриття"
-  },
-  "Saved to your account, so it follows you to other devices.": {
-    "ru": "Сохраняется в аккаунте и переходит с вами на другие устройства.",
-    "uk": "Зберігається в обліковому записі й переходить із вами на інші пристрої."
   },
   "Update to": {
     "ru": "Обновить до",
@@ -9683,10 +9647,6 @@
     "ru": "Отслеживаемые тайтлы",
     "uk": "Відстежувані тайтли"
   },
-  "Import a file…": {
-    "ru": "Импортировать файл…",
-    "uk": "Імпортувати файл…"
-  },
   "Import your data": {
     "ru": "Импорт ваших данных",
     "uk": "Імпорт ваших даних"
@@ -9723,21 +9683,9 @@
     "ru": "Прогресс, который здесь уже дальше, сохраняется. Повторный импорт ничего не дублирует.",
     "uk": "Прогрес, який тут уже далі, зберігається. Повторний імпорт нічого не дублює."
   },
-  "Progress in {count} titles, down to the page": {
-    "ru": "Прогресс в тайтлах ({count}), с точностью до страницы",
-    "uk": "Прогрес у тайтлах ({count}), з точністю до сторінки"
-  },
-  "Progress, down to the page": {
-    "ru": "Прогресс с точностью до страницы",
-    "uk": "Прогрес з точністю до сторінки"
-  },
   "Reader and interface settings": {
     "ru": "Настройки читалки и интерфейса",
     "uk": "Налаштування читалки та інтерфейсу"
-  },
-  "Reading history ({count} entries) and reading time": {
-    "ru": "История чтения (записей: {count}) и время чтения",
-    "uk": "Історія читання (записів: {count}) і час читання"
   },
   "Reading history and reading time": {
     "ru": "История чтения и время чтения",
@@ -9755,17 +9703,9 @@
     "ru": "Серия на этом сервере",
     "uk": "Серія на цьому сервері"
   },
-  "Take your reading with you to another mangarr server, or bring it here from one. Only your own data: nothing from other users, no password and no library files.": {
-    "ru": "Перенесите своё чтение на другой сервер mangarr или сюда с другого. Только ваши данные: ничего от других пользователей, без пароля и файлов библиотеки.",
-    "uk": "Перенесіть своє читання на інший сервер mangarr або сюди з іншого. Лише ваші дані: нічого від інших користувачів, без пароля й файлів бібліотеки."
-  },
   "This isn't a mangarr data export.": {
     "ru": "Это не экспорт данных mangarr.",
     "uk": "Це не експорт даних mangarr."
-  },
-  "Upload a file exported from another server. You'll see which titles match this library before anything changes. Progress that's already further here is kept.": {
-    "ru": "Загрузите файл, экспортированный с другого сервера. До любых изменений вы увидите, какие тайтлы нашлись в этой библиотеке. Прогресс, который здесь уже дальше, сохраняется.",
-    "uk": "Завантажте файл, експортований з іншого сервера. До будь-яких змін ви побачите, які тайтли знайшлися в цій бібліотеці. Прогрес, який тут уже далі, зберігається."
   },
   "Your data": {
     "ru": "Ваши данные",
@@ -9802,10 +9742,6 @@
   "title": {
     "ru": "название",
     "uk": "назва"
-  },
-  "{count} followed titles": {
-    "ru": "Отслеживаемых тайтлов: {count}",
-    "uk": "Відстежуваних тайтлів: {count}"
   },
   "{titles} titles · {progress} chapters · {history} history entries · {follows} follows": {
     "ru": "Тайтлов: {titles} · глав: {progress} · записей истории: {history} · отслеживаний: {follows}",
@@ -10479,25 +10415,9 @@
     "ru": "Попросить",
     "uk": "Попросити"
   },
-  "Bring my library from another app or site": {
-    "ru": "Перенести мою библиотеку из другого приложения или с сайта",
-    "uk": "Перенести мою бібліотеку з іншого застосунку або з сайту"
-  },
-  "Titles on this server get your progress right away. The ones that aren't can be asked for: each becomes a request, and your progress is written once it's added.": {
-    "ru": "Тайтлы, которые есть на этом сервере, сразу получают ваш прогресс. Тех, которых нет, можно попросить: каждый станет запросом, и прогресс запишется, когда его добавят.",
-    "uk": "Тайтли, які є на цьому сервері, одразу отримують ваш прогрес. Тих, яких немає, можна попросити: кожен стане запитом, і прогрес запишеться, коли його додадуть."
-  },
-  "Choose a backup…": {
-    "ru": "Выбрать резервную копию…",
-    "uk": "Вибрати резервну копію…"
-  },
   "From {from} · {count} titles": {
     "ru": "Из {from} · тайтлов: {count}",
     "uk": "З {from} · тайтлів: {count}"
-  },
-  "Mihon, Tachiyomi and forks, Suwayomi:": {
-    "ru": "Mihon, Tachiyomi и форки, Suwayomi:",
-    "uk": "Mihon, Tachiyomi та форки, Suwayomi:"
   },
   "ch. {n}": {
     "ru": "гл. {n}",
@@ -16558,5 +16478,205 @@
   "Space bar": {
     "ru": "Пробел",
     "uk": "Пробіл"
+  },
+  "Look": {
+    "ru": "Внешний вид",
+    "uk": "Вигляд"
+  },
+  "Your devices": {
+    "ru": "Ваши устройства",
+    "uk": "Ваші пристрої"
+  },
+  "Last progress": {
+    "ru": "Последний прогресс",
+    "uk": "Останній прогрес"
+  },
+  "Progress reports": {
+    "ru": "Отчёты о прогрессе",
+    "uk": "Звіти про прогрес"
+  },
+  "Each app has its own key. You can see what it last reported, and revoke one without the others.": {
+    "ru": "У каждого приложения свой ключ. Видно, что оно сообщило последним, и ключ можно отозвать отдельно от остальных.",
+    "uk": "Кожен застосунок має власний ключ. Видно, що він повідомив останнім, і ключ можна відкликати окремо від інших."
+  },
+  "New list": {
+    "ru": "Новый список",
+    "uk": "Новий список"
+  },
+  "Actions for {name}": {
+    "ru": "Действия: {name}",
+    "uk": "Дії: {name}"
+  },
+  "Bring your library here": {
+    "ru": "Перенести библиотеку сюда",
+    "uk": "Перенести бібліотеку сюди"
+  },
+  "You see what matches this library before anything changes. Progress that is already further here is kept, and missing titles can be requested.": {
+    "ru": "Сначала вы увидите, что совпадает с этой библиотекой. Прогресс, который здесь уже дальше, сохранится, а недостающие тайтлы можно запросить.",
+    "uk": "Спершу ви побачите, що збігається з цією бібліотекою. Прогрес, який тут уже далі, збережеться, а відсутні тайтли можна запросити."
+  },
+  "From another mangarr": {
+    "ru": "Из другого mangarr",
+    "uk": "З іншого mangarr"
+  },
+  "A file exported on another server.": {
+    "ru": "Файл, экспортированный на другом сервере.",
+    "uk": "Файл, експортований на іншому сервері."
+  },
+  "Take your data with you": {
+    "ru": "Забрать свои данные",
+    "uk": "Забрати свої дані"
+  },
+  "Progress in {titles} titles, {history} history entries, {follows} followed titles, your lists and settings. No password and no library files.": {
+    "ru": "Тайтлов с прогрессом: {titles}, записей истории: {history}, отслеживаемых тайтлов: {follows}, ваши списки и настройки. Без пароля и файлов библиотеки.",
+    "uk": "Тайтлів із прогресом: {titles}, записів історії: {history}, відстежуваних тайтлів: {follows}, ваші списки й налаштування. Без пароля та файлів бібліотеки."
+  },
+  "Your progress, reading history, followed titles, lists and settings. No password and no library files.": {
+    "ru": "Ваш прогресс, история чтения, отслеживаемые тайтлы, списки и настройки. Без пароля и файлов библиотеки.",
+    "uk": "Ваш прогрес, історія читання, відстежувані тайтли, списки й налаштування. Без пароля та файлів бібліотеки."
+  },
+  "From an app": {
+    "ru": "Из приложения",
+    "uk": "Із застосунку"
+  },
+  "A backup from Mihon, Tachiyomi, Suwayomi or Aidoku.": {
+    "ru": "Резервная копия из Mihon, Tachiyomi, Suwayomi или Aidoku.",
+    "uk": "Резервна копія з Mihon, Tachiyomi, Suwayomi або Aidoku."
+  },
+  "Choose a backup": {
+    "ru": "Выбрать копию",
+    "uk": "Вибрати копію"
+  },
+  "From a site": {
+    "ru": "С сайта",
+    "uk": "Із сайту"
+  },
+  "Your lists and progress from a site account. Your token is used once and not saved.": {
+    "ru": "Ваши списки и прогресс из аккаунта на сайте. Токен используется один раз и не сохраняется.",
+    "uk": "Ваші списки й прогрес з облікового запису на сайті. Токен використовується один раз і не зберігається."
+  },
+  "Choose a site": {
+    "ru": "Выбрать сайт",
+    "uk": "Вибрати сайт"
+  },
+  "manage the library": {
+    "ru": "управлять библиотекой",
+    "uk": "керувати бібліотекою"
+  },
+  "add titles": {
+    "ru": "добавлять тайтлы",
+    "uk": "додавати тайтли"
+  },
+  "edit titles": {
+    "ru": "редактировать тайтлы",
+    "uk": "редагувати тайтли"
+  },
+  "delete titles and files": {
+    "ru": "удалять тайтлы и файлы",
+    "uk": "видаляти тайтли й файли"
+  },
+  "manage the queue": {
+    "ru": "управлять очередью",
+    "uk": "керувати чергою"
+  },
+  "handle requests": {
+    "ru": "обрабатывать запросы",
+    "uk": "обробляти запити"
+  },
+  "request titles": {
+    "ru": "запрашивать тайтлы",
+    "uk": "запитувати тайтли"
+  },
+  "see downloads and processing": {
+    "ru": "видеть загрузки и обработку",
+    "uk": "бачити завантаження й обробку"
+  },
+  "use reading apps": {
+    "ru": "пользоваться приложениями для чтения",
+    "uk": "користуватися застосунками для читання"
+  },
+  "download files": {
+    "ru": "скачивать файлы",
+    "uk": "завантажувати файли"
+  },
+  "{group} group.": {
+    "ru": "Группа {group}.",
+    "uk": "Група {group}."
+  },
+  "You can do everything.": {
+    "ru": "Вам доступно всё.",
+    "uk": "Вам доступно все."
+  },
+  "You can {things}.": {
+    "ru": "Вы можете {things}.",
+    "uk": "Ви можете {things}."
+  },
+  "Instant and a daily digest": {
+    "ru": "Сразу и ежедневная сводка",
+    "uk": "Одразу і щоденний дайджест"
+  },
+  "Language, theme, start page": {
+    "ru": "Язык, тема, стартовая страница",
+    "uk": "Мова, тема, стартова сторінка"
+  },
+  "Export or bring your library": {
+    "ru": "Экспорт или перенос библиотеки",
+    "uk": "Експорт або перенесення бібліотеки"
+  },
+  "1 browser": {
+    "ru": "1 браузер",
+    "uk": "1 браузер"
+  },
+  "{count} browsers": {
+    "ru": "Браузеров: {count}",
+    "uk": "Браузерів: {count}"
+  },
+  "Address copied": {
+    "ru": "Адрес скопирован",
+    "uk": "Адресу скопійовано"
+  },
+  "Couldn't copy: select the address and copy it by hand": {
+    "ru": "Не удалось скопировать: выделите адрес и скопируйте вручную",
+    "uk": "Не вдалося скопіювати: виділіть адресу та скопіюйте вручну"
+  },
+  "Pick your app to see its steps.": {
+    "ru": "Выберите приложение, чтобы увидеть шаги.",
+    "uk": "Виберіть застосунок, щоб побачити кроки."
+  },
+  "Server address": {
+    "ru": "Адрес сервера",
+    "uk": "Адреса сервера"
+  },
+  "E-readers": {
+    "ru": "Электронные книги",
+    "uk": "Електронні книги"
+  },
+  "Download your visible library and current progress with this server address already configured. The file contains a new device key; revoke that device above if the file is lost or replaced.": {
+    "ru": "Скачайте доступную вам библиотеку и текущий прогресс с уже настроенным адресом сервера. Файл содержит новый ключ устройства; отзовите это устройство выше, если файл потерян или заменён.",
+    "uk": "Завантажте доступну вам бібліотеку та поточний прогрес із уже налаштованою адресою сервера. Файл містить новий ключ пристрою; відкличте цей пристрій вище, якщо файл втрачено або замінено."
+  },
+  "Read in Komga or Kavita with your own account, and your progress syncs both ways.": {
+    "ru": "Читайте в Komga или Kavita со своим аккаунтом, и прогресс будет синхронизироваться в обе стороны.",
+    "uk": "Читайте в Komga або Kavita зі своїм обліковим записом, і прогрес синхронізуватиметься в обидва боки."
+  },
+  "Saved to your account as you change them, so they follow you to other devices.": {
+    "ru": "Сохраняются в аккаунте сразу и действуют на других ваших устройствах.",
+    "uk": "Зберігаються в обліковому записі одразу й діють на інших ваших пристроях."
+  },
+  "Pages in the menu": {
+    "ru": "Страницы в меню",
+    "uk": "Сторінки в меню"
+  },
+  "Start with the sidebar collapsed": {
+    "ru": "Открывать со свёрнутой боковой панелью",
+    "uk": "Відкривати зі згорнутою бічною панеллю"
+  },
+  "In chapter lists": {
+    "ru": "В списках глав",
+    "uk": "У списках розділів"
+  },
+  "Chapters only another edition has appear with a language tag.": {
+    "ru": "Главы, которые есть только в другом издании, показываются с меткой языка.",
+    "uk": "Розділи, які є лише в іншому виданні, показуються з міткою мови."
   }
 }
