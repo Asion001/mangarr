@@ -12,13 +12,13 @@ describe("Discover filter state", () => {
   it("drops unsupported popular filters, paging state and invalid values", () => {
     const params = new URLSearchParams("genre=Adventure&tag=Quest&tagId=3&format=manga&status=ongoing&sort=title&lang=uk&source=4:catalog&inLibrary=false&cursor=expired&pageSize=100");
     expect(parseShelfFilters("popular", params)).toEqual({ sort: "popularity", lang: "uk", source: "4:catalog", inLibrary: "false" });
-    expect(shelfParams(parseShelfFilters("recommendations", new URLSearchParams("source=bad&tagId=-2&rootFolderId=1.5&format=other&status=other&inLibrary=yes"))).toString()).toBe("sort=recommended");
+    expect(shelfParams(parseShelfFilters("recommendations", new URLSearchParams("source=bad&tagId=-2&rootFolderId=1.5&format=other&status=other&inLibrary=false"))).toString()).toBe("sort=recommended");
   });
 
   it("round trips every library filter without retaining a cursor", () => {
-    const params = new URLSearchParams("sort=newest&lang=ru&genre=Moon%20travel&tag=Space&tagId=3&format=manhwa&status=hiatus&source=4:catalog&inLibrary=true&rootFolderId=2&cursor=old");
+    const params = new URLSearchParams("sort=newest&lang=ru&genre=Moon%20travel&tag=Space&tagId=3&format=manhwa&status=hiatus&source=4:catalog&rootFolderId=2&cursor=old");
     const filters = parseShelfFilters("recommendations", params);
-    expect(filters).toEqual({ sort: "newest", lang: "ru", genre: "Moon travel", tag: "Space", tagId: 3, format: "manhwa", status: "hiatus", source: "4:catalog", inLibrary: "true", rootFolderId: 2 });
+    expect(filters).toEqual({ sort: "newest", lang: "ru", genre: "Moon travel", tag: "Space", tagId: 3, format: "manhwa", status: "hiatus", source: "4:catalog", rootFolderId: 2 });
     expect(parseShelfFilters("recommendations", shelfParams(filters))).toEqual(filters);
   });
 

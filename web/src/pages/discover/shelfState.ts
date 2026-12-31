@@ -27,7 +27,8 @@ export function parseShelfFilters(shelf: Shelf, params: URLSearchParams): ShelfF
     if (Number.isSafeInteger(value) && value > 0) result[key] = value;
   }
   const membership = params.get("inLibrary");
-  if (membership === "true" || membership === "false") result.inLibrary = membership;
+  // every title of the other shelves is in the library
+  if (shelf === "popular" && (membership === "true" || membership === "false")) result.inLibrary = membership;
   if (shelf !== "popular") {
     result.format = (["manga", "manhwa", "manhua"] as const).find((v) => v === params.get("format"));
     result.status = (["unknown", "ongoing", "completed", "hiatus", "cancelled"] as const).find((v) => v === params.get("status"));

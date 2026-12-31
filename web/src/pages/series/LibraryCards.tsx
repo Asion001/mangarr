@@ -31,11 +31,15 @@ function CardProgress({ s, manage }: { s: Series; manage: boolean }) {
   );
 }
 
-const grid = "grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-x-4 sm:gap-y-6";
+/** coverScore is how a score looks on a cover. */
+export const coverScore = "rounded bg-black/80 px-1.5 py-0.5 text-xs text-white";
+
+/** coverGrid is how covers stand on a page, the same everywhere. */
+export const coverGrid = "grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-x-4 sm:gap-y-6";
 
 export function LibraryCardsLoading() {
   return (
-    <div aria-label={t("Loading titles…")} role="status" className={grid}>
+    <div aria-label={t("Loading titles…")} role="status" className={coverGrid}>
       {Array.from({ length: 12 }, (_, i) => (
         <div key={i} aria-hidden className="flex flex-col gap-2">
           <div className="cover-shimmer relative aspect-[2/3] w-full rounded-md" />
@@ -105,7 +109,7 @@ export function LibraryCards({ list, groups, manage, languages, selecting, selec
           )}
           {s.score != null && (
             <RatingHover series={s} side="above" className="absolute bottom-1.5 left-1.5 flex">
-              <ScoreBadge score={s.score} className="rounded bg-black/80 px-1.5 py-0.5 text-xs text-white" />
+              <ScoreBadge score={s.score} className={coverScore} />
             </RatingHover>
           )}
         </div>
@@ -123,7 +127,7 @@ export function LibraryCards({ list, groups, manage, languages, selecting, selec
       {p.heads.map((h) => (h.level === 0
         ? <h2 key={h.level} className="mb-3 text-lg font-semibold">{h.text}</h2>
         : <h3 key={h.level} className="mb-3 text-sm font-semibold text-muted">{h.text}</h3>))}
-      <div className={grid}>{p.rows.map((s, n) => card(s, p.from + n))}</div>
+      <div className={coverGrid}>{p.rows.map((s, n) => card(s, p.from + n))}</div>
     </section>
   ));
 }

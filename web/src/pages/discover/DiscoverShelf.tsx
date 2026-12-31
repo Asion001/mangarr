@@ -8,7 +8,9 @@ import { useAccount } from "../../lib/account";
 import { languageName } from "../../lib/format";
 import { t, type MessageKey } from "../../lib/i18n/core";
 import { LibraryCard, SourceCard, useDiscover } from "./Discover";
+import { useKeptPlace } from "../../lib/keptPlace";
 import { scrollBox } from "../../lib/scroll";
+import { coverGrid, LibraryCardsLoading } from "../series/LibraryCards";
 import { previewPermissions } from "../series/Preview";
 import { useTitleInfo } from "./titleInfo";
 import { shelfQueryOptions } from "./shelfQuery";
@@ -79,11 +81,12 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [canLoad, loadMore, pages.length]);
+  const box = useKeptPlace(`${storageKey}:place`, count > 0);
   const expired = query.error instanceof ApiError && query.error.status === 410;
 
   return (
-    <>
-      <Link to="/discover" className="mb-4 inline-flex items-center gap-1.5 rounded-md py-1 text-sm text-muted hover:text-fg"><ArrowLeft className="size-4" />{t("Back to Discover")}</Link>
+    <div ref={box}>
+      <Link to="/discover" className="mb-4 hidden items-center gap-1.5 rounded-md py-1 text-sm text-muted hover:text-fg md:inline-flex"><ArrowLeft className="size-4" />{t("Back to Discover")}</Link>
       <PageHeader title={t(titles[shelf])} subtitle={t(subtitles[shelf])} actions={<Button size="sm" loading={query.isFetching} icon={<RefreshCw className="size-4" />} onClick={restart}>{t("Refresh")}</Button>} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <span role="status" className="text-sm text-muted">{t("{count} titles loaded", { count })}</span>
@@ -101,11 +104,11 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
         <ul className="mt-2 space-y-1 text-xs text-muted">{errors.map((error) => <li key={error.source}><span className="text-fg">{error.name}:</span> {error.error}</li>)}</ul>
         <Button size="sm" className="mt-3" onClick={restart} loading={query.isFetching}>{t("Retry sources")}</Button>
       </details>}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 [&>*]:[contain-intrinsic-size:auto_360px] [&>*]:[content-visibility:auto]" aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
+      <div className={`${coverGrid} [&>*]:[contain-intrinsic-size:auto_360px] [&>*]:[content-visibility:auto]`} aria-label={t(titles[shelf])} aria-busy={query.isFetching}>
         {library.map((item) => <LibraryCard key={item.seriesId} item={item} recommendation={shelf === "recommendations"} grid />)}
         {popular.map((item) => <SourceCard key={`${item.moduleId}:${item.sourceId}:${item.url}`} item={item} info={infoOf(item)} preview={can(previewPermissions)} grid />)}
-        {query.isPending && Array.from({ length: 12 }, (_, i) => <div key={i} aria-hidden className="animate-pulse"><div className="aspect-[2/3] rounded-md bg-panel" /><div className="mt-2 h-4 w-3/4 rounded bg-panel" /><div className="mt-2 h-3 w-1/2 rounded bg-panel" /></div>)}
       </div>
+      {query.isPending && <LibraryCardsLoading />}
       {query.isError && <div role="alert" className="mt-5 space-y-3">
         <ErrorBox error={expired ? t("This browsing session expired. Restart to load fresh results.") : query.error} />
         <div className="flex gap-2">
@@ -122,13 +125,13 @@ function ShelfPage({ shelf, viewer }: { shelf: Shelf; viewer: string }) {
           : canLoad ? <Button onClick={() => void loadMore({ cancelRefetch: false })}>{t("Load more")}</Button>
           : !query.isError && count > 0 && <p role="status" className="text-sm text-muted">{t("You’ve reached the end of this shelf.")}</p>}
       </div>
-    </>
+    </div>
   );
 }
 
 function ShelfFiltersButton({ shelf, filters, apply, sources, languages, roots, tags }: {
   shelf: Shelf; filters: ShelfFilters; apply: (filters: ShelfFilters) => void; sources: Map<string, string>; languages: string[];
-  roots: { id: number; path: string }[]; tags: { id: number; label: string }[];
+  roots: { id: number; name: string; path: string }[]; tags: { id: number; label: string }[];
 }) {
   const [draft, setDraft] = useState(filters);
   const [open, setOpen] = useState(false);
@@ -159,11 +162,11 @@ function ShelfFiltersButton({ shelf, filters, apply, sources, languages, roots, 
               {[...sources].map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </Select>
           </label>
-          <label className="space-y-1.5 text-sm font-medium">{t("Library membership")}
+          {shelf === "popular" && <label className="space-y-1.5 text-sm font-medium">{t("Library membership")}
             <Select value={draft.inLibrary ?? ""} onChange={(event) => set("inLibrary", event.target.value)}>
               <option value="">{t("All")}</option><option value="true">{t("In library")}</option><option value="false">{t("Not in library")}</option>
             </Select>
-          </label>
+          </label>}
           {shelf !== "popular" && <>
             <label className="space-y-1.5 text-sm font-medium">{t("Genre")}<Input value={draft.genre ?? ""} placeholder={t("Any genre")} onChange={(event) => set("genre", event.target.value)} /></label>
             <label className="space-y-1.5 text-sm font-medium">{t("Metadata tag")}<Input value={draft.tag ?? ""} placeholder={t("Any metadata tag")} onChange={(event) => set("tag", event.target.value)} /></label>
@@ -182,7 +185,7 @@ function ShelfFiltersButton({ shelf, filters, apply, sources, languages, roots, 
           {(roots.length > 0 || draft.rootFolderId) && <label className="min-w-0 space-y-1.5 text-sm font-medium">{t("Library")}<Select value={draft.rootFolderId ?? ""} onChange={(event) => set("rootFolderId", event.target.value)}>
             <option value="">{t("All libraries")}</option>
             {draft.rootFolderId && !roots.some((root) => String(root.id) === String(draft.rootFolderId)) && <option value={draft.rootFolderId}>{t("Selected library")}</option>}
-            {roots.map((root) => <option key={root.id} value={root.id}>{root.path}</option>)}
+            {roots.map((root) => <option key={root.id} value={root.id}>{root.name || root.path}</option>)}
           </Select></label>}
         </div>
         {shelf === "popular" && <p className="mt-4 text-xs text-muted">{t("Your source content settings apply.")}</p>}

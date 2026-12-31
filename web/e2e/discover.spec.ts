@@ -235,16 +235,16 @@ test("empty library shelves can clear filters on a phone while keeping their sor
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDiscover(page);
   await page.route("**/api/v1/discover/recently-updated?**", async (route) => {
-    const empty = new URL(route.request().url()).searchParams.get("inLibrary") === "false";
+    const empty = new URL(route.request().url()).searchParams.get("status") === "completed";
     await route.fulfill({ json: { library: empty ? [] : [libraryItem(1)], popular: [], sourceErrors: [] } });
   });
-  await page.goto("/discover/recently-updated?inLibrary=false&sort=title");
+  await page.goto("/discover/recently-updated?status=completed&sort=title");
   await expect(page.getByText("No matching titles", { exact: true })).toBeVisible();
   expect(await page.locator("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "Clear filters" }).last().click();
   await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
-  await expect(page).not.toHaveURL(/inLibrary/);
+  await expect(page).not.toHaveURL(/status/);
 });
 
 test("a phone's browser tab loads more of a shelf only when you scroll to its end", async ({ page }) => {
@@ -314,3 +314,25 @@ test("popular cards get their score and facts when found, and open as previews",
   await expect(page).toHaveURL(/\/series\/55$/);
   expect(opened).toEqual({ discoverToken: "tok-2" });
 });
+
+for (const path of ["/discover", "/discover/recommendations"]) {
+  test(`Back from a title returns to the same place on ${path}`, async ({ page }) => {
+    await mockDiscover(page);
+    const many = Array.from({ length: 36 }, (_, i) => libraryItem(i + 1));
+    await page.route("**/api/v1/discover?**", (route) => route.fulfill({ json: { generatedAt: "2026-09-19T12:00:00Z", recommendations: many, updates: many, popular: [], sourceErrors: [] } }));
+    await page.route("**/api/v1/discover/recommendations?**", (route) => route.fulfill({ json: { library: many, popular: [], sourceErrors: [] } }));
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto(path);
+    const main = page.locator("main");
+    await expect(page.getByRole("link", { name: "Open series: Lantern Journey 1", exact: true }).first()).toBeVisible();
+    await main.evaluate((el) => { el.scrollTop = 400; });
+    const place = await main.evaluate((el) => el.scrollTop);
+    expect(place).toBeGreaterThan(200);
+    // the scroll event that notes the place comes with the next frame
+    await page.waitForTimeout(100);
+    await page.locator('main a[href="/series/1"]').first().evaluate((el: HTMLElement) => el.click());
+    await expect(page).toHaveURL(/\/series\/1$/);
+    await page.goBack();
+    await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBe(place);
+  });
+}

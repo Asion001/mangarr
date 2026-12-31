@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { useNavigationType } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckSquare, Inbox, Layers, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, X } from "lucide-react";
 import { api, apiUrl, unwrap, type Series } from "../../api/client";
@@ -22,10 +21,10 @@ import { useListView, type ListSource } from "../../lib/listView";
 import { useReachable } from "../../lib/offline/connection";
 import { useSavedChapters } from "../../lib/offline/store";
 import { readingListName, readingStatusName, readingStatuses, useReadingLists, type ReadingStatus } from "../../lib/readingLists";
-import { scrollBox } from "../../lib/scroll";
+import { scrollerOf, useKeptPlace } from "../../lib/keptPlace";
 import { useToast } from "../../lib/toast";
 import { useUIMode, useUIPreferences } from "../../lib/uiPreferences";
-import { sessionState, useListParam, useStoredListParam } from "../../lib/urlState";
+import { useListParam, useStoredListParam } from "../../lib/urlState";
 import { useSettled } from "../../lib/useServerList";
 import { RequestSearch } from "../requests/Requests";
 import { ContinueReading } from "./ContinueReading";
@@ -40,36 +39,6 @@ import { useLibraryText } from "./useLibraryText";
 const stateKey = (name: string) => `mangarr:library:${name}`;
 const defaultColumns = ["status", "chapters", "latest", "size", "added"];
 const phoneColumns = ["chapters", "size", "status", "missing"];
-
-/** scrollerOf is what scrolls the titles inside el: the table's own box, a box around the page, or in a phone's browser tab the page itself. */
-const scrollerOf = (el: HTMLElement) => el.querySelector("[data-scroller]") ?? scrollBox(el) ?? document.scrollingElement!;
-
-/** useKeptPlace puts the page, or the table inside it, back where it was when someone returns with Back. */
-function useKeptPlace(ready: boolean, table: boolean) {
-  const back = useNavigationType() === "POP";
-  const box = useRef<HTMLDivElement>(null);
-  const done = useRef(false);
-  useLayoutEffect(() => {
-    if (!ready || done.current || !box.current) return;
-    done.current = true;
-    const place = back ? sessionState.get(stateKey("place"), 0) : 0;
-    if (place > 0) scrollerOf(box.current).scrollTop = place;
-  }, [ready]);
-  useEffect(() => {
-    if (!ready || !box.current) return;
-    const scroller = scrollerOf(box.current);
-    // the page's own scrolling is told to the document
-    const says = scroller === document.scrollingElement ? document : scroller;
-    let at = scroller.scrollTop;
-    const moved = () => { at = scroller.scrollTop; };
-    says.addEventListener("scroll", moved, { passive: true });
-    return () => {
-      says.removeEventListener("scroll", moved);
-      sessionState.set(stateKey("place"), at);
-    };
-  }, [table, ready]);
-  return box;
-}
 
 export function SeriesIndex() {
   const { data: roots } = useRootFolders();
@@ -210,7 +179,7 @@ export function SeriesIndex() {
   // until the answer to a new grouping comes, the titles stand under their old headings
   const grouped = useRef(groups);
   if (!from.isPlaceholderData) grouped.current = groups;
-  const box = useKeptPlace(loaded.length > 0, table);
+  const box = useKeptPlace(stateKey("place"), loaded.length > 0, table);
 
   // another search, order or grouping starts from the first page
   const start = JSON.stringify([search, pageSize]);

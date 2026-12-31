@@ -6,12 +6,14 @@ import { Cover } from "../../components/Cover";
 import { Badge, Button, EmptyState, ErrorBox, PageHeader, ButtonLink, Spinner } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { relative } from "../../lib/format";
+import { useKeptPlace } from "../../lib/keptPlace";
 import { edgeRow } from "../../lib/scroll";
 import { label, t } from "../../lib/i18n/core";
 import { formatName } from "../../lib/names";
 import { languageName } from "../../lib/format";
 import { genreName } from "../../lib/genres";
 import { ContinueReading, useReadingShelf } from "../series/ContinueReading";
+import { coverScore } from "../series/LibraryCards";
 import { previewPermissions, useOpenPreview } from "../series/Preview";
 import { ScoreBadge } from "../series/Ratings";
 import { capital } from "../series/SeriesFacts";
@@ -49,7 +51,7 @@ function Shelf({ title, subtitle, icon, href, children }: { href: string; title:
           <h2 className="flex items-center gap-2 text-base font-semibold">{icon}{title}</h2>
           {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
         </div>
-        <Link to={href} className="flex shrink-0 items-center gap-1 rounded-md py-2 text-sm font-medium text-accent-2 hover:underline">{t("See all")}<ArrowRight className="size-4" /></Link>
+        <Link to={href} className="flex shrink-0 items-center gap-1 rounded-md py-2 text-sm font-medium text-accent-2 max-sm:min-h-11 hover:underline">{t("See all")}<ArrowRight className="size-4" /></Link>
       </div>
       <div className={`${edgeRow} snap-x snap-mandatory gap-4 pb-3`}>{children}</div>
     </section>
@@ -80,11 +82,11 @@ export function SourceCard({ item, info, preview, grid = false }: { item: Source
       <span className="relative block">
         <Cover src={item.thumbnailUrl ? apiUrl(item.thumbnailUrl) : undefined} alt={item.title} className="aspect-[2/3] w-full ring-accent/60 transition duration-200 group-hover:-translate-y-1 group-hover:ring-2" />
         <span className="absolute left-1.5 top-1.5"><Badge tone="cover">{item.existingSeriesId ? t("In library") : languageName(item.language)}</Badge></span>
-        {info?.score ? <ScoreBadge score={info.score} className="absolute bottom-1.5 left-1.5 rounded-full bg-black/80 px-2 py-0.5 text-xs text-white" /> : null}
+        {info?.score ? <ScoreBadge score={info.score} className={`absolute bottom-1.5 left-1.5 ${coverScore}`} /> : null}
         {opening && <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60 text-white"><Spinner /></span>}
       </span>
       <span className="mt-2 line-clamp-2 text-sm font-medium leading-tight group-hover:text-accent-2">{item.title}</span>
-      {facts && <span className="mt-1 line-clamp-1 text-xs text-fg/80">{facts}</span>}
+      {facts && <span className="mt-1 line-clamp-2 text-xs text-fg/80">{facts}</span>}
       {genres && <span className="mt-0.5 line-clamp-1 text-xs text-muted">{genres}</span>}
       <span className="mt-0.5 line-clamp-1 text-xs text-muted">{item.sourceName}</span>
     </>
@@ -143,9 +145,10 @@ export function DiscoverPage() {
   const shelf = useReadingShelf();
   const reading = new Set((shelf.data?.items ?? []).map((i) => i.seriesId));
   const spotlight = shelf.isPending ? undefined : (data?.recommendations.find((i) => !reading.has(i.seriesId)) ?? data?.updates.find((i) => !reading.has(i.seriesId)));
+  const box = useKeptPlace("mangarr:discover:place", !!data && !shelf.isPending);
   const empty = data && data.recommendations.length === 0 && data.updates.length === 0 && data.popular.length === 0;
   return (
-    <>
+    <div ref={box}>
       <PageHeader
         title={t("Discover")}
         subtitle={data ? t("Updated {when}", { when: relative(data.generatedAt) }) : t("Recommendations, library updates and popular titles in one place.")}
@@ -181,6 +184,6 @@ export function DiscoverPage() {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
