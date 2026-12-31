@@ -3,7 +3,7 @@ import { useDocumentTitle } from "../../lib/documentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, List, Maximize, Minimize, Minus, MoreHorizontal, Pause, Play, Plus, Settings2, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, List, Maximize, Minimize, Minus, MoreHorizontal, Pause, Play, Plus, Settings2, Volume2, VolumeX } from "lucide-react";
 import clsx from "clsx";
 import { ApiError, apiUrl, basePath, proxyGap, type S } from "../../api/client";
 import { fromServer, onServerBack, serverAnswered, serverGone, unreachable } from "../../lib/connection";
@@ -27,6 +27,7 @@ import { isSaved, markRead, nearestSaved, offlineReady, saveWidth, savedChapters
 import { useReachable } from "../../lib/offline/connection";
 import { DeviceIcon } from "../../components/OnDevice";
 import { TapZones } from "./TapZones";
+import { PageSlider } from "./PageSlider";
 import { canFullscreen, needsHomeScreen, pageScrolls, toggleFullscreen as toggleFull, useFullscreen } from "./fullscreen";
 import { useToast } from "../../lib/toast";
 import { themeColor } from "../../lib/theme";
@@ -44,6 +45,9 @@ export function ReaderPage() {
 
 type Pos = { page: number; half?: Half; edge?: "start" | "end" };
 type Chapter = S["ReadChapter"];
+
+// a fingertip's worth of button around every icon
+const iconButton = "flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-panel-2";
 
 function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImagePreloader }) {
   const navigate = useNavigate();
@@ -67,9 +71,10 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   const views = useMemo(() => (ch ? buildViews(ch.pages.length, dims, s, vp.w > vp.h) : []), [ch, dims, s, vp.w, vp.h]);
   const [pos, setPos] = useState<Pos | null>(null);
   const [bars, setBars] = useState(true);
-  // Hidden bars leave the page once they've slid away. Safari paints its
-  // status bar and toolbar in the colour of a bar fixed to the screen's edge,
-  // even one moved off screen, so the strip couldn't show under them.
+  // Safari paints its status bar and toolbar in the colour of anything fixed
+  // to the screen's edge, even moved off screen, so the strip couldn't show
+  // under them. The bars float clear of the edges, fade rather than slide
+  // away, and leave the page once they're gone.
   const [barsShown, setBarsShown] = useState(true);
   const [panel, setPanel] = useState(false);
   const [pickingChapter, setPickingChapter] = useState(false);
@@ -89,6 +94,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   const full = useFullscreen();
   const toast = useToast();
   const homeScreenHint = () => toast.info(t("iPhone browsers can't go full screen"), t("Tap Share, then Add to Home Screen, and open mangarr from there to read without the browser bars."));
+  const jump = useRef<((page: number) => void) | null>(null);
   // webtoon auto scroll: on until paused or the strip runs out; it holds
   // while the settings or the chapter list are open
   const [auto, setAuto] = useState(false);
@@ -283,10 +289,13 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   }, [s.keepAwake]);
 
   // bars hide on their own after opening
+  const autoHide = useRef(0);
   useEffect(() => {
-    const t = window.setTimeout(() => setBars(false), 2500);
-    return () => window.clearTimeout(t);
+    autoHide.current = window.setTimeout(() => setBars(false), 2500);
+    return () => window.clearTimeout(autoHide.current);
   }, [chapterId]);
+  // but not from under a finger that's using them
+  const keepBars = () => window.clearTimeout(autoHide.current);
 
   // Like Mihon, show the tap zones for a moment when a chapter opens and
   // when they change; any tap hides them early.
@@ -374,6 +383,13 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   }
   const pageViews = views.filter((v) => "pages" in v).length;
   const sliderIndex = Math.min(Math.max(index, 1), pageViews);
+  const cues = (soundtrack.resolved?.pages ?? []).map((cue) => ({ page: cue.page, color: cue.sound?.mood?.color ?? "#9aa2b1", name: cue.sound?.mood ? moodName(cue.sound.mood) : undefined }));
+  const bar = clsx(
+    "fixed z-20 mx-auto max-w-4xl rounded-3xl border border-border bg-bg/95 text-fg shadow-2xl backdrop-blur transition-opacity duration-200",
+    bars ? "opacity-100" : "pointer-events-none opacity-0",
+    !barsShown && "hidden",
+  );
+  const barSides = { left: "max(0.75rem, env(safe-area-inset-left))", right: "max(0.75rem, env(safe-area-inset-right))" };
 
   return (
     <div className={clsx("select-none", s.mode === "webtoon" && pageScrolls() ? "relative min-h-full" : "fixed inset-0 overflow-hidden", bg)}>
@@ -388,6 +404,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
           onMenu={onMenu}
           autoScroll={autoOn && !panel && !pickingChapter}
           onAutoScrollEnd={() => setAuto(false)}
+          jump={jump}
         />
       ) : (
         <PagedViewer
@@ -408,20 +425,17 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
       {/* top bar */}
       <div
         data-reader-bar="top"
-        className={clsx(
-          "fixed inset-x-0 top-0 z-20 flex items-center gap-2 bg-bg/90 px-2 py-2 text-fg backdrop-blur transition-transform",
-          bars ? "translate-y-0" : "-translate-y-full",
-          !barsShown && "hidden",
-        )}
-        style={{ paddingTop: "max(0.5rem, var(--safe-top))", paddingLeft: "max(0.5rem, env(safe-area-inset-left))", paddingRight: "max(0.5rem, env(safe-area-inset-right))" }}
+        className={clsx(bar, "flex items-center gap-0.5 px-1.5 py-1.5")}
+        style={{ ...barSides, top: "max(0.75rem, var(--safe-top))" }}
+        onPointerDown={keepBars}
       >
-        <Link to={`/series/${ch.seriesId}`} className="rounded p-2 hover:bg-panel-2" aria-label={t("Back to the series")}>
+        <Link to={`/series/${ch.seriesId}`} className={iconButton} aria-label={t("Back to the series")}>
           <ArrowLeft className="size-5" />
         </Link>
         {/* the title opens the chapter picker too: it's where the eye goes for "which chapter" */}
-        <button type="button" className="min-w-0 flex-1 rounded px-1 py-0.5 text-left hover:bg-panel-2" onClick={() => setPickingChapter(true)} aria-label={t("Choose chapter")}>
-          <div className="truncate text-sm font-medium">{ch.seriesTitle}</div>
-          <div className="flex items-center gap-1 text-xs text-muted">
+        <button type="button" className="min-h-11 min-w-0 flex-1 rounded-xl px-1.5 text-left hover:bg-panel-2" onClick={() => setPickingChapter(true)} aria-label={t("Choose chapter")}>
+          <div className="truncate text-[15px] font-semibold">{ch.seriesTitle}</div>
+          <div className="flex items-center gap-1 text-[13px] text-muted">
             <span className="truncate">{t("Ch.") + " "}{ch.number}
               {ch.title && ch.title !== ch.number && !ch.title.endsWith(ch.number) ? ` · ${ch.title}` : ""}
               {!ch.downloaded && tr(" · streamed")}
@@ -431,11 +445,8 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
         </button>
         <button
           type="button"
-          className={clsx("rounded p-2", soundtrack.on ? "bg-accent/15 text-accent-2 hover:bg-accent/25" : "hover:bg-panel-2")}
-          onClick={() => {
-            if (!soundtrack.on) soundtrack.toggleOn();
-            setSound(true);
-          }}
+          className={clsx(iconButton, soundtrack.on && "bg-accent/15 text-accent-2")}
+          onClick={() => setSound(true)}
           aria-label={t("Soundtrack")}
           aria-pressed={soundtrack.on}
         >
@@ -445,25 +456,25 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
         <span className="hidden sm:contents">
           <SavedHere chapterId={ch.id} />
           {ch.canDownload && (
-            <a href={apiUrl(`api/v1/read/chapters/${ch.id}/file`)} download className="rounded p-2 hover:bg-panel-2" aria-label={t("Download the chapter")}>
+            <a href={apiUrl(`api/v1/read/chapters/${ch.id}/file`)} download className={iconButton} aria-label={t("Download the chapter")}>
               <Download className="size-5" />
             </a>
           )}
         </span>
-        <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={() => setPickingChapter(true)} aria-label={t("Choose chapter")}>
+        <button type="button" className={clsx(iconButton, "max-sm:hidden")} onClick={() => setPickingChapter(true)} aria-label={t("Choose chapter")}>
           <List className="size-5" />
         </button>
         {needsHomeScreen() && (
-          <button type="button" className="hidden rounded p-2 hover:bg-panel-2 sm:block" onClick={homeScreenHint} aria-label={t("Full screen")}>
+          <button type="button" className={clsx(iconButton, "max-sm:hidden")} onClick={homeScreenHint} aria-label={t("Full screen")}>
             <Maximize className="size-5" />
           </button>
         )}
         {canFullscreen() && (
-          <button type="button" className="hidden rounded p-2 hover:bg-panel-2 sm:block" onClick={toggleFull} aria-label={t("Full screen")}>
+          <button type="button" className={clsx(iconButton, "max-sm:hidden")} onClick={toggleFull} aria-label={t("Full screen")}>
             {full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
           </button>
         )}
-        <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={() => setPanel((p) => !p)} aria-label={t("Reader settings")}>
+        <button type="button" className={iconButton} onClick={() => setPanel((p) => !p)} aria-label={t("Reader settings")}>
           <Settings2 className="size-5" />
         </button>
         <MoreMenu
@@ -473,79 +484,54 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
         />
       </div>
 
-      {/* bottom bar */}
+      {/* bottom bar: on a phone the slider has a row of its own */}
       <div
         data-reader-bar="bottom"
-        className={clsx(
-          "fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 bg-bg/90 px-2 py-2 text-fg backdrop-blur transition-transform",
-          bars ? "translate-y-0" : "translate-y-full",
-          !barsShown && "hidden",
-        )}
-        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))", paddingLeft: "max(0.5rem, env(safe-area-inset-left))", paddingRight: "max(0.5rem, env(safe-area-inset-right))" }}
+        className={clsx(bar, "flex flex-wrap items-center justify-between gap-x-3 px-3.5 py-1.5")}
+        style={{ ...barSides, bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        onPointerDown={keepBars}
       >
-        <button
-          type="button"
-          className="rounded p-2 hover:bg-panel-2 disabled:opacity-30"
-          disabled={!ch.prev}
-          onClick={() => goChapter("prev")}
-          aria-label={t("Previous chapter")}
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-        {s.mode === "paged" ? (
-          <div className="relative flex flex-1 items-center">
-            <input
-              type="range"
-              min={1}
-              max={Math.max(pageViews, 1)}
-              value={sliderIndex}
-              onChange={(e) => setIndex(Number(e.target.value))}
-              className="w-full accent-accent"
-              style={{ direction: s.direction === "rtl" ? "rtl" : "ltr" }}
-              aria-label={t("Page")}
+        {!reachable && offlineReady() && <OfflinePill ch={ch} />}
+        <div className="flex w-full items-center gap-3 sm:order-2 sm:w-auto sm:flex-1">
+          {webtoon ? (
+            <PageSlider
+              key={ch.id}
+              value={page}
+              max={count}
+              page={page}
+              count={count}
+              cues={cues}
+              settle
+              onChange={(n) => {
+                setWebPage(n);
+                jump.current?.(n);
+              }}
             />
-            {/* soundtrack cues: a tick where a mood starts, in its's colour */}
-            {count > 1 &&
-              (soundtrack.resolved?.pages ?? []).map((cue) => (
-                <span
-                  key={cue.page}
-                  aria-hidden="true"
-                  title={cue.sound?.mood ? moodName(cue.sound.mood) : undefined}
-                  className="pointer-events-none absolute -top-1 h-2.5 w-[3px] rounded-sm"
-                  style={{ [s.direction === "rtl" ? "right" : "left"]: `calc(${((cue.page - 1) / (count - 1)) * 100}% - 1px)`, background: cue.sound?.mood?.color ?? "#9aa2b1" }}
-                />
-              ))}
-          </div>
-        ) : (
-          <>
+          ) : (
+            <PageSlider value={sliderIndex} max={pageViews} page={page} count={count} rtl={s.direction === "rtl"} cues={cues} onChange={setIndex} />
+          )}
+        </div>
+        <ChapterButton to={ch.prev} name={t("Previous chapter")} onClick={() => goChapter("prev")} className="sm:order-1" />
+        {webtoon && (
+          <div className="flex items-center gap-1 sm:order-3">
             <button
               type="button"
-              className={clsx("flex h-9 items-center gap-1.5 rounded-full pl-2.5 pr-3 text-sm font-medium", autoOn ? "border border-accent text-accent-2" : "bg-primary text-white hover:bg-primary-hover")}
+              className={clsx("flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold", autoOn ? "border border-accent text-accent-2" : "bg-primary text-white hover:bg-primary-hover")}
               onClick={startAuto}
               aria-label={autoOn ? t("Pause auto scroll") : t("Start auto scroll")}
             >
               {autoOn ? <Pause className="size-4" fill="currentColor" /> : <Play className="size-4" fill="currentColor" />}
-              {t("Auto")}
+              {t("Auto scroll")}
             </button>
-            <AutoSpeed speed={s.autoScrollSpeed} by={speedBy} className="h-9 rounded-full border border-border" />
-            <div className="flex-1" />
-          </>
+            {/* on a phone the speed is on the pill that shows while it scrolls */}
+            <AutoSpeed speed={s.autoScrollSpeed} by={speedBy} className="hidden sm:flex" />
+          </div>
         )}
-        <span className="w-16 text-center text-xs tabular-nums text-fg/80">
-          {page} / {count}
-        </span>
-        <button
-          type="button"
-          className="rounded p-2 hover:bg-panel-2 disabled:opacity-30"
-          disabled={!ch.next}
-          onClick={() => goChapter("next")}
-          aria-label={t("Next chapter")}
-        >
-          <ChevronRight className="size-5" />
-        </button>
+        <ChapterButton to={ch.next} name={t("Next chapter")} onClick={() => goChapter("next")} className="sm:order-4" />
       </div>
 
-      {!bars && autoOn && (
+      {/* nothing small peeks out from behind an open panel */}
+      {!bars && !overlay && autoOn && (
         <div
           className="fixed bottom-2 left-1/2 z-10 flex h-11 -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-black/70 pl-1 pr-3 text-fg"
           style={{ marginBottom: "env(safe-area-inset-bottom)" }}
@@ -554,7 +540,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
           onClick={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
-          <button type="button" className="flex size-10 items-center justify-center rounded-full text-accent-2 hover:bg-white/10" onClick={() => setAuto(false)} aria-label={t("Pause auto scroll")}>
+          <button type="button" className="flex size-11 items-center justify-center rounded-full text-accent-2 hover:bg-white/10" onClick={() => setAuto(false)} aria-label={t("Pause auto scroll")}>
             <Pause className="size-[18px]" fill="currentColor" />
           </button>
           <AutoSpeed speed={s.autoScrollSpeed} by={speedBy} />
@@ -569,15 +555,13 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
         </div>
       )}
 
-      {/* only with the bars open: while reading, nothing covers the page */}
-      {bars && !reachable && offlineReady() && <OfflinePill ch={ch} />}
-      {!bars && !autoOn && s.showPageNumber && (
+      {!bars && !overlay && !autoOn && s.showPageNumber && (
         <div className="pointer-events-none fixed bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-0.5 text-xs tabular-nums text-fg" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
           {page} / {count}
         </div>
       )}
 
-      {!bars && !full && s.quickFullscreen && canFullscreen() && (
+      {!bars && !overlay && !full && s.quickFullscreen && canFullscreen() && (
         <button
           type="button"
           className="fixed bottom-2 right-2 z-10 rounded-full bg-black/50 p-2 text-fg/80 hover:bg-black/70 hover:text-fg"
@@ -640,15 +624,26 @@ function useBrowserChrome(color: string) {
   }, [color]);
 }
 
+/** ChapterButton goes to the chapter before or after, by its number. It keeps its place when there is none. */
+function ChapterButton({ to, name, onClick, className }: { to?: { number: string }; name: string; onClick: () => void; className?: string }) {
+  if (!to) return <span className={clsx("w-11", className)} />;
+  const text = `${t("Ch.")} ${to.number}`;
+  return (
+    <button type="button" className={clsx("h-11 min-w-11 whitespace-nowrap rounded-full px-2 text-sm font-medium hover:bg-panel-2", className)} onClick={onClick} aria-label={`${text}, ${name}`}>
+      {text}
+    </button>
+  );
+}
+
 /** AutoSpeed is the auto scroll speed with a button either side. */
 function AutoSpeed({ speed, by, className }: { speed: number; by: (d: number) => void; className?: string }) {
   return (
-    <div className={clsx("flex items-center", className)}>
-      <button type="button" className="flex h-full min-h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30" disabled={speed <= AUTO_SCROLL_MIN} onClick={() => by(-1)} aria-label={t("Slower")}>
+    <div className={clsx("items-center", className ?? "flex")}>
+      <button type="button" className="flex size-11 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30" disabled={speed <= AUTO_SCROLL_MIN} onClick={() => by(-1)} aria-label={t("Slower")}>
         <Minus className="size-4" />
       </button>
       <span className="min-w-4 text-center text-sm tabular-nums" aria-label={t("Auto scroll speed")}>{speed}</span>
-      <button type="button" className="flex h-full min-h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30" disabled={speed >= AUTO_SCROLL_MAX} onClick={() => by(1)} aria-label={t("Faster")}>
+      <button type="button" className="flex size-11 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30" disabled={speed >= AUTO_SCROLL_MAX} onClick={() => by(1)} aria-label={t("Faster")}>
         <Plus className="size-4" />
       </button>
     </div>
@@ -679,7 +674,7 @@ function MoreMenu({ chapterId, downloadUrl, fullscreen }: { chapterId: number; d
   const item = "flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-md px-3 text-left text-sm text-fg hover:bg-border";
   return (
     <div ref={ref} className="relative sm:hidden">
-      <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={t("More")}>
+      <button type="button" className={iconButton} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={t("More")}>
         <MoreHorizontal className="size-5" />
       </button>
       {open && (
@@ -712,7 +707,7 @@ function SavedHere({ chapterId }: { chapterId: number }) {
   const c = useSavedChapters()[chapterId];
   if (!c) return null;
   return (
-    <Link to="/on-device" className="rounded p-2 hover:bg-panel-2" aria-label={saving(c) ? t("Saving on this device…") : t("Saved on this device")}>
+    <Link to="/on-device" className={iconButton} aria-label={saving(c) ? t("Saving on this device…") : t("Saved on this device")}>
       <DeviceIcon chapter={c} className="size-5" />
     </Link>
   );
@@ -722,7 +717,7 @@ function SavedHere({ chapterId }: { chapterId: number }) {
 function OfflinePill({ ch }: { ch: Chapter }) {
   const ahead = Object.values(useSavedChapters()).filter((c) => c.seriesId === ch.seriesId && Number(c.number) > Number(ch.number) && !saving(c)).length;
   return (
-    <div role="status" className="pointer-events-none absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-panel/90 px-3 py-1.5 text-xs text-fg" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+    <div role="status" className="pointer-events-none absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-panel/90 px-3 py-1.5 text-xs text-fg">
       <span className="size-2 rounded-full bg-warn" />
       {t("Offline · {count} chapters ahead saved", { count: ahead })}
     </div>

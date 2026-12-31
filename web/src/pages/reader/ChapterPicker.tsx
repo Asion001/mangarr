@@ -92,10 +92,10 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
                 if (match) onPick(match.id);
               }}
             >
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted" />
-              <input autoFocus={hasMouse} value={draft} onChange={(event) => setDraft(event.target.value)} enterKeyHint="go" placeholder={t("Find a chapter by number or title…")} aria-label={t("Find a chapter by number or title…")} className="w-full rounded-md border border-border bg-bg py-2 pl-8 pr-3 text-sm outline-none focus:border-accent" />
+              <Search className="absolute left-2.5 top-3.5 size-4 text-muted" />
+              <input autoFocus={hasMouse} value={draft} onChange={(event) => setDraft(event.target.value)} enterKeyHint="go" placeholder={t("Find a chapter by number or title…")} aria-label={t("Find a chapter by number or title…")} className="h-11 w-full rounded-md border border-border bg-bg pl-8 pr-3 text-sm outline-none focus:border-accent" />
             </form>
-            <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={onClose} aria-label={t("Close chapter picker")}><X className="size-5" /></button>
+            <button type="button" className="flex size-11 items-center justify-center rounded-full hover:bg-panel-2" onClick={onClose} aria-label={t("Close chapter picker")}><X className="size-5" /></button>
           </div>
           {shortcuts.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -105,7 +105,7 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
                   type="button"
                   disabled={!chapter!.available || chapter!.id === currentId}
                   onClick={() => onPick(chapter!.id)}
-                  className={`h-8 rounded-full px-3 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${index === 0 && data?.upNext === chapter ? "bg-accent/20 text-accent-2 hover:bg-accent/30" : "border border-border hover:bg-panel-2"}`}
+                  className={`h-11 rounded-full px-4 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${index === 0 && data?.upNext === chapter ? "bg-accent/20 text-accent-2 hover:bg-accent/30" : "border border-border hover:bg-panel-2"}`}
                 >
                   {label} · {chapter!.number}
                 </button>
@@ -132,7 +132,7 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
                 type="button"
                 disabled={!chapter.available}
                 onClick={() => onPick(chapter.id)}
-                className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex min-w-0 flex-1 items-center gap-3 self-stretch pl-3 text-left disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span className="w-20 shrink-0 font-mono text-sm">{chapter.volume ? `v${chapter.volume} · ` : ""}{chapter.number}</span>
                 <span className="min-w-0 flex-1 truncate text-sm">{chapter.title || `${t("Chapter")} ${chapter.number}`}</span>
@@ -146,7 +146,7 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
                 aria-label={chapter.completed ? t("Mark unread") : t("Mark read")}
                 aria-pressed={chapter.completed}
                 title={chapter.completed ? t("Mark unread") : t("Mark read")}
-                className="shrink-0 rounded-lg px-3 py-2 hover:bg-panel-2 disabled:opacity-60"
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-panel-2 disabled:opacity-60"
               >
                 {marking === chapter.id ? <Spinner className="size-4" /> : chapter.completed ? <CheckCircle2 className="size-4 text-ok" /> : <Circle className="size-4 text-muted" />}
               </button>
@@ -154,10 +154,10 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
           ))}
           {data && data.items.length === 0 && <p className="p-6 text-center text-sm text-muted">{t("No chapters match this search.")}</p>}
         </div>
-        <div className="flex items-center justify-between border-t border-border px-3 py-2 text-sm text-muted">
-          <button type="button" disabled={actualPage <= 1} onClick={() => setPage(actualPage - 1)} className="rounded px-3 py-1.5 hover:bg-panel-2 disabled:opacity-30">{t("Previous")}</button>
+        <div className="flex items-center justify-between border-t border-border px-3 py-1 text-sm text-muted">
+          <button type="button" disabled={actualPage <= 1} onClick={() => setPage(actualPage - 1)} className="min-h-11 rounded-lg px-3 hover:bg-panel-2 disabled:opacity-30">{t("Previous")}</button>
           <span>{data?.total ?? 0} {t("chapters")} · {t("Page")} {actualPage} {t("of")} {pages}</span>
-          <button type="button" disabled={actualPage >= pages} onClick={() => setPage(actualPage + 1)} className="rounded px-3 py-1.5 hover:bg-panel-2 disabled:opacity-30">{t("Next")}</button>
+          <button type="button" disabled={actualPage >= pages} onClick={() => setPage(actualPage + 1)} className="min-h-11 rounded-lg px-3 hover:bg-panel-2 disabled:opacity-30">{t("Next")}</button>
         </div>
       </div>
     </>

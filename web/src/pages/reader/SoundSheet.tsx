@@ -138,13 +138,13 @@ export function SoundSheet({ s, onClose, here }: { s: Soundtrack; onClose: () =>
                   role="radio"
                   aria-checked={s.prefs.mode === o.value}
                   onClick={() => s.setMode(o.value)}
-                  className={clsx("press h-8 rounded-full px-3.5 text-[13px] font-medium", s.prefs.mode === o.value ? "bg-primary text-white" : "text-muted hover:text-fg")}
+                  className={clsx("press h-11 rounded-full px-3.5 text-[13px] font-medium", s.prefs.mode === o.value ? "bg-primary text-white" : "text-muted hover:text-fg")}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
-            <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={onClose} aria-label={t("Close")}>
+            <button type="button" className="flex size-11 items-center justify-center rounded-full hover:bg-panel-2" onClick={onClose} aria-label={t("Close")}>
               <X className="size-5" />
             </button>
           </div>
@@ -161,7 +161,7 @@ export function SoundSheet({ s, onClose, here }: { s: Soundtrack; onClose: () =>
                 disabled={o.value === "spotify" && !s.connected}
                 onClick={() => s.setSource(o.value)}
                 className={clsx(
-                  "press flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium disabled:opacity-50",
+                  "press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium disabled:opacity-50",
                   s.source === o.value ? "bg-panel-2 text-fg" : "text-muted hover:text-fg",
                 )}
               >
@@ -215,6 +215,11 @@ export function SoundSheet({ s, onClose, here }: { s: Soundtrack; onClose: () =>
               </div>
             )}
           </div>
+          {!s.on && (
+            <button type="button" onClick={s.toggleOn} className="press h-11 shrink-0 rounded-full bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
+              {t("Turn on")}
+            </button>
+          )}
           {music && s.on && (
             <div className="flex shrink-0 items-center gap-1">
               <button

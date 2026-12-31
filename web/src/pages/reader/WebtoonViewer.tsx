@@ -41,6 +41,7 @@ export function WebtoonViewer({
   onMenu,
   autoScroll = false,
   onAutoScrollEnd,
+  jump,
 }: {
   chapterId: number;
   settings: ReaderSettings;
@@ -53,6 +54,8 @@ export function WebtoonViewer({
   autoScroll?: boolean;
   /** Auto scroll reached the end of the last chapter. */
   onAutoScrollEnd?: () => void;
+  /** Filled in with a way to go to a page of the chapter on screen (the slider). */
+  jump?: React.RefObject<((page: number) => void) | null>;
 }) {
   const vp = useViewport();
   const qc = useQueryClient();
@@ -294,6 +297,31 @@ export function WebtoonViewer({
     };
   }, [onPage, ahead, first, pageScroll]);
 
+  // the slider goes to a page of the chapter on screen
+  useEffect(() => {
+    if (!jump) return;
+    jump.current = (page) => {
+      const i = stripRef.current.findIndex((x) => x.chapter.id === chapterId && x.page === page);
+      const el = items.current[i];
+      const box = scroller.current && scrollBox(scroller.current, pageScroll);
+      if (!el || !box) return;
+      const top = pageScroll ? 0 : box.getBoundingClientRect().top;
+      const third = box.clientHeight / 3;
+      const r = el.getBoundingClientRect();
+      settling.current = 0;
+      own.current = NaN;
+      // from its top, or with its end just under the reading line when the
+      // page is too short to reach it: then it, not the next, is current
+      box.scrollTop += r.height > third + 8 ? r.top - top : r.bottom - top - third - 8;
+      // held there while the pages around it load
+      const now = el.getBoundingClientRect();
+      if (now.height > 0) spot.current = { k: i + 1, at: (top + third - now.top) / now.height };
+    };
+    return () => {
+      jump.current = null;
+    };
+  }, [jump, chapterId, pageScroll]);
+
   // Auto scroll moves the strip a little every frame. A finger or the
   // wheel on the strip holds it while you scroll by hand, and it carries
   // on from wherever you left it a moment after you let go.
@@ -498,8 +526,8 @@ function Segment({
 function Divider({ chapter, next, failed, onNext }: { chapter: Chapter; next?: ChapterLink; failed: boolean; onNext: () => void }) {
   const line = <div className="h-px flex-1 bg-muted/30" />;
   return (
-    // after the last chapter, room for its link to clear the reader's bottom bar
-    <div className="flex w-full items-center gap-3 px-4 py-8 text-fg" data-divider={chapter.id} style={next ? undefined : { paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+    // after the last chapter, room for its link to clear the reader's bottom bar (two rows on a phone)
+    <div className="flex w-full items-center gap-3 px-4 py-8 text-fg" data-divider={chapter.id} style={next ? undefined : { paddingBottom: "calc(9rem + env(safe-area-inset-bottom))" }}>
       {line}
       <div className="flex max-w-[75%] flex-col items-center gap-1 text-center">
         {next ? (
