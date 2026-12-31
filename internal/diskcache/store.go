@@ -129,7 +129,7 @@ func (s *Store) Get(ctx context.Context, bucket, key string, ttl time.Duration, 
 		data []byte
 		ct   string
 	}
-	v, err, _ := s.fetching.Do(bucket+"|"+key, func() (any, error) {
+	fetchOnce := func() (any, error) {
 		data, ct, err := fetchImage(ctx, fetch, MarkerBuckets[bucket])
 		if err != nil {
 			return nil, err
@@ -141,7 +141,12 @@ func (s *Store) Get(ctx context.Context, bucket, key string, ttl time.Duration, 
 		}
 		s.write(p, data, ct)
 		return result{data, ct}, nil
-	})
+	}
+	v, err, shared := s.fetching.Do(bucket+"|"+key, fetchOnce)
+	for shared && errors.Is(err, context.Canceled) && ctx.Err() == nil {
+		// the one whose request was being waited for left: ask again
+		v, err, shared = s.fetching.Do(bucket+"|"+key, fetchOnce)
+	}
 	if err != nil {
 		if statErr == nil {
 			if data, ct, ok := readCached(); ok {

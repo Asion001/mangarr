@@ -130,38 +130,12 @@ func (s *Service) AllSeries(ctx context.Context, userID, id int64) ([]SeriesInfo
 		}
 		list = kept
 	}
-	var counts []struct {
-		SeriesID int64        `bun:"series_id"`
-		Books    int          `bun:"books"`
-		Changed  bun.NullTime `bun:"changed"`
-		First    bun.NullTime `bun:"first_release"`
-		Last     bun.NullTime `bun:"last_release"`
-	}
-	cq := s.DB.NewSelect().TableExpr("chapters AS c").
-		ColumnExpr("c.series_id, COUNT(*) AS books, MAX(c.updated_at) AS changed, MIN(c.release_date) AS first_release, MAX(c.release_date) AS last_release").
-		GroupExpr("c.series_id")
-	if id > 0 {
-		cq = cq.Where("c.series_id = ?", id)
-	}
-	if err := cq.Scan(ctx, &counts); err != nil {
+	counts, err := s.chapterCounts(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	var reads []struct {
-		SeriesID   int64        `bun:"series_id"`
-		Read       int          `bun:"read_count"`
-		InProgress int          `bun:"in_progress"`
-		LastRead   bun.NullTime `bun:"last_read"`
-	}
-	rq := s.DB.NewSelect().TableExpr("chapter_read_states AS rs").
-		ColumnExpr("rs.series_id").
-		ColumnExpr("SUM(CASE WHEN rs.completed THEN 1 ELSE 0 END) AS read_count").
-		ColumnExpr("SUM(CASE WHEN NOT rs.completed AND rs.page > 0 THEN 1 ELSE 0 END) AS in_progress").
-		ColumnExpr("MAX(COALESCE(rs.read_at, rs.synced_at)) AS last_read").
-		Where("rs.user_id = ?", userID).GroupExpr("rs.series_id")
-	if id > 0 {
-		rq = rq.Where("rs.series_id = ?", id)
-	}
-	if err := rq.Scan(ctx, &reads); err != nil {
+	reads, err := s.readCounts(ctx, userID, id)
+	if err != nil {
 		return nil, err
 	}
 	type agg struct {
@@ -193,7 +167,9 @@ func (s *Service) AllSeries(ctx context.Context, userID, id int64) ([]SeriesInfo
 	}
 	roots := map[int64]string{}
 	var rfs []model.RootFolder
-	_ = s.DB.NewSelect().Model(&rfs).Scan(ctx)
+	if err := s.DB.NewSelect().Model(&rfs).Column("id", "path").Scan(ctx); err != nil {
+		return nil, err
+	}
 	for _, rf := range rfs {
 		roots[rf.ID] = rf.Path
 	}
@@ -233,6 +209,59 @@ func (s *Service) AllSeries(ctx context.Context, userID, id int64) ([]SeriesInfo
 	return out, nil
 }
 
+type chapterCount struct {
+	SeriesID int64        `bun:"series_id"`
+	Books    int          `bun:"books"`
+	Changed  bun.NullTime `bun:"changed"`
+	First    bun.NullTime `bun:"first_release"`
+	Last     bun.NullTime `bun:"last_release"`
+}
+
+// chapterCounts counts the chapters of one series, or of every one (id 0),
+// which is remembered until something changes.
+func (s *Service) chapterCounts(ctx context.Context, id int64) ([]chapterCount, error) {
+	load := func(ctx context.Context) (out []chapterCount, err error) {
+		q := s.DB.NewSelect().TableExpr("chapters AS c").
+			ColumnExpr("c.series_id, COUNT(*) AS books, MAX(c.updated_at) AS changed, MIN(c.release_date) AS first_release, MAX(c.release_date) AS last_release").
+			GroupExpr("c.series_id")
+		if id > 0 {
+			q = q.Where("c.series_id = ?", id)
+		}
+		return out, q.Scan(ctx, &out)
+	}
+	if id > 0 {
+		return load(ctx)
+	}
+	return db.Memo(ctx, s.DB, "reading chapter counts", load)
+}
+
+type readCount struct {
+	SeriesID   int64        `bun:"series_id"`
+	Read       int          `bun:"read_count"`
+	InProgress int          `bun:"in_progress"`
+	LastRead   bun.NullTime `bun:"last_read"`
+}
+
+// readCounts is chapterCounts for a reader's progress.
+func (s *Service) readCounts(ctx context.Context, userID, id int64) ([]readCount, error) {
+	load := func(ctx context.Context) (out []readCount, err error) {
+		q := s.DB.NewSelect().TableExpr("chapter_read_states AS rs").
+			ColumnExpr("rs.series_id").
+			ColumnExpr("SUM(CASE WHEN rs.completed THEN 1 ELSE 0 END) AS read_count").
+			ColumnExpr("SUM(CASE WHEN NOT rs.completed AND rs.page > 0 THEN 1 ELSE 0 END) AS in_progress").
+			ColumnExpr("MAX(COALESCE(rs.read_at, rs.synced_at)) AS last_read").
+			Where("rs.user_id = ?", userID).GroupExpr("rs.series_id")
+		if id > 0 {
+			q = q.Where("rs.series_id = ?", id)
+		}
+		return out, q.Scan(ctx, &out)
+	}
+	if id > 0 {
+		return load(ctx)
+	}
+	return db.Memo(ctx, s.DB, "reading read counts "+strconv.FormatInt(userID, 10), load)
+}
+
 // Series loads one series with the reader's counts.
 func (s *Service) Series(ctx context.Context, userID, id int64) (*SeriesInfo, error) {
 	list, err := s.AllSeries(ctx, userID, id)
@@ -264,6 +293,22 @@ type BookInfo struct {
 
 // Books loads chapters (seriesID 0: all series), ordered by series and number.
 func (s *Service) Books(ctx context.Context, userID, seriesID int64) ([]BookInfo, error) {
+	return s.loadBooks(ctx, userID, seriesID, true)
+}
+
+// BookList is every chapter with the reader's progress but without its file,
+// for lists that show a few of them: File only tells whether there is one
+// until AttachFiles loads the ones shown.
+func (s *Service) BookList(ctx context.Context, userID int64) ([]BookInfo, error) {
+	return s.loadBooks(ctx, userID, 0, false)
+}
+
+// AttachFiles loads the files, paths and scanlators of books from BookList.
+func (s *Service) AttachFiles(ctx context.Context, books []BookInfo) error {
+	return s.attachFiles(ctx, books, nil)
+}
+
+func (s *Service) loadBooks(ctx context.Context, userID, seriesID int64, files bool) ([]BookInfo, error) {
 	allowed, err := s.visibleSeries(ctx, seriesID)
 	if err != nil {
 		return nil, err
@@ -311,7 +356,10 @@ func (s *Service) Books(ctx context.Context, userID, seriesID int64) ([]BookInfo
 	if seriesID > 0 {
 		only = []int64{seriesID}
 	}
-	books, err := s.enrich(ctx, userID, chapters, only)
+	books, err := s.withStates(ctx, userID, chapters, only)
+	if err == nil && files {
+		err = s.attachFiles(ctx, books, only)
+	}
 	if err != nil || seriesID > 0 || len(languagesOf(ctx)) == 0 {
 		return books, err
 	}
@@ -460,6 +508,10 @@ func (s *Service) withStates(ctx context.Context, userID int64, chapters []model
 	return out, nil
 }
 
+// maxListed is how many books' rows are asked for by id; for more, whole
+// tables are read (and a statement has a size limit on SQLite).
+const maxListed = 5000
+
 // attachFiles loads the files, scanlators and paths of books (as
 // withStates made them). only, when set, is the series they all belong to;
 // otherwise just the books' own rows are read, which is what a short list
@@ -475,7 +527,7 @@ func (s *Service) attachFiles(ctx context.Context, books []BookInfo, only []int6
 	if len(only) > 0 {
 		fq = fq.Where("series_id IN (?)", bun.List(only))
 		relq = relq.Where("series_id IN (?)", bun.List(only))
-	} else {
+	} else if len(books) <= maxListed {
 		var fileIDs, chapterIDs []int64
 		for _, b := range books {
 			chapterIDs = append(chapterIDs, b.Chapter.ID)

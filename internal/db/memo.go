@@ -92,25 +92,43 @@ func (m *memos) put(key string, gen uint64, v any) {
 // has to remember to.
 type changeHook struct{ m *memos }
 
-func (changeHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context { return ctx }
+// txStart is the context key for the count of changes when a transaction
+// began (bun hands its COMMIT the context its BEGIN made).
+type txStart struct{}
 
-func (h changeHook) AfterQuery(_ context.Context, e *bun.QueryEvent) {
+func (h changeHook) BeforeQuery(ctx context.Context, e *bun.QueryEvent) context.Context {
+	if e.Query == "BEGIN" {
+		return context.WithValue(ctx, txStart{}, h.m.gen.Load())
+	}
+	return ctx
+}
+
+func (h changeHook) AfterQuery(ctx context.Context, e *bun.QueryEvent) {
 	// a transaction's writes count when they are made and again on COMMIT,
-	// when others see them
+	// when others see them. One that changed nothing remembered (workers
+	// asking for tasks do that all the time) doesn't count.
+	if e.Query == "COMMIT" {
+		if began, ok := ctx.Value(txStart{}).(uint64); ok && began == h.m.gen.Load() {
+			return
+		}
+	}
 	if changes(e.Query) {
 		h.m.gen.Add(1)
 	}
 }
 
 // busyTables are written all the time and hold nothing Memo is used for.
-var busyTables = map[string]bool{"worker_tasks": true, "workers": true, "commands": true, "download_jobs": true, "history": true, "sessions": true}
+var busyTables = map[string]bool{"worker_tasks": true, "workers": true, "commands": true, "scheduled_tasks": true,
+	"download_jobs": true, "download_queue_order": true, "history": true, "sessions": true, "source_stats": true,
+	"page_bounds": true, "page_moods": true, "soundtracks": true, "soundtrack_cues": true,
+	"read_events": true, "reading_sessions": true, "reader_prefs": true, "update_seen": true, "update_seen_items": true}
 
 // changes reports whether a statement may change something remembered;
 // anything it doesn't know may.
 func changes(query string) bool {
 	word, rest := nextWord(query)
 	switch strings.ToUpper(word) {
-	case "SELECT", "BEGIN", "ROLLBACK", "EXPLAIN":
+	case "SELECT", "BEGIN", "ROLLBACK", "SAVEPOINT", "RELEASE", "EXPLAIN":
 		return false
 	case "INSERT", "DELETE":
 		_, rest = nextWord(rest) // INTO, FROM

@@ -50,6 +50,15 @@ func TestMemoLastsUntilTheDatabaseChanges(t *testing.T) {
 		if count(); loads != 2 {
 			t.Fatalf("a write to the command log dropped the result")
 		}
+		if err := d.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			_, err := tx.NewRaw("UPDATE commands SET name = name").Exec(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if count(); loads != 2 {
+			t.Fatalf("a transaction that changed nothing remembered dropped the result")
+		}
 		err := d.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 			add(tx, "b")
 			if n := count(); n != 1 { // remembered while the change isn't visible yet

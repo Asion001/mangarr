@@ -429,8 +429,16 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 				}
 				continue
 			}
+			was := *rel
 			rel.ChapterID, rel.WebURL, rel.EngineRef, rel.Name, rel.Scanlator, rel.RawNumber, rel.UploadDate, rel.Removed =
 				chapterID, c.WebURL, c.EngineRef, c.Name, c.Scanlator, c.Number, c.UploadDate, false
+			if sameUpload(was.UploadDate, rel.UploadDate) {
+				rel.UploadDate = was.UploadDate
+			}
+			// nearly every check finds every release as it was
+			if sameRelease(&was, rel) {
+				continue
+			}
 			if _, err := tx.NewUpdate().Model(rel).Column("chapter_id", "web_url", "engine_ref", "name", "scanlator", "raw_number", "upload_date", "removed").WherePK().Exec(ctx); err != nil {
 				return err
 			}
@@ -486,6 +494,22 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 	}
 	r.bus.Changed("seriessource", "updated", ss.ID)
 	return det, newChapters, newReleases, nil
+}
+
+// sameUpload reports whether two upload dates of a release are the same one:
+// sites that say "3 days ago" give a slightly different time on every check.
+func sameUpload(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Sub(*b).Abs() < 24*time.Hour
+}
+
+// sameRelease compares what a check updates on a release.
+func sameRelease(a, b *model.ChapterRelease) bool {
+	sameChapter := a.ChapterID == b.ChapterID || (a.ChapterID != nil && b.ChapterID != nil && *a.ChapterID == *b.ChapterID)
+	return sameChapter && a.UploadDate == b.UploadDate && a.WebURL == b.WebURL && a.EngineRef == b.EngineRef && a.Name == b.Name &&
+		a.Scanlator == b.Scanlator && a.RawNumber == b.RawNumber && a.Removed == b.Removed
 }
 
 // applyAddOptions sets chapter monitoring after the first successful sync.

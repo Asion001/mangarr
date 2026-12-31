@@ -87,6 +87,10 @@ type Module struct {
 	// headers remembers what a page needed, so fetching it later (or handing
 	// it to a worker) sends the same request the site asked for.
 	headers map[string]map[string]string
+	// covers are the cover addresses listings gave, by site id and title
+	// address: without them every cover of a grid would ask the site for its
+	// title's page first, one after another.
+	covers map[[2]string]string
 
 	// signIns are the kept site accounts, by site id (see signin.go).
 	signMu  sync.Mutex
@@ -172,6 +176,7 @@ func (m *Module) browse(ctx context.Context, sourceID string, page int, popular 
 func (m *Module) page(sourceID string, res sourcekit.Results) *source.MangaPage {
 	out := &source.MangaPage{Mangas: make([]source.Manga, 0, len(res.Mangas)), HasNext: res.HasNext}
 	for _, x := range res.Mangas {
+		m.rememberCover(sourceID, x.URL, x.CoverURL)
 		out.Mangas = append(out.Mangas, source.Manga{
 			MangaRef:     source.MangaRef{SourceID: sourceID, URL: x.URL, EngineRef: x.ID, TitleHint: x.Title},
 			Title:        x.Title,
@@ -205,6 +210,7 @@ func (m *Module) Manga(ctx context.Context, ref source.MangaRef, withChapters bo
 	if details.URL == "" {
 		details.URL = ref.URL
 	}
+	m.rememberCover(ref.SourceID, ref.URL, d.CoverURL)
 	if !withChapters {
 		return details, nil, nil
 	}
@@ -412,14 +418,44 @@ func (m *Module) Thumbnail(ctx context.Context, ref source.MangaRef) (io.ReadClo
 	if err != nil {
 		return nil, "", err
 	}
-	d, err := s.Details(ctx, sourcekit.Ref{URL: ref.URL, ID: ref.EngineRef, Title: ref.TitleHint})
+	referer := map[string]string{"Referer": strings.TrimRight(s.Info().BaseURL, "/") + "/"}
+	known := m.cover(ref.SourceID, ref.URL)
+	if known != "" {
+		body, ct, err := fetch(ctx, s, known, referer)
+		if err == nil || ctx.Err() != nil {
+			return body, ct, err
+		}
+		// it may have moved: the title's page knows
+	}
+	d, _, err := m.Manga(ctx, ref, false)
 	if err != nil {
 		return nil, "", err
 	}
-	if d.CoverURL == "" {
+	if d.ThumbnailURL == "" {
 		return nil, "", source.ErrNotFound
 	}
-	return fetch(ctx, s, d.CoverURL, map[string]string{"Referer": strings.TrimRight(s.Info().BaseURL, "/") + "/"})
+	return fetch(ctx, s, d.ThumbnailURL, referer)
+}
+
+// maxCovers bounds the remembered cover addresses.
+const maxCovers = 20000
+
+func (m *Module) rememberCover(sourceID, mangaURL, cover string) {
+	if cover == "" || mangaURL == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.covers == nil || len(m.covers) >= maxCovers {
+		m.covers = map[[2]string]string{}
+	}
+	m.covers[[2]string{sourceID, mangaURL}] = cover
+}
+
+func (m *Module) cover(sourceID, mangaURL string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.covers[[2]string{sourceID, mangaURL}]
 }
 
 // imageClient fetches images from the addresses sites name, which are never

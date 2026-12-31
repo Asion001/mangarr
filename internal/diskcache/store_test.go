@@ -173,3 +173,32 @@ func TestStoreFetchesOncePerKey(t *testing.T) {
 		t.Fatalf("fetched %d times", n)
 	}
 }
+
+// TestStoreOutlivesTheFirstReader: when the reader whose request fetches an
+// image leaves, the others waiting for it still get it.
+func TestStoreOutlivesTheFirstReader(t *testing.T) {
+	s := NewStore(t.TempDir(), nil, nil)
+	started := make(chan struct{}, 2)
+	fetch := func(ctx context.Context) (io.ReadCloser, string, error) {
+		started <- struct{}{}
+		select {
+		case <-ctx.Done():
+			return nil, "", ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+			return io.NopCloser(bytes.NewReader(pageBytes)), "image/jpeg", nil
+		}
+	}
+	first, leave := context.WithCancel(context.Background())
+	go func() { _, _, _, _ = s.Get(first, "pages", "k", time.Hour, fetch) }()
+	<-started
+	done := make(chan error, 1)
+	go func() {
+		_, _, _, err := s.Get(context.Background(), "pages", "k", time.Hour, fetch)
+		done <- err
+	}()
+	time.Sleep(20 * time.Millisecond) // the second one is waiting by now
+	leave()
+	if err := <-done; err != nil {
+		t.Fatalf("the reader still there got %v", err)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -414,6 +415,7 @@ func Save(ctx context.Context, db bun.IDB, seriesID int64, userID *int64, d Doc)
 	seen := map[[2]float64]bool{}
 	cues := make([]Cue, 0, len(d.Cues))
 	var counts map[float64]int
+	moods := map[int64]bool{}
 	for _, c := range d.Cues {
 		if c.ChapterNumber < 0 || (c.Page != nil && *c.Page < 1) {
 			return invalid("a cue needs a chapter number of 0 or more and a page of 1 or more")
@@ -423,9 +425,7 @@ func Save(ctx context.Context, db bun.IDB, seriesID int64, userID *int64, d Doc)
 		}
 		seen[c.key()] = true
 		if c.MoodID != nil {
-			if _, err := Mood(ctx, db, *c.MoodID); err != nil {
-				return err
-			}
+			moods[*c.MoodID] = true
 		}
 		if c.Page == nil {
 			c.PageCount = nil
@@ -441,6 +441,15 @@ func Save(ctx context.Context, db bun.IDB, seriesID int64, userID *int64, d Doc)
 			}
 		}
 		cues = append(cues, c)
+	}
+	if len(moods) > 0 {
+		n, err := db.NewSelect().Model((*model.AudioMood)(nil)).Where("id IN (?)", bun.List(slices.Collect(maps.Keys(moods)))).Count(ctx)
+		if err != nil {
+			return err
+		}
+		if int(n) != len(moods) {
+			return ErrMoodNotFound
+		}
 	}
 	if userID == nil {
 		d.Muted = false
@@ -462,24 +471,59 @@ func Save(ctx context.Context, db bun.IDB, seriesID int64, userID *int64, d Doc)
 		} else if _, err := tx.NewUpdate().Model(&st).Column("muted", "updated_at").WherePK().Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*model.SoundtrackCue)(nil)).Where("soundtrack_id = ?", st.ID).Exec(ctx); err != nil {
+		// only what changed is written: finding moods in pages saves the
+		// whole soundtrack after every chapter
+		var had []model.SoundtrackCue
+		if err := tx.NewSelect().Model(&had).Where("soundtrack_id = ?", st.ID).Scan(ctx); err != nil {
 			return err
 		}
-		if len(cues) == 0 {
-			return nil
+		same := map[int64]bool{} // cues that stay as they are
+		kept := make(map[[2]float64]*model.SoundtrackCue, len(had))
+		for i := range had {
+			c := Cue{ChapterNumber: had[i].ChapterNumber, Page: had[i].Page}
+			kept[c.key()] = &had[i]
 		}
-		rows := make([]model.SoundtrackCue, len(cues))
-		for i, c := range cues {
+		var rows []model.SoundtrackCue
+		for _, c := range cues {
 			src := model.CueManual
 			if c.auto() {
 				src = model.CueAuto
 			}
-			rows[i] = model.SoundtrackCue{SoundtrackID: st.ID, ChapterNumber: c.ChapterNumber, Page: c.Page, PageCount: c.PageCount, MoodID: c.MoodID,
+			row := model.SoundtrackCue{SoundtrackID: st.ID, ChapterNumber: c.ChapterNumber, Page: c.Page, PageCount: c.PageCount, MoodID: c.MoodID,
 				Source: src, Confidence: c.Confidence, ModelVersion: c.ModelVersion}
+			if h := kept[c.key()]; h != nil && sameCue(h, &row) {
+				same[h.ID] = true
+				continue
+			}
+			rows = append(rows, row)
+		}
+		var gone []int64
+		for i := range had {
+			if !same[had[i].ID] {
+				gone = append(gone, had[i].ID)
+			}
+		}
+		if len(gone) > 0 {
+			if _, err := tx.NewDelete().Model((*model.SoundtrackCue)(nil)).Where("id IN (?)", bun.List(gone)).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		if len(rows) == 0 {
+			return nil
 		}
 		_, err = tx.NewInsert().Model(&rows).Exec(ctx)
 		return err
 	})
+}
+
+// sameCue reports whether two cues of a soundtrack say the same.
+func sameCue(a, b *model.SoundtrackCue) bool {
+	return a.ChapterNumber == b.ChapterNumber && equal(a.Page, b.Page) && equal(a.PageCount, b.PageCount) && equal(a.MoodID, b.MoodID) &&
+		a.Source == b.Source && equal(a.Confidence, b.Confidence) && a.ModelVersion == b.ModelVersion
+}
+
+func equal[T comparable](a, b *T) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
 }
 
 // SetCue adds or replaces one cue in a soundtrack (a cue with neither a

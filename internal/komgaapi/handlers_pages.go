@@ -14,28 +14,21 @@ import (
 
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/libfs"
+	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/reading"
 )
 
 type pageHandlers struct{ s *Service }
 
-// book loads the book in the path (writing the error when it can't).
-func (h *pageHandlers) book(w http.ResponseWriter, r *http.Request) (*reading.BookInfo, *reading.SeriesInfo, bool) {
-	rid, ok := h.s.userID(w, r)
-	if !ok {
-		return nil, nil, false
-	}
-	b, err := h.s.deps.Reading.Book(r.Context(), rid, pathID(r, "id"))
+// book loads the book in the path, as much of it as its pages need: apps ask
+// for one page after another (writing the error when it can't).
+func (h *pageHandlers) book(w http.ResponseWriter, r *http.Request) (*reading.BookInfo, bool) {
+	b, err := h.s.deps.Reading.PageBook(r.Context(), pathID(r, "id"))
 	if err != nil {
 		notFoundOr500(w, r, err)
-		return nil, nil, false
+		return nil, false
 	}
-	si, err := h.s.deps.Reading.Series(r.Context(), rid, b.Chapter.SeriesID)
-	if err != nil {
-		notFoundOr500(w, r, err)
-		return nil, nil, false
-	}
-	return b, si, true
+	return b, true
 }
 
 // pageError answers a failed page request: 404 for unknown pages, 502 when
@@ -53,7 +46,7 @@ func pageError(w http.ResponseWriter, r *http.Request, err error) {
 
 // list is GET /api/v1/books/{id}/pages.
 func (h *pageHandlers) list(w http.ResponseWriter, r *http.Request) {
-	b, _, ok := h.book(w, r)
+	b, ok := h.book(w, r)
 	if !ok {
 		return
 	}
@@ -87,7 +80,7 @@ func pageNumber(r *http.Request) int {
 
 // image is GET /api/v1/books/{id}/pages/{n}[?convert=png|jpeg].
 func (h *pageHandlers) image(w http.ResponseWriter, r *http.Request) {
-	b, _, ok := h.book(w, r)
+	b, ok := h.book(w, r)
 	if !ok {
 		return
 	}
@@ -119,7 +112,7 @@ func (h *pageHandlers) image(w http.ResponseWriter, r *http.Request) {
 
 // pageThumbnail is GET /api/v1/books/{id}/pages/{n}/thumbnail.
 func (h *pageHandlers) pageThumbnail(w http.ResponseWriter, r *http.Request) {
-	b, _, ok := h.book(w, r)
+	b, ok := h.book(w, r)
 	if !ok {
 		return
 	}
@@ -133,11 +126,16 @@ func (h *pageHandlers) pageThumbnail(w http.ResponseWriter, r *http.Request) {
 
 // thumbnail is GET /api/v1/books/{id}/thumbnail.
 func (h *pageHandlers) thumbnail(w http.ResponseWriter, r *http.Request) {
-	b, si, ok := h.book(w, r)
+	b, ok := h.book(w, r)
 	if !ok {
 		return
 	}
-	data, ct, err := h.s.deps.Reading.BookThumbnail(r.Context(), b, &si.Series)
+	var ser model.Series
+	if err := h.s.deps.DB.NewSelect().Model(&ser).Where("id = ?", b.Chapter.SeriesID).Scan(r.Context()); err != nil {
+		writeError(w, r, http.StatusNotFound, "no thumbnail")
+		return
+	}
+	data, ct, err := h.s.deps.Reading.BookThumbnail(r.Context(), b, &ser)
 	if err != nil {
 		writeError(w, r, http.StatusNotFound, "no thumbnail")
 		return
@@ -152,7 +150,7 @@ func (h *pageHandlers) file(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusForbidden, "your account can't download files")
 		return
 	}
-	b, _, ok := h.book(w, r)
+	b, ok := h.book(w, r)
 	if !ok {
 		return
 	}

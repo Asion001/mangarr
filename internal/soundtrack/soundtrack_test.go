@@ -2,6 +2,7 @@ package soundtrack
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,12 +61,24 @@ func TestSoundtrackStorage(t *testing.T) {
 		user, series := seedLibrary(t, d)
 		page := 3
 		shared := Doc{Cues: []Cue{{ChapterNumber: 10, Page: &page, MoodID: &m.ID}, {ChapterNumber: 0, MoodID: &m.ID}, {ChapterNumber: 10}}}
+		if err := Save(ctx, d, series, nil, Doc{Cues: append([]Cue{{ChapterNumber: 5, MoodID: &m.ID}}, shared.Cues...)}); err != nil {
+			t.Fatal(err)
+		}
+		cueIDs := func() (ids []int64) {
+			t.Helper()
+			if err := d.NewSelect().Model((*model.SoundtrackCue)(nil)).Column("id").Where("chapter_number <> 5").Order("id").Scan(ctx, &ids); err != nil {
+				t.Fatal(err)
+			}
+			return ids
+		}
+		before := cueIDs()
+		// saving again replaces the cues (and the unique index keeps one shared
+		// soundtrack), leaving the ones that didn't change alone
 		if err := Save(ctx, d, series, nil, shared); err != nil {
 			t.Fatal(err)
 		}
-		// saving again replaces the cues (and the unique index keeps one shared soundtrack)
-		if err := Save(ctx, d, series, nil, shared); err != nil {
-			t.Fatal(err)
+		if after := cueIDs(); len(before) != 3 || !slices.Equal(before, after) {
+			t.Fatalf("unchanged cues were written again: %v, then %v", before, after)
 		}
 		got, err := Get(ctx, d, series, nil)
 		if err != nil || got == nil || len(got.Cues) != 3 || got.Cues[0].ChapterNumber != 0 || got.Cues[1].Page != nil || *got.Cues[2].Page != 3 {

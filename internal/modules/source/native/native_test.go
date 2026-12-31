@@ -25,6 +25,7 @@ type fakeSite struct {
 	// pageRef is what the adapter asked pages for, so a test can check that
 	// the site's own ids came back to it.
 	pageRef sourcekit.PageRef
+	details int // how often a title's page was asked for
 }
 
 func (f *fakeSite) Info() sourcekit.Info {
@@ -46,6 +47,7 @@ func (f *fakeSite) Latest(ctx context.Context, page int) (sourcekit.Results, err
 }
 
 func (f *fakeSite) Details(_ context.Context, ref sourcekit.Ref) (sourcekit.Details, error) {
+	f.details++
 	if ref.URL != "/m/1" {
 		return sourcekit.Details{}, sourcekit.ErrNotFound
 	}
@@ -139,6 +141,46 @@ func TestModuleServesASite(t *testing.T) {
 	req, err := m.PageRequest(ctx, got[0])
 	if err != nil || req.URL != pages[0].URL || req.Headers["Referer"] == "" || req.Headers["User-Agent"] == "" {
 		t.Fatalf("page request: %v %+v", err, req)
+	}
+}
+
+// TestThumbnailUsesTheListingsCover: covers of a listing are fetched straight
+// away, without asking the site for each title's page first.
+func TestThumbnailUsesTheListingsCover(t *testing.T) {
+	broken := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if broken {
+			broken = false
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte("cover"))
+	}))
+	defer srv.Close()
+	m, site := newModule(t, srv.URL, nil)
+	ctx := context.Background()
+	cover := func() {
+		t.Helper()
+		body, _, err := m.Thumbnail(ctx, source.MangaRef{SourceID: "fake", URL: "/m/1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body.Close()
+	}
+	cover()
+	if site.details != 1 {
+		t.Fatalf("a title nobody listed: asked for its page %d times, want once", site.details)
+	}
+	m.covers, site.details = nil, 0
+	if _, err := m.Search(ctx, "fake", "x", 1); err != nil {
+		t.Fatal(err)
+	}
+	if cover(); site.details != 0 {
+		t.Fatalf("a listed title's page was asked for %d times", site.details)
+	}
+	broken = true // the listed cover is gone: its title's page has the new one
+	if cover(); site.details != 1 {
+		t.Fatalf("a cover that moved: asked for the title's page %d times, want once", site.details)
 	}
 }
 

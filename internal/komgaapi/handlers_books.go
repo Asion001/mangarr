@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Asion001/mangarr/internal/reading"
 )
@@ -16,8 +18,8 @@ type seriesIndex struct {
 	byID map[int64]reading.SeriesInfo
 }
 
-func (h *bookHandlers) index(r *http.Request, rid int64) (seriesIndex, error) {
-	all, err := h.s.deps.Reading.AllSeries(r.Context(), rid, 0)
+func (h *bookHandlers) index(r *http.Request, rid, seriesID int64) (seriesIndex, error) {
+	all, err := h.s.deps.Reading.AllSeries(r.Context(), rid, seriesID)
 	if err != nil {
 		return seriesIndex{}, err
 	}
@@ -47,12 +49,20 @@ func (h *bookHandlers) respond(w http.ResponseWriter, r *http.Request, seriesID 
 	if !ok {
 		return
 	}
-	idx, err := h.index(r, rid)
+	idx, err := h.index(r, rid, seriesID)
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, err.Error())
 		return
 	}
-	books, err := h.s.deps.Reading.Books(r.Context(), rid, seriesID)
+	// of the whole library only the books on the page get their files,
+	// unless the order needs them all
+	late := seriesID == 0 && !slices.ContainsFunc(p.Sort, func(s string) bool { return strings.HasPrefix(s, "media.pagesCount") })
+	var books []reading.BookInfo
+	if late {
+		books, err = h.s.deps.Reading.BookList(r.Context(), rid)
+	} else {
+		books, err = h.s.deps.Reading.Books(r.Context(), rid, seriesID)
+	}
 	if err != nil {
 		notFoundOr500(w, r, err)
 		return
@@ -73,6 +83,12 @@ func (h *bookHandlers) respond(w http.ResponseWriter, r *http.Request, seriesID 
 	}
 	sortBooks(matched, p.Sort, titles)
 	pg := paginate(matched, p)
+	if late {
+		if err := h.s.deps.Reading.AttachFiles(r.Context(), pg.Content); err != nil {
+			writeError(w, r, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	out := pageDTO[bookDTO]{Content: make([]bookDTO, 0, len(pg.Content))}
 	for _, b := range pg.Content {
 		out.Content = append(out.Content, h.dto(r.Context(), b, idx))
@@ -164,7 +180,7 @@ func (h *bookHandlers) sibling(step int) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		b, err := h.s.deps.Reading.Book(r.Context(), rid, pathID(r, "id"))
+		b, err := h.s.deps.Reading.PageBook(r.Context(), pathID(r, "id"))
 		if err != nil {
 			notFoundOr500(w, r, err)
 			return

@@ -99,17 +99,17 @@ func (h *catalogHandlers) collectionList(w http.ResponseWriter, r *http.Request)
 		writeError(w, r, http.StatusInternalServerError, err.Error())
 		return nil, false
 	}
+	tagged := map[int64][]string{}
+	for _, si := range all {
+		for _, tid := range si.Series.Tags {
+			tagged[tid] = append(tagged[tid], id(si.Series.ID))
+		}
+	}
 	now := komgaTime(time.Now())
 	out := make([]collectionDTO, 0, len(tags))
 	for _, t := range tags {
 		c := collectionDTO{ID: id(t.ID), Name: t.Label, SeriesIDs: []string{}, CreatedDate: now, LastModifiedDate: now}
-		for _, si := range all {
-			for _, tid := range si.Series.Tags {
-				if tid == t.ID {
-					c.SeriesIDs = append(c.SeriesIDs, id(si.Series.ID))
-				}
-			}
-		}
+		c.SeriesIDs = append(c.SeriesIDs, tagged[t.ID]...)
 		if len(c.SeriesIDs) > 0 {
 			out = append(out, c)
 		}
