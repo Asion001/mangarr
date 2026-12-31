@@ -13,6 +13,8 @@ import (
 	_ "image/png"
 
 	_ "golang.org/x/image/webp"
+
+	"github.com/Asion001/mangarr/internal/crash"
 )
 
 type Info struct {
@@ -52,11 +54,12 @@ func DetectPage(data []byte) (Info, error) {
 
 // Decode decodes a picture of any format its caller registered, refusing
 // ones too large.
-func Decode(data []byte) (image.Image, error) {
+func Decode(data []byte) (img image.Image, err error) {
+	defer crash.Into(&err)
 	if _, err := DetectPage(data); errors.Is(err, ErrTooLarge) {
 		return nil, err
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err = image.Decode(bytes.NewReader(data))
 	return img, err
 }
 
@@ -73,7 +76,8 @@ func Ext(format string) string {
 }
 
 // Detect identifies the format and dimensions of data.
-func Detect(data []byte) (Info, error) {
+func Detect(data []byte) (info Info, err error) {
+	defer crash.Into(&err)
 	if len(data) < 12 {
 		return Info{}, ErrEmpty
 	}
@@ -85,7 +89,7 @@ func Detect(data []byte) (Info, error) {
 		}
 		return Info{}, ErrUnknown
 	}
-	info := Info{Format: format}
+	info = Info{Format: format}
 	switch format {
 	case "jpeg", "png", "gif", "webp":
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))

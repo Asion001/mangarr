@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/modules"
@@ -109,6 +110,7 @@ func (g *Guard) check(localPath, format string) {
 }
 
 func (g *Guard) verify(key, name string, v library.Verifier, localPath, format string) {
+	defer crash.Logged()
 	defer func() {
 		g.mu.Lock()
 		delete(g.pending, key)

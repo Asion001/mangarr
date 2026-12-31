@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
@@ -138,6 +139,7 @@ func (d *Dispatcher) addToDigest(seriesID int64, typ string, p events.ChapterImp
 }
 
 func (d *Dispatcher) flush(seriesID int64) {
+	defer crash.Logged()
 	d.mu.Lock()
 	dg := d.digests[seriesID]
 	delete(d.digests, seriesID)
@@ -256,10 +258,14 @@ func (d *Dispatcher) fill(ctx context.Context, event string, seriesID int64, msg
 
 // dispatch sends an event to the install's notification targets.
 func (d *Dispatcher) dispatch(event string, seriesID int64, msg notify.Message) {
+	defer crash.Logged()
 	ctx := d.context()
 	seriesTags := d.fill(ctx, event, seriesID, &msg)
 	if d.Announce != nil {
-		go d.Announce(ctx, event, msg)
+		go func() {
+			defer crash.Logged()
+			d.Announce(ctx, event, msg)
+		}()
 	}
 	for _, inst := range modules.ActiveAs[notify.Module](d.mods, modules.KindNotify) {
 		if inst.Def.UserID != nil || !wants(inst.Def, event) || !tagsMatch(inst.Def.Tags, seriesTags) {

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // Do sends a request with an optional JSON body and decodes a JSON response
@@ -73,11 +75,7 @@ func (e *StatusError) Error() string {
 }
 
 func Snippet(b []byte) string {
-	s := strings.TrimSpace(string(b))
-	if len(s) > 300 {
-		s = s[:300] + "…"
-	}
-	return s
+	return textcut.Ellipsis(strings.TrimSpace(string(b)), 300)
 }
 
 // Join joins a base URL and a path.

@@ -20,6 +20,7 @@ import (
 	"github.com/Asion001/mangarr/internal/auth"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/reading"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // Session lifetime of tokens issued to apps.
@@ -468,8 +469,5 @@ func ClientName(ua string) string {
 		return "web browser"
 	}
 	name, _, _ := strings.Cut(ua, "/")
-	if len(name) > 40 {
-		name = name[:40]
-	}
-	return name
+	return textcut.Cut(name, 40)
 }

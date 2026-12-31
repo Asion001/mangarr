@@ -189,7 +189,6 @@ func (s *Server) registerComparing() {
 			if err != nil {
 				return nil, huma.Error404NotFound("this comparison is gone")
 			}
-			info, _ := imagecheck.Detect(data)
-			return imageReply(ctx, data, "image/"+info.Format, cachePrivate(24*time.Hour)), nil
+			return imageReply(ctx, data, cachePrivate(24*time.Hour)), nil
 		})
 }

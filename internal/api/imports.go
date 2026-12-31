@@ -303,11 +303,11 @@ func (s *Server) registerImports() {
 				if th, _, err := modules.GetAs[source.Thumbnails](s.app.Modules, src.ModuleID); err == nil {
 					// same cache entry as the catalog thumbnail endpoint
 					key := strconv.FormatInt(src.ModuleID, 10) + "|" + src.SourceID + "|" + src.URL
-					data, ct, err := s.cachedImage(ctx, "thumbs", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
+					data, _, err := s.cachedImage(ctx, "thumbs", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
 						return th.Thumbnail(ctx, source.MangaRef{SourceID: src.SourceID, URL: src.URL, TitleHint: src.Title})
 					})
 					if err == nil {
-						return imageReply(ctx, data, ct, cachePrivate(24*time.Hour)), nil
+						return imageReply(ctx, data, cachePrivate(24*time.Hour)), nil
 					}
 				}
 			}
@@ -315,7 +315,7 @@ func (s *Server) registerImports() {
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 				return nil, huma.Error404NotFound("no cover")
 			}
-			data, ct, err := s.cachedImage(ctx, "thumbs", "url|"+u.String(), 30*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
+			data, _, err := s.cachedImage(ctx, "thumbs", "url|"+u.String(), 30*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
 				req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 				req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/") // sites refuse foreign referers
 				req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; mangarr)")
@@ -332,7 +332,7 @@ func (s *Server) registerImports() {
 			if err != nil {
 				return nil, huma.Error404NotFound("no cover: " + err.Error())
 			}
-			return imageReply(ctx, data, ct, cachePrivate(24*time.Hour)), nil
+			return imageReply(ctx, data, cachePrivate(24*time.Hour)), nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "imports-entries-update", Method: http.MethodPatch, Path: "/api/v1/imports/{id}/entries", Tags: tags,

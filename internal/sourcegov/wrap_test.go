@@ -95,3 +95,31 @@ func TestDecoratorKeepsCapabilities(t *testing.T) {
 	}
 	_ = body.Close()
 }
+
+// brokenModule trips over whatever a site sends.
+type brokenModule struct{ govTestModule }
+
+func (m *brokenModule) Search(context.Context, string, string, int) (*source.MangaPage, error) {
+	var parts []string
+	return &source.MangaPage{Mangas: []source.Manga{{Title: parts[2]}}}, nil
+}
+func (m *brokenModule) FetchPage(context.Context, source.Page) (io.ReadCloser, string, error) {
+	panic("unreadable page")
+}
+
+// TestPanicsAreFailures: a parser that panics fails its request, and gives
+// its slot back; it doesn't stop the server.
+func TestPanicsAreFailures(t *testing.T) {
+	g, _ := newTestGov(model.ThrottleConfig{MaxConcurrent: 1}, nil)
+	w := Decorator(g)(model.ProviderDefinition{ID: 1}, &brokenModule{}).(*Governed)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for range 2 { // the second needs the slot of the first
+		if _, err := w.Search(ctx, "A", "x", 1); err == nil || ctx.Err() != nil {
+			t.Fatalf("search: %v", err)
+		}
+		if _, _, err := w.FetchPage(ctx, source.Page{SourceID: "A"}); err == nil || ctx.Err() != nil {
+			t.Fatalf("page: %v", err)
+		}
+	}
+}

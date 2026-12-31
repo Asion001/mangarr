@@ -33,6 +33,7 @@ import (
 	"github.com/Asion001/mangarr/internal/settings"
 	"github.com/Asion001/mangarr/internal/sourcecache"
 	"github.com/Asion001/mangarr/internal/sourcegov"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 type Refresher struct {
@@ -280,9 +281,12 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 			ss.BackoffUntil = &b
 		}
 		ss.LastCheckedAt = &now
-		ss.LastError = err.Error()
+		ss.LastError = textcut.Clean(err.Error())
 		ss.NextCheckAt = b
-		_, _ = r.db.NewUpdate().Model(ss).Column("consecutive_failures", "backoff_until", "last_checked_at", "last_error", "fail_kind", "next_check_at").WherePK().Exec(ctx)
+		_, uerr := r.db.NewUpdate().Model(ss).Column("consecutive_failures", "backoff_until", "last_checked_at", "last_error", "fail_kind", "next_check_at").WherePK().Exec(ctx)
+		if uerr != nil {
+			r.log.Warn("could not keep a failed source check", "source", ss.ID, "err", uerr)
+		}
 		if ss.FailKind != "" {
 			// the title is gone from the site (or lists no chapters), or is
 			// hidden from us: its releases can't be downloaded, so they stop

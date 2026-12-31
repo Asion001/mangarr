@@ -172,12 +172,12 @@ func (s *Server) serveSignedCover(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, ct, err := s.app.Reading.Cover(ctx, ser)
+	data, _, err := s.app.Reading.Cover(ctx, ser)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	out := imageReply(context.WithValue(ctx, ifNoneMatchKey{}, r.Header.Get("If-None-Match")), data, ct, cacheSignedCover)
+	out := imageReply(context.WithValue(ctx, ifNoneMatchKey{}, r.Header.Get("If-None-Match")), data, cacheSignedCover)
 	writeImage(w, out)
 }
 

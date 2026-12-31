@@ -6,6 +6,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/source"
@@ -89,6 +90,11 @@ func (w *Governed) Pages(ctx context.Context, ref source.ChapterRef) (pages []so
 	return pages, err
 }
 
+func (w *Governed) fetchPage(ctx context.Context, p source.Page) (body io.ReadCloser, ct string, err error) {
+	defer crash.Into(&err)
+	return w.inner.FetchPage(ctx, p)
+}
+
 // FetchPage holds a request slot until the body is closed.
 func (w *Governed) FetchPage(ctx context.Context, p source.Page) (io.ReadCloser, string, error) {
 	k := w.key(p.SourceID)
@@ -97,7 +103,7 @@ func (w *Governed) FetchPage(ctx context.Context, p source.Page) (io.ReadCloser,
 		return nil, "", err
 	}
 	start := w.g.now()
-	body, ct, err := w.inner.FetchPage(ctx, p)
+	body, ct, err := w.fetchPage(ctx, p)
 	if ctx.Err() == nil {
 		w.g.observe(k, fmt.Sprintf("Page %d image", p.Index+1), w.g.now().Sub(start), err)
 		w.g.Report(k, err)
@@ -145,7 +151,8 @@ func (w *Governed) Popular(ctx context.Context, sourceID string, page int) (res 
 
 // Thumbnail is not throttled: covers are served from the engine's cache and
 // our own disk cache, and grids load many at once.
-func (w *Governed) Thumbnail(ctx context.Context, ref source.MangaRef) (io.ReadCloser, string, error) {
+func (w *Governed) Thumbnail(ctx context.Context, ref source.MangaRef) (body io.ReadCloser, ct string, err error) {
+	defer crash.Into(&err)
 	if w.thumbs == nil {
 		return nil, "", source.ErrUnsupported
 	}

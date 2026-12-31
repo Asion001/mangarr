@@ -23,6 +23,7 @@ import (
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 type Handler func(ctx context.Context, cmd *Run) error
@@ -314,7 +315,7 @@ func (q *Queue) execute(ctx context.Context, cmd *model.Command, def Definition)
 	cmd.DurationMs = end.Sub(start).Milliseconds()
 	if err != nil {
 		cmd.Status = model.CommandFailed
-		cmd.Error = err.Error()
+		cmd.Error = textcut.Clean(err.Error())
 	} else {
 		cmd.Status = model.CommandCompleted
 	}
@@ -326,7 +327,9 @@ func (q *Queue) execute(ctx context.Context, cmd *model.Command, def Definition)
 		q.log.Debug("command completed", "name", final.Name, "id", final.ID, "duration", end.Sub(start))
 	}
 	// persist before removing from the running set so Get never sees a gap
-	_, _ = q.db.NewUpdate().Model(&final).Column("status", "ended_at", "duration_ms", "error", "message").WherePK().Exec(context.Background())
+	if _, err := q.db.NewUpdate().Model(&final).Column("status", "ended_at", "duration_ms", "error", "message").WherePK().Exec(context.Background()); err != nil {
+		q.log.Error("could not keep how a command ended", "name", final.Name, "id", final.ID, "err", err)
+	}
 
 	for _, fn := range q.onDone {
 		fn(&final)

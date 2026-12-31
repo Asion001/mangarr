@@ -13,6 +13,7 @@ import (
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/quiet"
+	"github.com/Asion001/mangarr/internal/textcut"
 	"github.com/Asion001/mangarr/internal/worktasks"
 )
 
@@ -168,7 +169,7 @@ func (m *Manager) markProcessRetry(ctx context.Context, f *model.ChapterFile, er
 		return
 	}
 	at := time.Now().UTC().Add(30 * time.Minute)
-	_, _ = m.db.NewUpdate().Model((*model.ChapterFile)(nil)).Set("process_error = ?", err.Error()).Set("process_retry_at = ?", at).
+	_, _ = m.db.NewUpdate().Model((*model.ChapterFile)(nil)).Set("process_error = ?", textcut.Clean(err.Error())).Set("process_retry_at = ?", at).
 		Where("id = ?", f.ID).Exec(ctx)
 }
 
@@ -180,7 +181,7 @@ func (m *Manager) markProcessFailed(ctx context.Context, f *model.ChapterFile, e
 	}
 	delay := time.Duration(1<<min(f.ProcessAttempts, 5)) * time.Hour
 	at := time.Now().UTC().Add(delay)
-	_, _ = m.db.NewUpdate().Model((*model.ChapterFile)(nil)).Set("process_state = ?", model.ProcessFailed).Set("process_error = ?", err.Error()).
+	_, _ = m.db.NewUpdate().Model((*model.ChapterFile)(nil)).Set("process_state = ?", model.ProcessFailed).Set("process_error = ?", textcut.Clean(err.Error())).
 		Set("process_attempts = process_attempts + 1").Set("process_retry_at = ?", at).Where("id = ?", f.ID).Exec(ctx)
 	m.bus.Changed("chapter", "updated", f.ChapterID)
 }
@@ -192,7 +193,7 @@ const MaxProcessAttempts = 5
 // the chapter file untouched.
 func (m *Manager) completeUnchanged(ctx context.Context, job *model.DownloadJob, reason string) {
 	job.Status, job.Progress, job.Error, job.UpdatedAt = model.JobCompleted, 100, "", time.Now().UTC()
-	_, _ = m.db.NewUpdate().Model(job).Column("status", "progress", "error", "updated_at").WherePK().Where("status <> ?", model.JobPaused).Exec(ctx)
+	m.keep(job, "status", "progress", "error", "updated_at")
 	m.log.Info("reprocess skipped", "job", job.ID, "chapter", job.ChapterID, "reason", reason)
 	m.bus.Changed("queue", "updated", job.ID)
 }

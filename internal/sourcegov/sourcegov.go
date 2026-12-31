@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -368,7 +369,11 @@ func (g *Governor) DoOp(ctx context.Context, k Key, what string, fn func(ctx con
 	}
 	defer release()
 	start := g.now()
-	err = fn(ctx)
+	// a page a site's parser trips over fails this request, nothing else
+	err = func() (err error) {
+		defer crash.Into(&err)
+		return fn(ctx)
+	}()
 	if ctx.Err() == nil {
 		g.observe(k, what, g.now().Sub(start), err)
 		g.Report(k, err)

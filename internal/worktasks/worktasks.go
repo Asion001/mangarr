@@ -19,6 +19,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/model"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // Lease is how long a worker holds a task before it has to say it is still
@@ -437,7 +438,7 @@ func (l *Ledger) close(ctx context.Context, taskID, workerID int64, state, reaso
 			}
 		}
 		res, err := tx.NewUpdate().Model((*model.WorkerTask)(nil)).
-			Set("state = ?", state).Set("error = ?", reason).Set("finished_at = ?", now).
+			Set("state = ?", state).Set("error = ?", textcut.Clean(reason)).Set("finished_at = ?", now).
 			Set("pages_done = ?", p.PagesDone).Set("pages_total = ?", p.PagesTotal).
 			Set("bytes_in = ?", p.BytesIn).Set("bytes_out = ?", p.BytesOut).
 			Set("lease_until = NULL").
@@ -534,7 +535,7 @@ func (l *Ledger) Reap(ctx context.Context) (requeued, abandoned int, err error) 
 			state, reason = model.TaskAbandoned, fmt.Sprintf("no worker finished it in %d tries", t.Attempt)
 		}
 		q := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).
-			Set("state = ?", state).Set("lease_until = NULL").Set("worker_id = NULL").Set("error = ?", reason).
+			Set("state = ?", state).Set("lease_until = NULL").Set("worker_id = NULL").Set("error = ?", textcut.Clean(reason)).
 			Where("id = ? AND state = ?", t.ID, model.TaskLeased)
 		if state == model.TaskAbandoned {
 			q = q.Set("finished_at = ?", now)
@@ -582,7 +583,7 @@ func (l *Ledger) DropUnclaimed(ctx context.Context) (int, error) {
 		}
 		reason := "no worker that can do this is online"
 		res, err := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).
-			Set("state = ?", model.TaskAbandoned).Set("finished_at = ?", time.Now().UTC()).Set("error = ?", reason).
+			Set("state = ?", model.TaskAbandoned).Set("finished_at = ?", time.Now().UTC()).Set("error = ?", textcut.Clean(reason)).
 			Where("id = ? AND state = ?", t.ID, model.TaskPending).Exec(ctx)
 		if err != nil {
 			return dropped, err

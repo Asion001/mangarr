@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/genres"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
@@ -100,6 +101,7 @@ func (a *Aggregator) SearchLanguage(ctx context.Context, q, language string, lim
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer crash.Into(&errs[i])
 			var list []metadata.SeriesMetadata
 			var err error
 			if localized, ok := m.Instance.(metadata.LanguageSearcher); ok && language != "" {
@@ -249,14 +251,19 @@ func (a *Aggregator) Options(ctx context.Context, ids map[string]string, languag
 			o.Provider, o.ID = m.Def.Implementation, id
 			var md *metadata.SeriesMetadata
 			var err error
+			defer func() {
+				if err != nil {
+					o.Error = err.Error()
+				}
+				out[i] = o
+			}()
+			defer crash.Into(&err)
 			if localized, ok := m.Instance.(metadata.LanguageGetter); ok && language != "" {
 				md, err = localized.GetLanguage(ctx, id, language)
 			} else {
 				md, err = m.Instance.Get(ctx, id)
 			}
 			if err != nil {
-				o.Error = err.Error()
-				out[i] = o
 				return
 			}
 			o.SeriesMetadata = *md
@@ -265,7 +272,6 @@ func (a *Aggregator) Options(ctx context.Context, ids map[string]string, languag
 					o.Covers = covers
 				}
 			}
-			out[i] = o
 		}()
 	}
 	wg.Wait()

@@ -20,6 +20,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules/metadata"
 	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/settings"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 const (
@@ -101,10 +102,7 @@ func AccountLink(moduleID int64, sourceID string) string {
 }
 
 func seriesItem(id int64, title, detail string) CheckItem {
-	if len(detail) > 300 {
-		detail = detail[:300] + "…"
-	}
-	return CheckItem{Label: title, Link: fmt.Sprintf("/series/%d", id), Detail: detail}
+	return CheckItem{Label: title, Link: fmt.Sprintf("/series/%d", id), Detail: textcut.Ellipsis(detail, 300)}
 }
 
 // StatusProvider exposes failing instances of a subsystem (notifications, rescans).

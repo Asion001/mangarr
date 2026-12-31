@@ -30,6 +30,9 @@ type S3 struct {
 
 	mu    sync.Mutex
 	stats map[string]statEntry
+	// changes counts forgotten answers: one asked for before a change must
+	// not be kept after it
+	changes int
 
 	corsState
 }
@@ -130,6 +133,7 @@ func pathErr(op, name string, err error) error {
 func (s *S3) forget(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.changes++
 	for k := key; ; {
 		delete(s.stats, k)
 		i := strings.LastIndex(k, "/")
@@ -143,6 +147,7 @@ func (s *S3) forget(key string) {
 
 func (s *S3) forgetTree(prefix string) {
 	s.mu.Lock()
+	s.changes++
 	for k := range s.stats {
 		if k == prefix || strings.HasPrefix(k, prefix+"/") {
 			delete(s.stats, k)
@@ -158,6 +163,7 @@ func (s *S3) stat(key string) (objectInfo, bool, error) {
 		s.mu.Unlock()
 		return e.info, e.dir, e.err
 	}
+	asked := s.changes
 	s.mu.Unlock()
 	info, dir, err := s.statRemote(key)
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
@@ -165,7 +171,9 @@ func (s *S3) stat(key string) (objectInfo, bool, error) {
 		if len(s.stats) > 20000 {
 			s.stats = map[string]statEntry{}
 		}
-		s.stats[key] = statEntry{info, dir, err, time.Now()}
+		if s.changes == asked {
+			s.stats[key] = statEntry{info, dir, err, time.Now()}
+		}
 		s.mu.Unlock()
 	}
 	return info, dir, err
@@ -411,13 +419,32 @@ func (s *S3) Copy(from, to string) error {
 	return nil
 }
 
+const uploadPrefix = "mangarr-upload-"
+
+// SweepUploads deletes the files an interrupted server left in dir (an
+// S3Config.TempDir) while uploading them, once they are older than age.
+func SweepUploads(dir string, age time.Duration) int {
+	entries, _ := os.ReadDir(dir)
+	n := 0
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || !strings.HasPrefix(e.Name(), uploadPrefix) || time.Since(info.ModTime()) < age {
+			continue
+		}
+		if os.Remove(filepath.Join(dir, e.Name())) == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // Create spools the file to a temporary local file and uploads it on
 // Commit, so the object appears whole or not at all.
 func (s *S3) Create(name string, _ fs.FileMode) (Writer, error) {
 	if err := os.MkdirAll(s.tmp, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(s.tmp, "mangarr-upload-*")
+	f, err := os.CreateTemp(s.tmp, uploadPrefix+"*")
 	if err != nil {
 		return nil, err
 	}

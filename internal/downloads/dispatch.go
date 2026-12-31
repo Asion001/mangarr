@@ -182,7 +182,9 @@ func (m *Manager) dispatch(ctx context.Context) {
 			}
 			if !handed {
 				slots.local = m.releaseLocal // freed when the job ends, or by pagesIn
-				m.run(jctx, job)
+				if err := m.runSafely(jctx, job); err != nil {
+					m.fail(jctx, &job, nil, infraError{err})
+				}
 			}
 		}(j.DownloadJob)
 	}

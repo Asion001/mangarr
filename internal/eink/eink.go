@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"golang.org/x/image/draw"
+
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // Screen is a portrait page size in pixels.
@@ -206,8 +208,8 @@ func WriteXTCH(w io.Writer, title, author string, pages []*image.Gray) error {
 	le.PutUint32(head[0x0C:], 1)
 	le.PutUint64(head[0x18:], tableOffset)
 	le.PutUint64(head[0x20:], dataOffset)
-	copy(head[titleOffset:authorOffset-1], truncate(title, 127))
-	copy(head[authorOffset:metaEnd-1], truncate(author, 63))
+	copy(head[titleOffset:authorOffset-1], textcut.Cut(title, 127))
+	copy(head[authorOffset:metaEnd-1], textcut.Cut(author, 63))
 
 	bw := bufio.NewWriter(w)
 	if _, err := bw.Write(head); err != nil {
@@ -240,15 +242,4 @@ func WriteXTCH(w io.Writer, title, author string, pages []*image.Gray) error {
 		}
 	}
 	return bw.Flush()
-}
-
-// truncate cuts s to at most n bytes without splitting a UTF-8 character.
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && s[n]&0xc0 == 0x80 {
-		n--
-	}
-	return s[:n]
 }

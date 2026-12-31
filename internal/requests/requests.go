@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/Asion001/mangarr/internal/access"
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/metadataagg"
@@ -28,6 +29,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules/notify"
 	"github.com/Asion001/mangarr/internal/series"
 	"github.com/Asion001/mangarr/internal/sourcesearch"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 var ErrNotFound = errors.New("request not found")
@@ -124,12 +126,8 @@ func (s *Service) Lookup(ctx context.Context, moduleID int64, id string) (*model
 		provider = def.Implementation
 	}
 	ids[provider] = md.ID
-	desc := md.Description
-	if len(desc) > 2000 {
-		desc = desc[:2000]
-	}
 	return &model.RequestMetadata{ModuleID: moduleID, Provider: provider, ID: md.ID, AltTitles: md.AltTitles, Year: md.Year,
-		Format: md.Format, Status: md.Status, Description: desc, CoverURL: md.CoverURL, URL: md.URL, Genres: md.Genres,
+		Format: md.Format, Status: md.Status, Description: textcut.Cut(md.Description, 2000), CoverURL: md.CoverURL, URL: md.URL, Genres: md.Genres,
 		Adult: md.Adult, ExternalIDs: ids}, md.Title, nil
 }
 
@@ -303,11 +301,7 @@ func (s *Service) Create(ctx context.Context, p *access.Principal, in CreateInpu
 }
 
 func trimNote(note string) string {
-	note = strings.TrimSpace(note)
-	if len(note) > 500 {
-		note = strings.ToValidUTF8(note[:500], "")
-	}
-	return note
+	return textcut.Cut(strings.TrimSpace(note), 500)
 }
 
 // waiting counts a series' chapters that aren't monitored or downloaded.
@@ -415,6 +409,7 @@ func (s *Service) autoApproves(ctx context.Context, groupID int64) bool {
 // autoAdd adds a request's series when Quick search finds a confident
 // source; otherwise it waits for a manager.
 func (s *Service) autoAdd(id int64) {
+	defer crash.Logged()
 	ctx, cancel := context.WithTimeout(s.context(), 3*time.Minute)
 	defer cancel()
 	s.add(ctx, id, nil)
@@ -538,11 +533,7 @@ func (s *Service) attemptFailed(ctx context.Context, id int64, message string, c
 	if cause != nil {
 		message += " " + cause.Error()
 	}
-	message = strings.TrimSpace(message)
-	if len(message) > 500 {
-		// cut on a rune boundary: half a character is invalid UTF-8 to Postgres
-		message = strings.ToValidUTF8(message[:500], "")
-	}
+	message = textcut.Cut(strings.TrimSpace(message), 500)
 	_, _ = s.DB.NewUpdate().Model((*model.Request)(nil)).Set("reason = ?", message).Set("updated_at = ?", time.Now().UTC()).
 		Where("id = ? AND status = ?", id, model.RequestPending).Exec(ctx)
 	s.Bus.Changed("request", "updated", id)
@@ -1003,6 +994,7 @@ func (s *Service) views(ctx context.Context, p *access.Principal, rs []model.Req
 
 // seriesAdded links pending requests for the same series.
 func (s *Service) seriesAdded(seriesID int64) {
+	defer crash.Logged()
 	ctx := s.context()
 	var ser model.Series
 	if err := s.DB.NewSelect().Model(&ser).Column("id", "metadata", "work_id", "language").Where("id = ?", seriesID).Scan(ctx); err != nil {
@@ -1028,6 +1020,7 @@ func (s *Service) seriesAdded(seriesID int64) {
 
 // chapterImported makes approved requests for the series available.
 func (s *Service) chapterImported(seriesID int64) {
+	defer crash.Logged()
 	ctx := s.context()
 	var rs []model.Request
 	if err := s.DB.NewSelect().Model(&rs).Where("status = ? AND series_id = ?", model.RequestApproved, seriesID).Scan(ctx); err != nil {

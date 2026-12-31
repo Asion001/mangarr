@@ -39,16 +39,16 @@ func TestAPICacheDefaults(t *testing.T) {
 
 func TestImageReplyNotModified(t *testing.T) {
 	data := []byte("not really a jpeg")
-	first := imageReply(context.Background(), data, "image/jpeg", cachePrivate(3600e9))
+	first := imageReply(context.Background(), data, cachePrivate(3600e9))
 	if first.Status != http.StatusOK || first.ETag == "" || string(first.Body) != string(data) {
 		t.Fatalf("first reply: %+v", first)
 	}
 	ctx := context.WithValue(context.Background(), ifNoneMatchKey{}, first.ETag)
-	again := imageReply(ctx, data, "image/jpeg", cachePrivate(3600e9))
+	again := imageReply(ctx, data, cachePrivate(3600e9))
 	if again.Status != http.StatusNotModified || again.Body != nil || again.ETag != first.ETag {
 		t.Fatalf("revalidation: %+v", again)
 	}
-	changed := imageReply(ctx, []byte("another image"), "image/jpeg", cachePrivate(3600e9))
+	changed := imageReply(ctx, []byte("another image"), cachePrivate(3600e9))
 	if changed.Status != http.StatusOK || changed.ETag == first.ETag {
 		t.Fatalf("changed image must be sent: %+v", changed)
 	}

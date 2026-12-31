@@ -21,6 +21,7 @@ import (
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/settings"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 const CookieName = "mangarr_session"
@@ -280,20 +281,13 @@ func (s *Service) StartSession(ctx context.Context, userID int64, c access.Clien
 	}
 	now := time.Now().UTC()
 	sess := &model.Session{ID: hex.EncodeToString(b), UserID: userID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(sessionTTL),
-		IP: c.IP, UserAgent: truncate(c.UserAgent, 300)}
+		IP: c.IP, UserAgent: textcut.Cut(c.UserAgent, 300)}
 	if _, err := s.db.NewInsert().Model(sess).Exec(ctx); err != nil {
 		return nil, err
 	}
 	_, _ = s.db.NewUpdate().Model((*model.User)(nil)).Set("last_login_at = ?", now).Where("id = ?", userID).Exec(ctx)
 	return &http.Cookie{Name: CookieName, Value: sess.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: c.Secure,
 		Expires: sess.ExpiresAt}, nil
-}
-
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 // EndSession signs a session out.

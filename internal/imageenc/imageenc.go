@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sync/semaphore"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/progress"
@@ -283,7 +284,8 @@ func (e *Encoder) Stream(cfg model.EncodeConfig, workDir string) (*Stream, error
 // Encode re-encodes p and returns the page to keep: the new file, or p when
 // it isn't worth it or p is never re-encoded (AVIF, JXL, animations).
 // It is safe to call from many goroutines at once.
-func (s *Stream) Encode(ctx context.Context, p Page) (Page, error) {
+func (s *Stream) Encode(ctx context.Context, p Page) (out Page, err error) {
+	defer crash.Into(&err)
 	if skip(p.Format, s.cfg) {
 		s.mu.Lock()
 		s.st.Skipped++

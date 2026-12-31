@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/cbz"
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/source"
@@ -149,7 +150,7 @@ func (m *Manager) workersFor(ctx context.Context, role, placement string) (bool,
 func (m *Manager) requeue(ctx context.Context, job *model.DownloadJob) {
 	now := time.Now().UTC()
 	job.Status, job.UpdatedAt = model.JobQueued, now
-	_, _ = m.db.NewUpdate().Model(job).Column("status", "updated_at").WherePK().Exec(ctx)
+	m.keep(job, "status", "updated_at")
 }
 
 // pageSpecs resolves a chapter's pages into requests another machine can
@@ -230,8 +231,15 @@ func (m *Manager) TaskDone(ctx context.Context, task model.WorkerTask) error {
 	m.Live.Start(job.ID, job.Kind)
 	defer m.Live.Finish(job.ID)
 	defer os.RemoveAll(workDir)
-	m.finish(ctx, job, jc, pages, workDir)
-	return nil
+	err = func() (err error) {
+		defer crash.Into(&err)
+		m.finish(ctx, job, jc, pages, workDir)
+		return nil
+	}()
+	if err != nil {
+		m.fail(ctx, &job, jc, infraError{err})
+	}
+	return err
 }
 
 // TaskFailed reports a worker's failure against the job, with the same

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // client is a minimal GraphQL + REST client for Suwayomi-Server.
@@ -141,9 +143,5 @@ func trimTrace(s string) string {
 }
 
 func snippet(b []byte) string {
-	s := strings.TrimSpace(string(b))
-	if len(s) > 300 {
-		s = s[:300] + "…"
-	}
-	return s
+	return textcut.Ellipsis(strings.TrimSpace(string(b)), 300)
 }

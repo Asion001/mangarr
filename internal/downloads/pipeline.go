@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/decision"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/progress"
@@ -65,6 +66,13 @@ func (m *Manager) load(ctx context.Context, job *model.DownloadJob) (*jobCtx, er
 		return nil, permanent(errors.New("pinned release is no longer available"))
 	}
 	return jc, nil
+}
+
+// runSafely runs a job; when a bug makes it panic, that is this job's error.
+func (m *Manager) runSafely(ctx context.Context, job model.DownloadJob) (err error) {
+	defer crash.Into(&err)
+	m.run(ctx, job)
+	return nil
 }
 
 // run claims a local attempt and owns its staging directory until finish returns.

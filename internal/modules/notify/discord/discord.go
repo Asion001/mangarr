@@ -10,6 +10,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/httpx"
 	"github.com/Asion001/mangarr/internal/modules/notify"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 type Settings struct {
@@ -49,10 +50,7 @@ func (m *Module) Send(ctx context.Context, msg notify.Message) error {
 	if len(msg.Items) > 0 {
 		desc += "\n• " + strings.Join(msg.Items, "\n• ")
 	}
-	if len(desc) > 4000 {
-		desc = desc[:4000] + "…"
-	}
-	embed := map[string]any{"title": msg.Title, "description": strings.TrimSpace(desc), "color": colors[msg.Event]}
+	embed := map[string]any{"title": msg.Title, "description": strings.TrimSpace(textcut.Ellipsis(desc, 4000)), "color": colors[msg.Event]}
 	if msg.URL != "" {
 		embed["url"] = msg.URL
 	}

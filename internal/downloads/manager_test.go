@@ -20,6 +20,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/settings"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 type pageSource struct {
@@ -83,6 +84,7 @@ func TestManagerFailurePolicy(t *testing.T) {
 		{"infrastructure cap", model.JobKindDownload, 20, infraError{errors.New("disk unavailable")}, false, model.JobQueued, time.Hour},
 		{"reprocess failure", model.JobKindReprocess, 0, errors.New("processing failed"), false, model.JobFailed, 0},
 		{"reprocess infrastructure", model.JobKindReprocess, 0, infraError{errors.New("engine unavailable")}, false, model.JobQueued, 5 * time.Minute},
+		{"error page in another encoding", model.JobKindDownload, 0, errors.New("the site said \xe3\x81 \x00"), false, model.JobQueued, 30 * time.Second},
 		{"cancelled", model.JobKindDownload, 0, context.Canceled, true, model.JobDownloading, 0},
 	}
 	dbtest.ForEachDialect(t, func(t *testing.T, d *db.DB) {
@@ -113,7 +115,7 @@ func TestManagerFailurePolicy(t *testing.T) {
 					t.Fatal(err)
 				}
 				wantAttempt := tc.attempt + 1
-				wantError := tc.err.Error()
+				wantError := textcut.Clean(tc.err.Error())
 				if tc.cancelled {
 					wantAttempt, wantError = tc.attempt, ""
 				}

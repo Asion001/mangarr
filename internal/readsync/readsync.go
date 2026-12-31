@@ -20,6 +20,7 @@ import (
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/library"
 	"github.com/Asion001/mangarr/internal/readstate"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 type Syncer struct {
@@ -138,7 +139,7 @@ func (s *Syncer) Sync(ctx context.Context) (Result, error) {
 		acc.LastError = ""
 		if err != nil {
 			res.Failed++
-			acc.LastError = err.Error()
+			acc.LastError = textcut.Clean(err.Error())
 			errs = append(errs, err)
 			s.log.Warn("read progress sync failed", "reader", acc.UserID, "module", acc.ModuleID, "err", err)
 		}
@@ -341,7 +342,7 @@ func (s *Syncer) SyncAccount(ctx context.Context, acc *model.LibraryAccount) (in
 	now := time.Now().UTC()
 	acc.LastSyncAt, acc.LastError = &now, ""
 	if err != nil {
-		acc.LastError = err.Error()
+		acc.LastError = textcut.Clean(err.Error())
 	}
 	_, _ = s.db.NewUpdate().Model(acc).Column("last_sync_at", "last_error").WherePK().Exec(ctx)
 	if n > 0 {

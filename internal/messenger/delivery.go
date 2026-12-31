@@ -15,6 +15,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // Message is what a person is told: a title, a line or two, optional
@@ -195,7 +196,7 @@ func (s *Service) SendDue(ctx context.Context) {
 			l.Status = model.LinkBroken
 			wait = time.Hour // until the person fixes it and presses Try again
 		}
-		_, _ = q.Set("attempts = attempts + 1").Set("available_at = ?", now.Add(wait)).Set("last_error = ?", err.Error()).Exec(ctx)
+		_, _ = q.Set("attempts = attempts + 1").Set("available_at = ?", now.Add(wait)).Set("last_error = ?", textcut.Clean(err.Error())).Exec(ctx)
 	}
 }
 

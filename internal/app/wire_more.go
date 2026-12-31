@@ -12,6 +12,7 @@ import (
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/health"
 	"github.com/Asion001/mangarr/internal/jobs"
+	"github.com/Asion001/mangarr/internal/libfs"
 	"github.com/Asion001/mangarr/internal/libsync"
 	"github.com/Asion001/mangarr/internal/messenger"
 	"github.com/Asion001/mangarr/internal/model"
@@ -246,6 +247,9 @@ func (a *App) housekeeping(ctx context.Context, r *jobs.Run) error {
 		a.Log.Warn("staging sweep", "err", err)
 	} else if n > 0 {
 		a.Log.Info("deleted uploads no download moved into place", "files", n)
+	}
+	if n := libfs.SweepUploads(a.Storages.TempDir, 24*time.Hour) + a.Backups.SweepPartial(24*time.Hour); n > 0 {
+		a.Log.Info("deleted unfinished files an interrupted server left", "files", n)
 	}
 	_, _ = a.DB.NewDelete().Model((*model.Command)(nil)).Where("queued_at < ?", time.Now().UTC().Add(-30*24*time.Hour)).
 		Where("status NOT IN (?, ?)", model.CommandQueued, model.CommandStarted).Exec(ctx)

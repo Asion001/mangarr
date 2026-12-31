@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/imageenc"
 	"github.com/Asion001/mangarr/internal/moodscore"
 	"github.com/Asion001/mangarr/internal/upscaler"
@@ -503,6 +504,22 @@ func (w *Worker) offered(o *workerupdate.Offer) {
 	}
 }
 
+// work does a task's own work; a bug that panics fails the task, not the worker.
+func (w *Worker) work(ctx context.Context, t Task) (res result, err error) {
+	defer crash.Into(&err)
+	switch t.Kind {
+	case "download":
+		return w.download(ctx, t)
+	case "upscale":
+		return w.upscale(ctx, t)
+	case "encode":
+		return w.process(ctx, t)
+	case "moods":
+		return w.scoreMoods(ctx, t)
+	}
+	return res, fmt.Errorf("this worker doesn't know how to %q", t.Kind)
+}
+
 // do performs one task and tells the server how it went.
 func (w *Worker) do(ctx context.Context, t Task) {
 	w.mu.Lock()
@@ -523,18 +540,7 @@ func (w *Worker) do(ctx context.Context, t Task) {
 			w.status.end(t, res, started, err)
 		}
 	}()
-	switch t.Kind {
-	case "download":
-		res, err = w.download(ctx, t)
-	case "upscale":
-		res, err = w.upscale(ctx, t)
-	case "encode":
-		res, err = w.process(ctx, t)
-	case "moods":
-		res, err = w.scoreMoods(ctx, t)
-	default:
-		err = fmt.Errorf("this worker doesn't know how to %q", t.Kind)
-	}
+	res, err = w.work(ctx, t)
 	if err != nil {
 		if ctx.Err() != nil {
 			return // shutting down: the lease runs out and someone else takes it

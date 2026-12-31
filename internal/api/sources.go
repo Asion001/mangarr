@@ -65,7 +65,7 @@ type imageOutput struct {
 // allowed for the current request.
 func (s *Server) sourceThumbnail(ctx context.Context, moduleID int64, ref source.MangaRef, keep func(time.Duration) string) (*imageOutput, error) {
 	key := strconv.FormatInt(moduleID, 10) + "|" + ref.SourceID + "|" + ref.URL
-	data, ct, stale, err := s.app.ImageCache.Get(ctx, "thumbs", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
+	data, _, stale, err := s.app.ImageCache.Get(ctx, "thumbs", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
 		mod, _, err := modules.GetAs[source.Thumbnails](s.app.Modules, moduleID)
 		if err != nil {
 			return nil, "", err
@@ -79,7 +79,7 @@ func (s *Server) sourceThumbnail(ctx context.Context, moduleID int64, ref source
 	if stale {
 		cc = keep(5 * time.Minute)
 	}
-	return imageReply(ctx, data, ct, cc), nil
+	return imageReply(ctx, data, cc), nil
 }
 
 // Cache TTLs for catalog responses.
@@ -288,7 +288,7 @@ func (s *Server) registerSources() {
 			Path string `query:"path" minLength:"1"`
 		}) (*imageOutput, error) {
 			key := strconv.FormatInt(in.ID, 10) + "|" + in.Path
-			data, ct, err := s.cachedImage(ctx, "assets", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
+			data, _, err := s.cachedImage(ctx, "assets", key, 7*24*time.Hour, func(ctx context.Context) (io.ReadCloser, string, error) {
 				a, _, err := modules.GetAs[source.Assets](s.app.Modules, in.ID)
 				if err != nil {
 					return nil, "", err
@@ -298,7 +298,7 @@ func (s *Server) registerSources() {
 			if err != nil {
 				return nil, huma.Error404NotFound(err.Error())
 			}
-			return imageReply(ctx, data, ct, cachePrivate(7*24*time.Hour)), nil
+			return imageReply(ctx, data, cachePrivate(7*24*time.Hour)), nil
 		})
 
 	// ---- extensions / stores / preferences

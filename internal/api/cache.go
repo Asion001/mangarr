@@ -63,10 +63,11 @@ func apiCacheDefaults(next http.Handler) http.Handler {
 
 // imageReply sends image bytes with an ETag taken from them, or a 304 when
 // the browser already has the same bytes.
-func imageReply(ctx context.Context, data []byte, contentType, cacheControl string) *imageOutput {
+func imageReply(ctx context.Context, data []byte, cacheControl string) *imageOutput {
 	// only what the bytes are, and only raster images: a page served as
 	// text/html or SVG would run script on this origin
-	if contentType = thumbs.SafeType(data); contentType == "" {
+	contentType := thumbs.SafeType(data)
+	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
 	h := fnv.New64a()

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/modules/source"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // LatencyBounds are the upper bounds (ms) of the response-time buckets a
@@ -137,11 +138,7 @@ func (s *Stats) record(k Key, at time.Time, what string, d time.Duration, err er
 	if throttled {
 		t.Throttled++
 	}
-	msg := err.Error()
-	if len(msg) > 300 {
-		msg = msg[:300] + "…"
-	}
-	f := append(s.fails[k], Failure{At: at.UTC(), What: what, Error: msg})
+	f := append(s.fails[k], Failure{At: at.UTC(), What: what, Error: textcut.Ellipsis(err.Error(), 300)})
 	if len(f) > recentFailures {
 		f = f[len(f)-recentFailures:]
 	}

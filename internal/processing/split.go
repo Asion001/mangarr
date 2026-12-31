@@ -18,6 +18,7 @@ import (
 	"github.com/gen2brain/webp"
 	"golang.org/x/image/bmp"
 
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/imageenc"
@@ -44,7 +45,8 @@ func splitSupported(format string) bool {
 	return false // animations and JPEG XL stay untouched
 }
 
-func splitTallPage(ctx context.Context, pg downloads.PageFile, limit int, toPNG bool, workDir string) ([]downloads.PageFile, error) {
+func splitTallPage(ctx context.Context, pg downloads.PageFile, limit int, toPNG bool, workDir string) (parts []downloads.PageFile, err error) {
+	defer crash.Into(&err)
 	f, err := os.Open(pg.Path)
 	if err != nil {
 		return nil, err

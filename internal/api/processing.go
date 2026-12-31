@@ -442,8 +442,7 @@ func (s *Server) registerProcessing() {
 			if err != nil {
 				return nil, huma.Error404NotFound("preview expired")
 			}
-			info, _ := imagecheck.Detect(data)
-			return imageReply(ctx, data, "image/"+info.Format, cachePrivate(time.Hour)), nil
+			return imageReply(ctx, data, cachePrivate(time.Hour)), nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "processing-preview-cbz", Method: http.MethodGet, Path: "/api/v1/processing/preview/{token}/sample.cbz", Tags: tags,

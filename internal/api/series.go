@@ -276,15 +276,15 @@ func (s *Server) registerSeries() {
 			if in.Size == "full" {
 				if p := s.app.Library.CoverPath(ctx, ser); p != "" {
 					if data, err := libfs.ReadFile(p); err == nil {
-						return imageReply(ctx, data, "", coverCache(in.V)), nil
+						return imageReply(ctx, data, coverCache(in.V)), nil
 					}
 				}
 			}
-			data, ct, err := s.app.Reading.Cover(ctx, ser)
+			data, _, err := s.app.Reading.Cover(ctx, ser)
 			if err != nil {
 				return nil, huma.Error404NotFound("no cover")
 			}
-			return imageReply(ctx, data, ct, coverCache(in.V)), nil
+			return imageReply(ctx, data, coverCache(in.V)), nil
 		})
 }
 

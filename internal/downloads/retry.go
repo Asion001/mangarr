@@ -14,6 +14,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/source"
 	"github.com/Asion001/mangarr/internal/sourcegov"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // permanentError marks failures that should blocklist the release.
@@ -65,13 +66,13 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 		maxAttempts = 3
 	}
 	now := time.Now().UTC()
-	job.Error = err.Error()
+	job.Error = textcut.Clean(err.Error())
 	job.UpdatedAt = now
 	// the site throttled us: retry when the catalog's cooldown ends, without
 	// counting it against the release
 	if until := m.cooldownUntil(err, jc); !until.IsZero() {
 		job.Status, job.NotBefore = model.JobQueued, until
-		_, _ = m.db.NewUpdate().Model(job).Column("status", "error", "not_before", "updated_at", "release_id").WherePK().Where("status <> ?", model.JobPaused).Exec(bg)
+		m.keep(job, "status", "error", "not_before", "updated_at", "release_id")
 		m.log.Info("source is cooling down, download postponed", "job", job.ID, "until", until.Local().Format(time.TimeOnly))
 		m.bus.Changed("queue", "updated", job.ID)
 		return
@@ -85,7 +86,7 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 
 	requeue := func(delay time.Duration) {
 		job.Status, job.NotBefore = model.JobQueued, now.Add(delay)
-		_, _ = m.db.NewUpdate().Model(job).Column("status", "attempt", "error", "not_before", "updated_at", "release_id").WherePK().Where("status <> ?", model.JobPaused).Exec(bg)
+		m.keep(job, "status", "attempt", "error", "not_before", "updated_at", "release_id")
 		m.bus.Changed("queue", "updated", job.ID)
 	}
 	switch {
@@ -124,7 +125,7 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 		}
 	}
 	job.Status = model.JobFailed
-	_, _ = m.db.NewUpdate().Model(job).Column("status", "attempt", "error", "updated_at").WherePK().Where("status <> ?", model.JobPaused).Exec(bg)
+	m.keep(job, "status", "attempt", "error", "updated_at")
 	if job.Kind == model.JobKindDownload {
 		_ = resetChapterState(bg, m.db, job.ChapterID)
 		var ch model.Chapter
@@ -143,6 +144,15 @@ func (m *Manager) fail(ctx context.Context, job *model.DownloadJob, jc *jobCtx, 
 	m.bus.Changed("chapter", "updated", job.ChapterID)
 }
 
+// keep saves how a job's attempt ended (unless it was paused meanwhile). A
+// job whose end can't be kept looks busy until the next start, so that is
+// worth an error in the log.
+func (m *Manager) keep(job *model.DownloadJob, columns ...string) {
+	if _, err := m.db.NewUpdate().Model(job).Column(columns...).WherePK().Where("status <> ?", model.JobPaused).Exec(context.Background()); err != nil {
+		m.log.Error("could not keep how a download ended", "job", job.ID, "status", job.Status, "err", err)
+	}
+}
+
 // withdrawLink stops offering a link's releases because the site hides the
 // title from us. The next check that sees it brings them back.
 func (m *Manager) withdrawLink(ctx context.Context, linkID int64, cause error) {
@@ -150,7 +160,7 @@ func (m *Manager) withdrawLink(ctx context.Context, linkID int64, cause error) {
 		Where("series_source_id = ? AND removed = ?", linkID, false).Exec(ctx)
 	if err == nil {
 		_, err = m.db.NewUpdate().Model((*model.SeriesSource)(nil)).Set("fail_kind = ?", model.FailNeedsAccount).
-			Set("last_error = ?", cause.Error()).Where("id = ?", linkID).Exec(ctx)
+			Set("last_error = ?", textcut.Clean(cause.Error())).Where("id = ?", linkID).Exec(ctx)
 	}
 	if err != nil {
 		m.log.Warn("withdraw a hidden title's releases", "link", linkID, "err", err)

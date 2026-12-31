@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/apitiming"
+	"github.com/Asion001/mangarr/internal/crash"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -56,7 +57,8 @@ func boundsKey(b *BookInfo, n int) string {
 }
 
 // PageBounds returns page n's size and content box.
-func (s *Service) PageBounds(ctx context.Context, b *BookInfo, n int) (Bounds, error) {
+func (s *Service) PageBounds(ctx context.Context, b *BookInfo, n int) (bounds Bounds, err error) {
+	defer crash.Into(&err)
 	key := boundsKey(b, n)
 	if bd, ok := s.bounds.get(key); ok {
 		return bd, nil

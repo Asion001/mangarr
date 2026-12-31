@@ -22,6 +22,7 @@ import (
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/settings"
+	"github.com/Asion001/mangarr/internal/textcut"
 )
 
 // LinkTTL is how long a link from My account stays usable.
@@ -406,9 +407,9 @@ func (s *Service) Deliver(ctx context.Context, link model.MessengerLink, htmlTex
 	case err == nil:
 		q = q.Set("status = ?", model.LinkActive).Set("last_error = ''")
 	case Gone(err):
-		q = q.Set("status = ?", model.LinkBroken).Set("last_error = ?", err.Error())
+		q = q.Set("status = ?", model.LinkBroken).Set("last_error = ?", textcut.Clean(err.Error()))
 	default:
-		q = q.Set("last_error = ?", err.Error())
+		q = q.Set("last_error = ?", textcut.Clean(err.Error()))
 	}
 	if _, uerr := q.Exec(ctx); uerr == nil && (err != nil || link.Status != model.LinkActive) {
 		s.Bus.Changed("messenger", "updated", link.UserID)

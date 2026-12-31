@@ -213,7 +213,8 @@ func snippet(b []byte) string {
 	if len(s) > 300 {
 		s = s[:300] + "…"
 	}
-	return strings.Join(strings.Fields(s), " ")
+	// a cut inside a character leaves a broken one
+	return strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
 }
 
 // JSON performs a request and decodes the answer.

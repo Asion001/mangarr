@@ -460,6 +460,28 @@ func (s *Service) Delete(name string) error {
 	return nil
 }
 
+// SweepPartial deletes what a server stopped in the middle of a backup, an
+// upload or a check left in the backups folder, once it is older than age.
+func (s *Service) SweepPartial(age time.Duration) int {
+	entries, _ := os.ReadDir(s.dir)
+	n := 0
+	for _, e := range entries {
+		// "<backup>.zip.partial", its ".partial.db" copy, ".verify-*.db"
+		name := e.Name()
+		if !strings.HasSuffix(name, ".partial") && !strings.Contains(name, ".partial.db") && !strings.HasPrefix(name, ".verify-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < age {
+			continue
+		}
+		if os.Remove(filepath.Join(s.dir, name)) == nil {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *Service) prune(keep int) {
 	if keep <= 0 {
 		keep = 7
