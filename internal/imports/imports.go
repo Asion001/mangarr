@@ -513,19 +513,23 @@ func (s *Service) SetOptions(ctx context.Context, id int64, opts model.ImportOpt
 	if imp.Format == backupimport.FormatMangarr {
 		return s.setMangarrOptions(ctx, imp, opts)
 	}
-	onlyFavChanged := opts.OnlyFavorites != imp.Options.OnlyFavorites
+	before := imp.Options
 	imp.Options, imp.UpdatedAt = opts, time.Now().UTC()
 	if _, err := s.DB.NewUpdate().Model(imp).Column("options", "updated_at").WherePK().Exec(ctx); err != nil {
 		return nil, err
 	}
-	if onlyFavChanged || len(opts.Categories) > 0 {
-		// reselect entries that aren't mapped to anything the user touched
+	if opts.OnlyFavorites != before.OnlyFavorites || len(opts.Categories)+len(before.Categories) > 0 {
 		var entries []model.ImportEntry
 		if err := s.DB.NewSelect().Model(&entries).Where("import_id = ? AND state <> ?", id, model.EntryImported).Scan(ctx); err != nil {
 			return nil, err
 		}
 		for i := range entries {
 			e := &entries[i]
+			// what someone chose by hand stays, unless the options now say
+			// something else about this title
+			if selectedByDefault(e.Data, opts) == selectedByDefault(e.Data, before) {
+				continue
+			}
 			sel := selectedByDefault(e.Data, opts) && e.State != model.EntryReview && e.State != model.EntryExtension
 			if e.Source != nil && e.Source.How == model.MatchManual {
 				sel = selectedByDefault(e.Data, opts)

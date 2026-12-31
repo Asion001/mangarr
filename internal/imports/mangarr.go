@@ -124,12 +124,13 @@ func (s *Service) setMangarrOptions(ctx context.Context, imp *model.Import, opts
 			if e.State != model.EntryFailed {
 				mangarrState(e, opts)
 			}
-			e.Selected = selectedByDefault(e.Data, opts) && (e.State == model.EntryReady || e.State == model.EntryLibrary || e.State == model.EntryFailed)
-			// a title someone left out stays out, unless its library was let
-			// in or the choice about the chapters made it importable
-			library := e.Data.Mangarr.Library
-			if !selected && state == e.State && before.Categories[library].Skip == opts.Categories[library].Skip {
-				e.Selected = false
+			importable := e.State == model.EntryReady || e.State == model.EntryLibrary || e.State == model.EntryFailed
+			e.Selected = importable && selectedByDefault(e.Data, opts)
+			// what someone chose by hand stays, unless the title's library was
+			// let in or left out, or the choice about the chapters changed
+			// whether it can be imported
+			if state == e.State && selectedByDefault(e.Data, opts) == selectedByDefault(e.Data, before) {
+				e.Selected = importable && selected
 			}
 			if e.State == state && e.Message == message && e.Selected == selected {
 				continue
