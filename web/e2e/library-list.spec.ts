@@ -98,14 +98,15 @@ test("covers stand under headings when grouped, and come in pages or as you scro
   await page.goBack();
   await expect(page.getByText("Page 2 of 3")).toBeVisible();
 
-  await page.getByRole("button", { name: "Group by" }).click();
-  await page.getByRole("dialog", { name: "Group by" }).getByRole("checkbox", { name: "Status" }).check();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const view = page.getByRole("dialog", { name: "View" });
+  await view.getByRole("checkbox", { name: "Status" }).check();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Ongoing" })).toBeVisible();
   await expect(page.getByText("Page 1 of 3")).toBeVisible();
 
-  await page.getByRole("button", { name: "Card settings" }).click();
-  await page.getByRole("dialog", { name: "Card settings" }).getByRole("switch", { name: "Infinite scroll" }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await view.getByRole("switch", { name: "Infinite scroll" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
   await expect(async () => {
@@ -137,7 +138,8 @@ test("pressing the chosen sort again turns it around", async ({ page }) => {
 test("while managing, titles are picked one by one or all that match", async ({ page }) => {
   await mock(page, [], "editing");
   await page.goto("/?q=status%3Dcompleted");
-  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Select", exact: true }).click();
   await page.getByRole("checkbox", { name: /Title 3\b/ }).click();
   await expect(page.getByText("1 selected")).toBeVisible();
   await page.getByRole("button", { name: "All shown" }).click();

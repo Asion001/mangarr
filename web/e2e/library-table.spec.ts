@@ -48,6 +48,13 @@ async function mock(page: Page, { mode = "editing", permissions = ["admin"] } = 
   return { seen, sent };
 }
 
+/** chooseView switches between covers and the table in the View menu. */
+async function chooseView(page: Page, name: "Covers" | "Table") {
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("dialog", { name: "View" }).getByRole("radio", { name }).click();
+  await page.keyboard.press("Escape");
+}
+
 test("column titles sort by what they show, and a third press goes back", async ({ page }, info) => {
   const { seen } = await mock(page);
   await page.goto("/");
@@ -160,8 +167,9 @@ test("people who only read see the table without checkboxes and actions", async 
 test("covers have the same selection bar", async ({ page }, info) => {
   await mock(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Covers" }).click();
-  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await chooseView(page, "Covers");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Select", exact: true }).click();
   await page.getByRole("checkbox", { name: /Ember & Ash/ }).click();
   await page.getByRole("checkbox", { name: /Glass Garden/ }).click();
   await expect(page.getByRole("toolbar", { name: "Selection" })).toContainText("2 selected");
@@ -171,7 +179,21 @@ test("covers have the same selection bar", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("covers-phone.png") });
   await page.setViewportSize({ width: 820, height: 1100 });
   await page.getByRole("button", { name: "Clear" }).click();
-  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await chooseView(page, "Table");
   await expect(page.getByRole("table", { name: "Series" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("tablet.png") });
+});
+
+test("beside the search box are only sort, view and a menu with the rest", async ({ page }) => {
+  await mock(page);
+  await page.goto("/");
+  await chooseView(page, "Covers");
+  const main = page.getByRole("main");
+  for (const old of ["Select", "Add series", "Check now", "Group by", "Card settings"]) await expect(main.getByRole("button", { name: old, exact: true })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Add series" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Sort: / })).toBeVisible();
+  await main.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Select", "Check now", "Add series"]);
+  await page.getByRole("menuitem", { name: "Add series" }).click();
+  await expect(page).toHaveURL(/\/add/);
 });

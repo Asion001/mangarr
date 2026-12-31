@@ -32,7 +32,8 @@ test('puts the selected series in a status, a list, a new list, and takes them o
 
   await page.goto('/');
   await page.getByRole('button',{name:'Filters'}).click();
-  await page.getByRole('button',{name:'Select',exact:true}).click();
+  await page.getByRole('button',{name:'More actions'}).click();
+  await page.getByRole('menuitem',{name:'Select',exact:true}).click();
   await page.getByRole('checkbox',{name:/Moonlight/}).click();
   await page.getByRole('checkbox',{name:/Starfall/}).click();
   const bar=page.getByRole('toolbar',{name:'Selection'});

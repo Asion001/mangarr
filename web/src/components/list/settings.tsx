@@ -102,7 +102,7 @@ function ColumnChoices<T>({ view, first, large }: { view: ListView<T>; first?: T
   );
 }
 
-function GroupChoices<T>({ view, large }: { view: ListView<T>; large?: boolean }) {
+export function GroupChoices<T>({ view, large }: { view: ListView<T>; large?: boolean }) {
   const ids = view.groups.map((g) => g.id);
   const rest = (view.config.groupings ?? []).filter((g) => !ids.includes(g.id));
   return (

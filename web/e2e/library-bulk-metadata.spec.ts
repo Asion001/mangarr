@@ -24,7 +24,8 @@ test('refreshes the metadata of the selected series in one task',async({page})=>
 
   await page.goto('/');
   await page.getByRole('button',{name:'Filters'}).click();
-  await page.getByRole('button',{name:'Select',exact:true}).click();
+  await page.getByRole('button',{name:'More actions'}).click();
+  await page.getByRole('menuitem',{name:'Select',exact:true}).click();
   await page.getByRole('checkbox',{name:/Moonlight/}).click();
   await page.getByRole('checkbox',{name:/Starfall/}).click();
   const bar=page.getByRole('toolbar',{name:'Selection'});

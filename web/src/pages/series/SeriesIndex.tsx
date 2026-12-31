@@ -2,16 +2,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { useNavigationType } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CheckSquare, Inbox, Layers, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, Settings2, X } from "lucide-react";
+import { CheckSquare, Inbox, Layers, LayoutGrid, List, MoreHorizontal, Plus, RefreshCw, X } from "lucide-react";
 import { api, apiUrl, unwrap, type Series } from "../../api/client";
 import { useProfiles, usePushCommand, useRootFolders, useSeriesPages, useSeriesSearch } from "../../api/queries";
-import { ActionButton, SheetActions, type RowAction } from "../../components/list/actions";
+import { MoreMenu, SheetActions, type RowAction } from "../../components/list/actions";
 import { DataList, firstNames, SelectionBar, Sentinel } from "../../components/list/DataList";
 import { TopBarActions } from "../../components/TopBar";
 import { FilterPanel, SearchBar } from "../../components/list/filters";
-import { GroupSheet, HeaderMenus, PageChoices } from "../../components/list/settings";
+import { GroupChoices, GroupSheet, PageChoices } from "../../components/list/settings";
 import { Popover } from "../../components/Popover";
-import { Button, ButtonLink, EmptyState, ErrorBox, Sheet } from "../../components/ui";
+import { Button, ButtonLink, EmptyState, ErrorBox, Segmented, Sheet } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { bytes, languageName } from "../../lib/format";
@@ -289,8 +289,8 @@ export function SeriesIndex() {
     }
   };
   const [sheet, setSheet] = useState<"" | "menu" | "group">("");
-  const [cardMenu, setCardMenu] = useState(false);
-  const cardButton = useRef<HTMLButtonElement>(null);
+  const [viewOpen, setViewOpen] = useState(false);
+  const viewButton = useRef<HTMLButtonElement>(null);
 
   const total = data?.total ?? 0;
   const countText = total === 1 ? t("1 title") : t("{count} titles", { count: total });
@@ -308,7 +308,6 @@ export function SeriesIndex() {
     ...(manage ? (table ? [check] : [select, check]) : []),
   ];
   const round = "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg max-sm:size-11";
-  const ofCards = { ...own, config: { ...own.config, columns: own.config.columns.slice(0, 1) } };
 
   const cardActions = selecting && selected.size > 0
     ? massEdit.actions([...selected.keys()], (gone) => setSelected((cur) => new Map([...cur].filter(([id]) => !gone.includes(id)))))
@@ -329,17 +328,21 @@ export function SeriesIndex() {
     hidden: data?.hiddenByVotes ?? 0,
   };
   const sortMenu = !phone && <SortMenu {...sorting} />;
-  const viewSwitch = (
-    <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label={t("View")}>
-      {views.map((v) => <button key={v.id} type="button" aria-pressed={mode === v.id} aria-label={v.label} title={v.label} onClick={() => chooseMode(v.id)} className={clsx("inline-flex h-9.5 w-9 items-center justify-center", mode === v.id ? "bg-border text-fg" : "bg-panel text-muted hover:text-fg")}>{v.icon}</button>)}
-    </div>
-  );
-  const pageButtons = (
+  // how the library looks, in one place; a table's own headings hold its columns and grouping
+  const viewMenu = (
     <>
-      {manage && <button type="button" title={t("Check sources for new chapters now")} aria-label={t("Check now")} onClick={check.run} className={round}><RefreshCw className="size-4" /></button>}
-      {add && <ActionButton action={add} size="md" className="h-10!" />}
+      <button ref={viewButton} type="button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(!viewOpen)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-panel-2 px-3 text-sm font-medium hover:bg-border [&>svg]:size-4">{views.find((v) => v.id === mode)?.icon}{t("View")}</button>
+      {viewOpen && (
+        <Popover anchor={viewButton} label={t("View")} onClose={() => setViewOpen(false)} className="w-72">
+          <div className="p-3.5"><Segmented label={t("View")} value={mode} onChange={chooseMode} options={views.map((v) => ({ value: v.id, label: v.label }))} /></div>
+          {!table && <div className="border-t border-border px-3.5 pb-3 pt-3"><GroupChoices view={own} /></div>}
+          {!table && <div className="border-t border-border p-3.5"><PageChoices view={own} label={t("Titles on a page")} /></div>}
+        </Popover>
+      )}
     </>
   );
+  const moreItems: RowAction[] = [...(manage ? (table ? [check] : [select, check]) : []), ...(add ? [add] : [])];
+  const barEnd = <>{sortMenu}{viewMenu}{moreItems.length > 0 && <MoreMenu items={moreItems} />}</>;
   const votesChip = minVotes && (
     <span className="inline-flex h-7 items-center gap-1 rounded-full bg-accent/15 pl-3 pr-1 text-xs text-accent-2">
       {t("At least {count} votes", { count: votesNumber(minVotes) })}
@@ -391,7 +394,7 @@ export function SeriesIndex() {
           rowKey={(s) => String(s.id)}
           label={t("Series")}
           count={(n) => (n === 1 ? t("1 title") : t("{count} titles", { count: n }))}
-          bar={phone ? searchBar : <>{searchBar}{sortMenu}{viewSwitch}{pageButtons}</>}
+          bar={phone ? searchBar : <>{searchBar}{barEnd}</>}
           panel={filterPanel}
           above={votesChip && <div className="-mt-1 mb-3">{votesChip}</div>}
           summary={data && (manage ? t("{count}, {size} on disk", { count: countText, size: bytes(data.totalSize) }) : countText)}
@@ -422,23 +425,10 @@ export function SeriesIndex() {
       ) : (
         <div className="mb-4 flex items-center gap-2 max-sm:gap-1.5">
           {searchBar}
-          {sortMenu}
           {phone ? phoneMenu.length > 0 && (
             <TopBarActions><button type="button" aria-label={t("More actions")} aria-expanded={sheet === "menu"} onClick={() => setSheet("menu")} className={round}><MoreHorizontal className="size-5" /></button></TopBarActions>
           ) : (
-            <>
-              <HeaderMenus view={ofCards} className="[&>button]:size-10 [&>button]:rounded-lg" />
-              <button ref={cardButton} type="button" title={t("Card settings")} aria-label={t("Card settings")} aria-expanded={cardMenu} onClick={() => setCardMenu(!cardMenu)} className={clsx(round, cardMenu && "bg-panel-2 text-fg")}><Settings2 className="size-4" /></button>
-              {cardMenu && (
-                <Popover anchor={cardButton} label={t("Card settings")} onClose={() => setCardMenu(false)} className="w-72 p-4">
-                  <h2 className="mb-3 text-sm font-semibold">{t("Card settings")}</h2>
-                  <PageChoices view={own} label={t("Titles on a page")} />
-                </Popover>
-              )}
-              {viewSwitch}
-              {manage && <Button className="h-10!" aria-pressed={selecting} onClick={select.run}>{t("Select")}</Button>}
-              {pageButtons}
-            </>
+            barEnd
           )}
         </div>
       )}
