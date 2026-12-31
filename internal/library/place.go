@@ -75,7 +75,9 @@ func (l *Library) PlaceFile(ctx context.Context, chapterID int64, src string, ab
 			return "", fmt.Errorf("not enough free space in %s (%d MB free, %d MB must stay free)", dir, free>>20, mm.MinFreeSpaceMB)
 		}
 	}
-	f.RelativePath = l.ChapterFileName(ctx, &series, &ch, &model.ChapterRelease{Scanlator: f.Scanlator}, f.SourceName)
+	if f.RelativePath, err = l.FreeChapterFileName(ctx, &series, &ch, &model.ChapterRelease{Scanlator: f.Scanlator}, f.SourceName); err != nil {
+		return "", err
+	}
 	target := filepath.Join(dir, f.RelativePath)
 	replaced := ""
 	if _, err := libfs.Stat(target); err == nil {

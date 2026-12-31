@@ -72,7 +72,9 @@ func (m *Manager) importWith(ctx context.Context, jc *jobCtx, proc ProcessResult
 		if jc.link != nil {
 			sourceName = jc.link.SourceName
 		}
-		rel = m.lib.ChapterFileName(ctx, &jc.series, &jc.chapter, jc.release, sourceName)
+		if rel, err = m.lib.FreeChapterFileName(ctx, &jc.series, &jc.chapter, jc.release, sourceName); err != nil {
+			return infraError{err}
+		}
 	}
 	target := filepath.Join(dir, rel)
 	// re-encoding to save space may skip the recycle bin (the whole point is

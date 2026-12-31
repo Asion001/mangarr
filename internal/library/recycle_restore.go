@@ -62,7 +62,12 @@ func (l *Library) RestoreRecycled(ctx context.Context, id int64) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	target, err := safeRecyclePath(dir, r.OriginalRelativePath)
+	// another chapter may have taken the name meanwhile
+	name, err := l.freeFileName(ctx, series.ID, *r.ChapterID, r.OriginalRelativePath)
+	if err != nil {
+		return 0, err
+	}
+	target, err := safeRecyclePath(dir, name)
 	if err != nil {
 		return 0, err
 	}
@@ -71,7 +76,7 @@ func (l *Library) RestoreRecycled(ctx context.Context, id int64) (int64, error) 
 		f = *r.FileSnapshot
 		f.ChapterID, f.SeriesID = *r.ChapterID, series.ID
 	}
-	f.ID, f.RelativePath, f.ProcessParams = 0, r.OriginalRelativePath, r.ProcessParams
+	f.ID, f.RelativePath, f.ProcessParams = 0, name, r.ProcessParams
 	f.ProcessError, f.ProcessAttempts, f.ProcessRetryAt = "", 0, nil
 	if err := measureFile(source, &f); err != nil {
 		return 0, err

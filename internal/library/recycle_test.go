@@ -305,3 +305,43 @@ func TestRecycleRejectsTraversalAndSymlink(t *testing.T) {
 		t.Fatal("accepted symlink")
 	}
 }
+
+// A file restored after another chapter took its name gets a free one.
+func TestRestoreRecycledNameTaken(t *testing.T) {
+	d := dbtest.SQLite(t)
+	l, s, f, path := recycleFixture(t, d)
+	ctx := t.Context()
+	if _, err := l.Recycle(ctx, path, s.Path, false, RecycleInfo{Series: s, File: f, Reason: "deleted"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	other := &model.Chapter{SeriesID: s.ID, NumberKey: "2", NumberSort: 2, State: model.ChapterImported, FirstSeenAt: now, UpdatedAt: now}
+	if _, err := d.NewInsert().Model(other).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// the chapter's own file is gone and its name belongs to the other one
+	if _, err := d.NewDelete().Model(f).WherePK().Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.NewInsert().Model(&model.ChapterFile{ChapterID: other.ID, SeriesID: s.ID, RelativePath: f.RelativePath, ImportedAt: now}).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	writeRecycleArchive(t, path, 5)
+	var r model.RecycledFile
+	if err := d.NewSelect().Model(&r).Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.RestoreRecycled(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	var restored model.ChapterFile
+	if err := d.NewSelect().Model(&restored).Where("chapter_id = ?", f.ChapterID).Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if restored.RelativePath != "Silver Lanterns - Chapter 1 (2).cbz" || restored.PageCount != 2 {
+		t.Fatalf("restored %+v", restored)
+	}
+	if pages, err := cbz.List(path); err != nil || len(pages) != 5 {
+		t.Fatalf("the other chapter's file changed: %d, %v", len(pages), err)
+	}
+}

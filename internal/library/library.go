@@ -124,6 +124,30 @@ func (l *Library) ChapterFileName(ctx context.Context, s *model.Series, ch *mode
 	return naming.Render(mm.ChapterFormat, v) + ".cbz"
 }
 
+// FreeChapterFileName is ChapterFileName, numbered when another chapter of
+// the series already has a file of that name: files keep their name when
+// their chapter's number changes, so a name can be taken.
+func (l *Library) FreeChapterFileName(ctx context.Context, s *model.Series, ch *model.Chapter, rel *model.ChapterRelease, sourceName string) (string, error) {
+	return l.freeFileName(ctx, s.ID, ch.ID, l.ChapterFileName(ctx, s, ch, rel, sourceName))
+}
+
+func (l *Library) freeFileName(ctx context.Context, seriesID, chapterID int64, name string) (string, error) {
+	ext := filepath.Ext(name)
+	candidate := name
+	for i := 2; i < 100; i++ {
+		taken, err := l.db.NewSelect().Model((*model.ChapterFile)(nil)).
+			Where("series_id = ? AND chapter_id <> ? AND relative_path = ?", seriesID, chapterID, candidate).Exists(ctx)
+		if err != nil {
+			return "", err
+		}
+		if !taken {
+			return candidate, nil
+		}
+		candidate = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), i, ext)
+	}
+	return "", errors.New("could not find a free file name")
+}
+
 // Modes returns the configured file and directory modes.
 func (l *Library) Modes(ctx context.Context) (file, dir os.FileMode) {
 	mm, _ := l.settings.MediaManagement(ctx)
