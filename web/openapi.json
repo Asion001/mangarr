@@ -1040,6 +1040,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "mangarr": {
+            "$ref": "#/components/schemas/MangarrChapter"
+          },
           "name": {
             "type": "string"
           },
@@ -1118,6 +1121,9 @@
           },
           "lang": {
             "type": "string"
+          },
+          "mangarr": {
+            "$ref": "#/components/schemas/MangarrTitle"
           },
           "readUpTo": {
             "$ref": "#/components/schemas/ReadUpTo"
@@ -2784,6 +2790,52 @@
           "models",
           "noise",
           "target"
+        ],
+        "type": "object"
+      },
+      "CopyProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "allBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "done": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doneBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "done",
+          "failed",
+          "skipped",
+          "doneBytes",
+          "allBytes",
+          "paused",
+          "connected"
         ],
         "type": "object"
       },
@@ -5444,11 +5496,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "copy": {
+            "$ref": "#/components/schemas/TitleCopy"
+          },
           "data": {
             "$ref": "#/components/schemas/BackupManga"
           },
           "extension": {
             "$ref": "#/components/schemas/ImportExtension"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "filesSize": {
+            "format": "int64",
+            "type": "integer"
           },
           "id": {
             "format": "int64",
@@ -5563,6 +5626,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "filesSize": {
+            "format": "int64",
+            "type": "integer"
+          },
           "lists": {
             "additionalProperties": {
               "type": "string"
@@ -5572,6 +5643,19 @@
           "moduleId": {
             "format": "int64",
             "type": "integer"
+          },
+          "readChapters": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "readers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "sources": {
             "additionalProperties": {
@@ -5637,6 +5721,15 @@
           "categoryTags": {
             "type": "boolean"
           },
+          "chapters": {
+            "enum": [
+              "",
+              "copy",
+              "download",
+              "none"
+            ],
+            "type": "string"
+          },
           "findByTitle": {
             "type": "boolean"
           },
@@ -5648,7 +5741,8 @@
               "unread",
               "all",
               "future",
-              "none"
+              "none",
+              "keep"
             ],
             "type": "string"
           },
@@ -5671,6 +5765,13 @@
           },
           "readState": {
             "type": "boolean"
+          },
+          "readers": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
           },
           "rootFolderId": {
             "format": "int64",
@@ -5726,6 +5827,15 @@
           "busy": {
             "type": "boolean"
           },
+          "connected": {
+            "type": "boolean"
+          },
+          "copy": {
+            "$ref": "#/components/schemas/CopyProgress"
+          },
+          "copyPaused": {
+            "type": "boolean"
+          },
           "counts": {
             "additionalProperties": {
               "format": "int64",
@@ -5757,6 +5867,9 @@
             "$ref": "#/components/schemas/ImportOptions"
           },
           "progress": {
+            "type": "string"
+          },
+          "remoteUrl": {
             "type": "string"
           },
           "requestedBy": {
@@ -5877,6 +5990,18 @@
         },
         "required": [
           "changed"
+        ],
+        "type": "object"
+      },
+      "Imports-mangarr-copyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused"
         ],
         "type": "object"
       },
@@ -6959,6 +7084,192 @@
           "details",
           "chapters",
           "cached"
+        ],
+        "type": "object"
+      },
+      "MangarrChapter": {
+        "additionalProperties": false,
+        "properties": {
+          "cleaned": {
+            "type": "boolean"
+          },
+          "file": {
+            "$ref": "#/components/schemas/MangarrFile"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "reads": {
+            "items": {
+              "$ref": "#/components/schemas/MangarrRead"
+            },
+            "type": "array"
+          },
+          "releaseDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "volume": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key"
+        ],
+        "type": "object"
+      },
+      "MangarrFile": {
+        "additionalProperties": false,
+        "properties": {
+          "avgWidth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "format": {
+            "type": "string"
+          },
+          "pages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "processParams": {
+            "type": "string"
+          },
+          "scanlator": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizeBefore": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizeOriginal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourcePages": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "upscaleModel": {
+            "type": "string"
+          },
+          "upscaled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "type": "object"
+      },
+      "MangarrRead": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "reader": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reader"
+        ],
+        "type": "object"
+      },
+      "MangarrSource": {
+        "additionalProperties": false,
+        "properties": {
+          "lang": {
+            "type": "string"
+          },
+          "moduleId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "name",
+          "url"
+        ],
+        "type": "object"
+      },
+      "MangarrTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "monitorNew": {
+            "type": "string"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "readingDirection": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/MangarrSource"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "library",
+          "sources"
         ],
         "type": "object"
       },
@@ -11702,6 +12013,20 @@
         ],
         "type": "object"
       },
+      "RemoteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "description": "Its API key; kept only until its chapters are copied, and never returned",
+            "type": "string"
+          },
+          "url": {
+            "description": "The other server's address",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Request": {
         "additionalProperties": false,
         "properties": {
@@ -16040,6 +16365,29 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "TitleCopy": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "done",
+          "failed"
+        ],
         "type": "object"
       },
       "TitleLists": {
@@ -21137,6 +21485,99 @@
         ]
       }
     },
+    "/api/v1/imports/mangarr": {
+      "post": {
+        "operationId": "imports-mangarr-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResource"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read another Mangarr server's library into a new import; its titles are matched in the background",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/api/v1/imports/mangarr/file": {
+      "post": {
+        "operationId": "imports-mangarr-upload",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fileName",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResource"
+                }
+              }
+            },
+            "description": "The new import"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Import another Mangarr server's library from its library file or a full backup (only the library is read)",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
     "/api/v1/imports/{id}": {
       "delete": {
         "operationId": "imports-delete",
@@ -21206,6 +21647,110 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/api/v1/imports/{id}/connection": {
+      "put": {
+        "operationId": "imports-mangarr-connect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Connect an import to its Mangarr server again, to copy chapter files",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/api/v1/imports/{id}/copy": {
+      "put": {
+        "operationId": "imports-mangarr-copy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Imports-mangarr-copyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pause or continue copying an import's chapter files",
         "tags": [
           "Import"
         ]
@@ -22030,6 +22575,65 @@
         "summary": "Add or change one library access entry",
         "tags": [
           "Root folders"
+        ]
+      }
+    },
+    "/api/v1/library/export": {
+      "get": {
+        "operationId": "library-export",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This server's library file: titles, sources and everyone's reading progress, for another Mangarr server to import",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/api/v1/library/export/chapters/{id}/file": {
+      "get": {
+        "operationId": "library-export-file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A downloaded chapter's CBZ with its checksum, for another Mangarr server that imports this library",
+        "tags": [
+          "Import"
         ]
       }
     },
@@ -33191,6 +33795,37 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/system/backups/library": {
+      "post": {
+        "operationId": "backups-library",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupBackup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save a library file (titles, sources and reading progress, without chapters) to import on another Mangarr server",
         "tags": [
           "System"
         ]

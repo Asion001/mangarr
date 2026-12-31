@@ -21,6 +21,7 @@ auth-status GET /api/v1/auth/status -> public
 backups-create POST /api/v1/system/backups -> admin
 backups-delete DELETE /api/v1/system/backups/{name} -> admin
 backups-download GET /api/v1/system/backups/{name} -> admin
+backups-library POST /api/v1/system/backups/library -> admin
 backups-list GET /api/v1/system/backups -> admin
 backups-restore POST /api/v1/system/backups/{name}/restore -> admin
 backups-upload POST /api/v1/system/backups/upload -> admin
@@ -82,6 +83,10 @@ imports-entry-cover GET /api/v1/imports/{id}/entries/{entryId}/cover -> admin
 imports-get GET /api/v1/imports/{id} -> admin
 imports-install-extensions POST /api/v1/imports/{id}/install-extensions -> admin
 imports-list GET /api/v1/imports -> admin
+imports-mangarr-connect PUT /api/v1/imports/{id}/connection -> admin
+imports-mangarr-copy PUT /api/v1/imports/{id}/copy -> admin
+imports-mangarr-create POST /api/v1/imports/mangarr -> admin
+imports-mangarr-upload POST /api/v1/imports/mangarr/file -> admin
 imports-options PUT /api/v1/imports/{id}/options -> admin
 imports-remap POST /api/v1/imports/{id}/remap -> admin
 imports-run POST /api/v1/imports/{id}/run -> admin
@@ -94,6 +99,8 @@ languages-list GET /api/v1/languages -> signedin
 library-access GET /api/v1/library-access -> admin
 library-access-entry-delete DELETE /api/v1/library-access/entry -> admin
 library-access-entry-set PUT /api/v1/library-access/entry -> admin
+library-export GET /api/v1/library/export -> admin
+library-export-file GET /api/v1/library/export/chapters/{id}/file -> admin
 me-data-accounts GET /api/v1/me/data/accounts -> signedin
 me-data-export GET /api/v1/me/data -> signedin
 me-data-from-account POST /api/v1/me/data/from-account -> signedin

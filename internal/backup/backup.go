@@ -30,7 +30,7 @@ const uploadReserve = 1 << 30
 
 type Backup struct {
 	Name         string        `json:"name"`
-	Type         string        `json:"type"` // manual | scheduled
+	Type         string        `json:"type"` // manual | scheduled | uploaded | library
 	Size         int64         `json:"size"`
 	Created      time.Time     `json:"created"`
 	Restorable   bool          `json:"restorable"`
@@ -197,6 +197,8 @@ func (s *Service) List() ([]Backup, error) {
 			typ = "scheduled"
 		case strings.Contains(e.Name(), "_uploaded_"):
 			typ = "uploaded"
+		case strings.HasPrefix(e.Name(), libraryPrefix):
+			typ = TypeLibrary
 		}
 		b := Backup{Name: e.Name(), Type: typ, Size: info.Size(), Created: info.ModTime()}
 		if v, err := s.readVerification(e.Name()); err == nil {
@@ -281,6 +283,71 @@ func (s *Service) Verify(ctx context.Context, name string) (*Verification, error
 	return v, nil
 }
 
+// openDatabase unpacks the database of a backup beside the backups, checks
+// it and brings it to the current schema. cleanup closes and removes it.
+func (s *Service) openDatabase(ctx context.Context, database *zip.File) (*db.DB, func(), error) {
+	// The extracted database can be as big as the library's, so it goes
+	// next to the backups rather than in a possibly small system temp dir.
+	dbPath := filepath.Join(s.dir, fmt.Sprintf(".verify-%d.db", time.Now().UnixNano()))
+	cleanup := func() {
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			_ = os.Remove(dbPath + suffix)
+		}
+	}
+	opened := false
+	defer func() {
+		if !opened {
+			cleanup()
+		}
+	}()
+	// the database is unpacked beside the archive: make sure it fits
+	if free, err := fsutil.FreeSpace(s.dir); err == nil && database.UncompressedSize64+uploadReserve > free {
+		return nil, nil, fmt.Errorf("not enough free space to check the backup: its database needs %d MB", database.UncompressedSize64>>20)
+	}
+	r, err := database.Open()
+	if err != nil {
+		return nil, nil, fmt.Errorf("read backup database: %w", err)
+	}
+	out, err := os.OpenFile(dbPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		_ = r.Close()
+		return nil, nil, err
+	}
+	n, copyErr := io.Copy(out, io.LimitReader(r, MaxUploadSize+1))
+	closeErr := out.Close()
+	rCloseErr := r.Close()
+	if copyErr != nil {
+		return nil, nil, fmt.Errorf("extract backup database: %w", copyErr)
+	}
+	if n > MaxUploadSize {
+		return nil, nil, errors.New("backup database exceeds the verification size limit")
+	}
+	if closeErr != nil {
+		return nil, nil, closeErr
+	}
+	if rCloseErr != nil {
+		return nil, nil, rCloseErr
+	}
+	checkDB, err := db.Open(ctx, "sqlite://"+dbPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("backup database cannot be opened: %w", err)
+	}
+	defer func() {
+		if !opened {
+			_ = checkDB.Close()
+		}
+	}()
+	var integrity string
+	if err := checkDB.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
+		return nil, nil, fmt.Errorf("backup database integrity check failed: %s", integrity)
+	}
+	if err := checkDB.Migrate(ctx); err != nil {
+		return nil, nil, fmt.Errorf("backup database migrations failed: %w", err)
+	}
+	opened = true
+	return checkDB, func() { _ = checkDB.Close(); cleanup() }, nil
+}
+
 func (s *Service) verifyPath(ctx context.Context, path string) (*Verification, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
@@ -313,54 +380,11 @@ func (s *Service) verifyPath(ctx context.Context, path string) (*Verification, e
 	if err != nil || strings.TrimSpace(info.Version) == "" || strings.TrimSpace(info.Database) == "" {
 		return nil, errors.New("backup manifest is missing a readable version or database")
 	}
-	// The extracted database can be as big as the library's, so it goes
-	// next to the backups rather than in a possibly small system temp dir.
-	dbPath := filepath.Join(s.dir, fmt.Sprintf(".verify-%d.db", time.Now().UnixNano()))
-	defer func() {
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			_ = os.Remove(dbPath + suffix)
-		}
-	}()
-	// the database is unpacked beside the archive: make sure it fits
-	if free, err := fsutil.FreeSpace(s.dir); err == nil && database.UncompressedSize64+uploadReserve > free {
-		return nil, fmt.Errorf("not enough free space to check the backup: its database needs %d MB", database.UncompressedSize64>>20)
-	}
-	r, err := database.Open()
+	checkDB, cleanup, err := s.openDatabase(ctx, database)
 	if err != nil {
-		return nil, fmt.Errorf("read backup database: %w", err)
-	}
-	out, err := os.OpenFile(dbPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		_ = r.Close()
 		return nil, err
 	}
-	n, copyErr := io.Copy(out, io.LimitReader(r, MaxUploadSize+1))
-	closeErr := out.Close()
-	rCloseErr := r.Close()
-	if copyErr != nil {
-		return nil, fmt.Errorf("extract backup database: %w", copyErr)
-	}
-	if n > MaxUploadSize {
-		return nil, errors.New("backup database exceeds the verification size limit")
-	}
-	if closeErr != nil {
-		return nil, closeErr
-	}
-	if rCloseErr != nil {
-		return nil, rCloseErr
-	}
-	checkDB, err := db.Open(ctx, "sqlite://"+dbPath)
-	if err != nil {
-		return nil, fmt.Errorf("backup database cannot be opened: %w", err)
-	}
-	defer checkDB.Close()
-	var integrity string
-	if err := checkDB.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
-		return nil, fmt.Errorf("backup database integrity check failed: %s", integrity)
-	}
-	if err := checkDB.Migrate(ctx); err != nil {
-		return nil, fmt.Errorf("backup database migrations failed: %w", err)
-	}
+	defer cleanup()
 	rows, err := dbcopy.CountRows(ctx, checkDB)
 	if err != nil {
 		return nil, fmt.Errorf("backup database is missing required tables: %w", err)

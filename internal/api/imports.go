@@ -35,6 +35,11 @@ type ImportResource struct {
 	Busy bool `json:"busy"`
 	// RequestedByName names the user who asked for it (RequestedBy).
 	RequestedByName string `json:"requestedByName,omitempty"`
+	// Connected is whether the other Mangarr server's API key is known, so
+	// its chapter files can be copied. The key itself is never returned.
+	Connected bool `json:"connected,omitempty"`
+	// Copy is how far the copying of chapter files is.
+	Copy *imports.CopyProgress `json:"copy,omitempty"`
 }
 
 // ImportEntryView is an entry without its chapter list (see the counts).
@@ -44,6 +49,11 @@ type ImportEntryView struct {
 	ReadCount    int `json:"readCount"`
 	// LastReadAt is when a chapter was last read, when the backup says.
 	LastReadAt *time.Time `json:"lastReadAt,omitempty"`
+	// Files are the title's chapter files on the other Mangarr server.
+	Files     int   `json:"files,omitempty"`
+	FilesSize int64 `json:"filesSize,omitempty"`
+	// Copy is how many of them were copied here.
+	Copy *imports.TitleCopy `json:"copy,omitempty"`
 }
 
 type ImportEntriesPage struct {
@@ -120,6 +130,13 @@ func importError(err error) error {
 	case errors.Is(err, source.ErrUnsupported):
 		return huma.Error400BadRequest(err.Error())
 	}
+	if errors.Is(err, imports.ErrDisconnected) {
+		return huma.Error400BadRequest(err.Error())
+	}
+	var re *imports.RemoteError
+	if errors.As(err, &re) {
+		return huma.Error422UnprocessableEntity(re.Message)
+	}
 	var pe *imports.ParseError
 	if errors.As(err, &pe) {
 		return huma.Error400BadRequest(err.Error())
@@ -132,7 +149,10 @@ func (s *Server) importResource(ctx context.Context, imp *model.Import) (*Import
 	if err != nil {
 		return nil, err
 	}
-	res := &ImportResource{Import: *imp, Counts: counts, Busy: s.app.Imports.Busy(imp.ID)}
+	res := &ImportResource{Import: *imp, Counts: counts, Busy: s.app.Imports.Busy(imp.ID), Connected: imp.RemoteKey != ""}
+	if res.Copy, err = s.app.Imports.Copying(ctx, imp); err != nil {
+		return nil, err
+	}
 	if imp.RequestedBy != nil {
 		var u model.User
 		if err := s.app.DB.NewSelect().Model(&u).Column("username", "display_name").Where("id = ?", *imp.RequestedBy).Scan(ctx); err == nil {
@@ -241,11 +261,21 @@ func (s *Server) registerImports() {
 			if err != nil {
 				return nil, importError(err)
 			}
+			copies, err := s.app.Imports.TitleCopies(ctx, in.ID)
+			if err != nil {
+				return nil, importError(err)
+			}
 			views := make([]ImportEntryView, 0, len(items))
 			for _, e := range items {
 				v := ImportEntryView{ImportEntry: e, ChapterCount: len(e.Data.Chapters), ReadCount: e.Data.ReadCount()}
 				if at := imports.LastRead(e.Data); !at.IsZero() {
 					v.LastReadAt = &at
+				}
+				if e.Data.Mangarr != nil {
+					v.Files, v.FilesSize = e.Data.Files()
+					if e.SeriesID != nil {
+						v.Copy = copies[*e.SeriesID]
+					}
 				}
 				v.Data.Chapters = nil // can be thousands per manga
 				views = append(views, v)
@@ -400,6 +430,9 @@ func (s *Server) registerImports() {
 			}
 			if imp.Options.RootFolderID == 0 {
 				return nil, huma.Error400BadRequest("choose a library first")
+			}
+			if imp.Format == backupimport.FormatMangarr && imp.Options.Chapters == model.ChaptersCopy && imp.RemoteKey == "" {
+				return nil, importError(imports.ErrDisconnected)
 			}
 			return runCmd(ctx, in.ID, map[string]any{})
 		})

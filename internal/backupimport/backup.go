@@ -24,6 +24,9 @@ const (
 	// FormatRequests are requests handled together: entries carry a title,
 	// its metadata ids and RequestID, and sources are found by title.
 	FormatRequests = "requests"
+	// FormatMangarr is another Mangarr server's library: read over a
+	// connection, from its library file or from a full backup.
+	FormatMangarr = "mangarr"
 )
 
 // Tracker names used in BackupManga.Trackers (match metadata provider names).
@@ -43,6 +46,9 @@ type Backup struct {
 	Sources    map[string]string `json:"sources"`
 	Categories []string          `json:"categories"`
 	Entries    []BackupManga     `json:"entries"`
+	// Version and Readers are set in a Mangarr library (see mangarr.go).
+	Version int      `json:"version,omitempty"`
+	Readers []string `json:"readers,omitempty"`
 }
 
 // BackupManga is one manga of the backup.
@@ -80,6 +86,8 @@ type BackupManga struct {
 	// it asks for (FormatRequests).
 	RequestID int64  `json:"requestId,omitempty"`
 	Lang      string `json:"lang,omitempty"`
+	// Mangarr is what only another Mangarr server knows about its titles.
+	Mangarr *MangarrTitle `json:"mangarr,omitempty"`
 }
 
 // ReadUpTo is a reading position: chapters numbered below Chapter are read,
@@ -109,6 +117,8 @@ type BackupChapter struct {
 	// LastPageRead is the 0-based page reached (0 when not started).
 	LastPageRead int        `json:"lastPageRead,omitempty"`
 	ReadAt       *time.Time `json:"readAt,omitempty"`
+	// Mangarr is set for chapters of another Mangarr server.
+	Mangarr *MangarrChapter `json:"mangarr,omitempty"`
 }
 
 // ReadCount returns how many chapters are read (estimated from ReadUpTo

@@ -948,6 +948,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/mangarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read another Mangarr server's library into a new import; its titles are matched in the background */
+        post: operations["imports-mangarr-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/mangarr/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import another Mangarr server's library from its library file or a full backup (only the library is read) */
+        post: operations["imports-mangarr-upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/{id}": {
         parameters: {
             query?: never;
@@ -960,6 +994,40 @@ export interface paths {
         post?: never;
         /** Delete an import (series it added stay) */
         delete: operations["imports-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect an import to its Mangarr server again, to copy chapter files */
+        put: operations["imports-mangarr-connect"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pause or continue copying an import's chapter files */
+        put: operations["imports-mangarr-copy"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1164,6 +1232,40 @@ export interface paths {
         post?: never;
         /** Remove one library access entry */
         delete: operations["library-access-entry-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This server's library file: titles, sources and everyone's reading progress, for another Mangarr server to import */
+        get: operations["library-export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/export/chapters/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A downloaded chapter's CBZ with its checksum, for another Mangarr server that imports this library */
+        get: operations["library-export-file"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4532,6 +4634,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/backups/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save a library file (titles, sources and reading progress, without chapters) to import on another Mangarr server */
+        post: operations["backups-library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/backups/upload": {
         parameters: {
             query?: never;
@@ -5777,6 +5896,7 @@ export interface components {
             lang?: string;
             /** Format: int64 */
             lastPageRead?: number;
+            mangarr?: components["schemas"]["MangarrChapter"];
             name?: string;
             /** Format: double */
             number: number;
@@ -5799,6 +5919,7 @@ export interface components {
             favorite: boolean;
             genres?: string[];
             lang?: string;
+            mangarr?: components["schemas"]["MangarrTitle"];
             readUpTo?: components["schemas"]["ReadUpTo"];
             /** Format: int64 */
             requestId?: number;
@@ -6333,6 +6454,22 @@ export interface components {
              * @description The upscaler to use: a worker's id, -1 for this server, 0 for the best one that has the model
              */
             target: number;
+        };
+        CopyProgress: {
+            /** Format: int64 */
+            allBytes: number;
+            connected: boolean;
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            doneBytes: number;
+            /** Format: int64 */
+            failed: number;
+            paused: boolean;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            waiting: number;
         };
         Credentials: {
             password: string;
@@ -7133,8 +7270,13 @@ export interface components {
         ImportEntryView: {
             /** Format: int64 */
             chapterCount: number;
+            copy?: components["schemas"]["TitleCopy"];
             data: components["schemas"]["BackupManga"];
             extension?: components["schemas"]["ImportExtension"];
+            /** Format: int64 */
+            files?: number;
+            /** Format: int64 */
+            filesSize?: number;
             /** Format: int64 */
             id: number;
             /** Format: int64 */
@@ -7170,11 +7312,19 @@ export interface components {
             categories: string[];
             /** Format: int64 */
             entries: number;
+            /** Format: int64 */
+            files?: number;
+            /** Format: int64 */
+            filesSize?: number;
             lists?: {
                 [key: string]: string;
             };
             /** Format: int64 */
             moduleId?: number;
+            readChapters?: {
+                [key: string]: number;
+            };
+            readers?: string[];
             sources: {
                 [key: string]: string;
             };
@@ -7196,10 +7346,12 @@ export interface components {
                 [key: string]: components["schemas"]["ImportCategory"];
             };
             categoryTags: boolean;
+            /** @enum {string} */
+            chapters?: "" | "copy" | "download" | "none";
             findByTitle: boolean;
             matchMetadata: boolean;
             /** @enum {string} */
-            monitor: "unread" | "all" | "future" | "none";
+            monitor: "unread" | "all" | "future" | "none" | "keep";
             /** @enum {string} */
             monitorNew: "all" | "none";
             onlyFavorites: boolean;
@@ -7207,6 +7359,9 @@ export interface components {
             profileId: number;
             pushProgress: boolean;
             readState: boolean;
+            readers?: {
+                [key: string]: number;
+            };
             /** Format: int64 */
             rootFolderId: number;
             searchMissing: boolean;
@@ -7220,6 +7375,9 @@ export interface components {
         };
         ImportResource: {
             busy: boolean;
+            connected?: boolean;
+            copy?: components["schemas"]["CopyProgress"];
+            copyPaused?: boolean;
             counts: {
                 [key: string]: number;
             };
@@ -7233,6 +7391,7 @@ export interface components {
             info: components["schemas"]["ImportInfo"];
             options: components["schemas"]["ImportOptions"];
             progress: string;
+            remoteUrl?: string;
             /** Format: int64 */
             requestedBy?: number;
             requestedByName?: string;
@@ -7266,6 +7425,9 @@ export interface components {
         "Imports-entries-updateResponse": {
             /** Format: int64 */
             changed: number;
+        };
+        "Imports-mangarr-copyRequest": {
+            paused: boolean;
         };
         "Imports-remapRequest": {
             ids?: number[];
@@ -7600,6 +7762,64 @@ export interface components {
             cached: boolean;
             chapters: components["schemas"]["SourceChapter"][];
             details: components["schemas"]["SourceMangaDetails"];
+        };
+        MangarrChapter: {
+            cleaned?: boolean;
+            file?: components["schemas"]["MangarrFile"];
+            /** Format: int64 */
+            id: number;
+            key: string;
+            monitored?: boolean;
+            reads?: components["schemas"]["MangarrRead"][];
+            /** Format: date-time */
+            releaseDate?: string;
+            volume?: string;
+        };
+        MangarrFile: {
+            /** Format: int64 */
+            avgWidth?: number;
+            format?: string;
+            /** Format: int64 */
+            pages?: number;
+            processParams?: string;
+            scanlator?: string;
+            sha256?: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            sizeBefore?: number;
+            /** Format: int64 */
+            sizeOriginal?: number;
+            sourceName?: string;
+            sourcePages?: number[];
+            upscaleModel?: string;
+            upscaled?: boolean;
+        };
+        MangarrRead: {
+            /** Format: date-time */
+            at?: string;
+            /** Format: int64 */
+            page?: number;
+            read?: boolean;
+            reader: string;
+        };
+        MangarrSource: {
+            lang?: string;
+            /** Format: int64 */
+            moduleId?: number;
+            name: string;
+            sourceId: string;
+            title?: string;
+            url: string;
+        };
+        MangarrTitle: {
+            language?: string;
+            library: string;
+            monitorNew?: string;
+            monitored?: boolean;
+            readingDirection?: string;
+            sources: components["schemas"]["MangarrSource"][];
+            tags?: string[];
         };
         Match: {
             authors?: string[];
@@ -9038,6 +9258,12 @@ export interface components {
             /** Format: int64 */
             requests: number;
         };
+        RemoteInput: {
+            /** @description Its API key; kept only until its chapters are copied, and never returned */
+            apiKey?: string;
+            /** @description The other server's address */
+            url?: string;
+        };
         Request: {
             /** Format: date-time */
             availableAt?: string;
@@ -10313,6 +10539,14 @@ export interface components {
             refreshGapMinSec?: number;
             /** Format: int64 */
             requestsPerMinute?: number;
+        };
+        TitleCopy: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            waiting: number;
         };
         TitleLists: {
             /** @description Ids of the lists the title is in */
@@ -13055,6 +13289,74 @@ export interface operations {
             };
         };
     };
+    "imports-mangarr-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "imports-mangarr-upload": {
+        parameters: {
+            query?: {
+                fileName?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description The new import */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "imports-get": {
         parameters: {
             query?: never;
@@ -13103,6 +13405,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "imports-mangarr-connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "imports-mangarr-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Imports-mangarr-copyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResource"];
+                };
             };
             /** @description Error */
             default: {
@@ -13626,6 +13998,62 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "library-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "library-export-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21562,6 +21990,35 @@ export interface operations {
         };
     };
     "backups-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupBackup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backups-library": {
         parameters: {
             query?: never;
             header?: never;

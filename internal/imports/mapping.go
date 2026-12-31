@@ -59,6 +59,7 @@ type mapper struct {
 	exts       []extRef
 	links      map[linkKey]int64
 	byExternal map[string]int64
+	langOf     map[int64]string // series -> language
 	meta       []modules.Typed[metadata.Module]
 }
 
@@ -81,7 +82,7 @@ func (s *Service) newMapper(ctx context.Context, imp *model.Import) (*mapper, er
 		return nil, err
 	}
 	m := &mapper{s: s, format: imp.Format, account: imp.Info.ModuleID, opts: imp.Options, threshold: st.QuickSearch.Threshold, langs: st.DefaultLanguages,
-		byID: map[string][]catalogs.Catalog{}, byName: map[string][]catalogs.Catalog{}, links: map[linkKey]int64{}, byExternal: map[string]int64{}}
+		byID: map[string][]catalogs.Catalog{}, byName: map[string][]catalogs.Catalog{}, links: map[linkKey]int64{}, byExternal: map[string]int64{}, langOf: map[int64]string{}}
 	if m.threshold <= 0 || m.threshold > 1 {
 		m.threshold = 0.88
 	}
@@ -109,13 +110,15 @@ func (s *Service) newMapper(ctx context.Context, imp *model.Import) (*mapper, er
 		m.links[linkKey{l.ModuleID, l.SourceID, l.MangaURL}] = l.SeriesID
 	}
 	var all []model.Series
-	if err := s.DB.NewSelect().Model(&all).Column("id", "metadata").Where("preview = ?", false).Scan(ctx); err != nil {
+	if err := s.DB.NewSelect().Model(&all).Column("id", "language", "metadata").Where("preview = ?", false).Scan(ctx); err != nil {
 		return nil, err
 	}
 	for _, ser := range all {
+		m.langOf[ser.ID] = ser.Language
 		for k, v := range ser.Metadata.ExternalIDs {
 			if v != "" {
 				m.byExternal[k+":"+v] = ser.ID
+				m.byExternal[editionKey(k, v, ser.Language)] = ser.ID
 			}
 		}
 	}
@@ -175,6 +178,10 @@ func (s *Service) Map(ctx context.Context, id int64, entryIDs []int64, progress 
 }
 
 func (m *mapper) mapEntry(ctx context.Context, e *model.ImportEntry) {
+	if e.Data.Mangarr != nil {
+		m.mapMangarr(ctx, e)
+		return
+	}
 	d := e.Data
 	manual := e.Source != nil && e.Source.How == model.MatchManual
 	if !manual {

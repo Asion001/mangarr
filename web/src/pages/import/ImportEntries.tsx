@@ -5,7 +5,7 @@ import { api, apiUrl, unwrap, type S } from "../../api/client";
 import type { RowAction } from "../../components/list/actions";
 import { DataList } from "../../components/list/DataList";
 import { Badge, Button, EmptyState, Modal, Switch } from "../../components/ui";
-import { dateTime, languageName, relative } from "../../lib/format";
+import { bytes, dateTime, languageName, relative } from "../../lib/format";
 import { label, t } from "../../lib/i18n/core";
 import { distinct, type FilterField } from "../../lib/listQuery";
 import { useListView, useLocalList, type Column, type Grouping } from "../../lib/listView";
@@ -60,6 +60,8 @@ function readText(e: Entry) {
   return e.chapterCount > 0 ? `${e.readCount}/${e.chapterCount} ${t("read")}` : "";
 }
 
+const copiedText = (e: Entry) => (e.copy ? t("{done} of {count}", { done: e.copy.done, count: e.copy.done + e.copy.waiting + e.copy.failed }) : "");
+
 /** ImportEntries is the review of an import: what each manga was matched to, and which are imported. */
 export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; busy: boolean; patch: (body: Patch) => Promise<void> }) {
   const [pickSource, setPickSource] = useState<Entry | null>(null);
@@ -71,12 +73,13 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
   const rows = entries.data;
   const { counts } = imp;
   const requests = imp.format === "requests";
+  const mangarr = imp.format === "mangarr";
   const lists = (e: Entry) => e.data.categories ?? [];
 
   const columns: Column<Entry>[] = [
     {
-      id: "title", label: imp.format === "account" ? t("Manga in the account") : requests ? t("Requests") : t("Manga in the backup"), text: (e) => e.title, sort: (e) => e.title.toLowerCase(),
-      cell: (e) => <>{e.title}<span className="block text-xs font-normal text-muted">{e.data.sourceName || e.data.sourceId}{!e.data.favorite && <> <Badge>{t("history only")}</Badge></>}</span></>,
+      id: "title", label: imp.format === "account" ? t("Manga in the account") : requests ? t("Requests") : mangarr ? t("Titles on the other server") : t("Manga in the backup"), text: (e) => e.title, sort: (e) => e.title.toLowerCase(),
+      cell: (e) => <>{e.title}<span className="block text-xs font-normal text-muted">{e.data.mangarr ? [languageName(e.data.mangarr.language ?? ""), t("sources: {count}", { count: e.data.mangarr.sources?.length ?? 0 })].filter(Boolean).join(", ") : e.data.sourceName || e.data.sourceId}{!e.data.favorite && <> <Badge>{t("history only")}</Badge></>}</span></>,
     },
     {
       id: "source", label: t("Source"), text: (e) => sourceName(e) || (e.extension ? e.extension.name : ""), sort: (e) => sourceName(e).toLowerCase(),
@@ -92,7 +95,7 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
     },
     { id: "read", label: t("Read"), text: readText, sort: (e) => Math.max(e.readCount, e.data.readUpTo?.chapter ?? 0), desc: true, className: "whitespace-nowrap" },
     {
-      id: "lists", label: requests ? t("Asked by") : t("Lists"), text: (e) => lists(e).join(", "), sort: (e) => lists(e)[0]?.toLowerCase(),
+      id: "lists", label: requests ? t("Asked by") : mangarr ? t("Library") : t("Lists"), text: (e) => lists(e).join(", "), sort: (e) => lists(e)[0]?.toLowerCase(),
       cell: (e) => lists(e).length ? <span className="flex flex-wrap gap-1">{lists(e).map((c) => <Badge key={c}>{c}</Badge>)}</span> : null,
     },
     {
@@ -103,6 +106,16 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
     { id: "chapters", label: t("Chapters"), text: (e) => (e.chapterCount ? e.chapterCount.toLocaleString() : ""), sort: (e) => e.chapterCount, desc: true, right: true },
     { id: "lastRead", label: t("Last read"), text: (e) => (e.lastReadAt ? relative(e.lastReadAt) : ""), cell: (e) => (e.lastReadAt ? <span title={dateTime(e.lastReadAt)}>{relative(e.lastReadAt)}</span> : null), sort: (e) => e.lastReadAt, desc: true, className: "whitespace-nowrap" },
   ];
+  if (mangarr)
+    columns.push(
+      { id: "files", label: t("Chapters there"), text: (e) => t("{done} of {count}", { done: e.files ?? 0, count: e.chapterCount }), sort: (e) => e.files ?? 0, desc: true, className: "whitespace-nowrap" },
+      { id: "size", label: t("Size"), text: (e) => (e.filesSize ? bytes(e.filesSize) : ""), sort: (e) => e.filesSize ?? 0, desc: true, right: true, className: "whitespace-nowrap" },
+      {
+        id: "copied", label: t("Chapters copied"), text: copiedText, sort: (e) => e.copy?.done ?? -1, desc: true, className: "whitespace-nowrap",
+        cell: (e) => <>{copiedText(e)}{!!e.copy?.failed && <span className="block text-xs text-warn">{t("{count} downloaded from the sources instead", { count: e.copy.failed })}</span>}</>,
+      },
+    );
+  const shown = mangarr ? ["lists", "files", "size", "state", ...(imp.copy ? ["copied"] : [])] : ["source", "metadata", "read", "lists", "state"];
   const groupings: Grouping<Entry>[] = [
     { id: "state", label: t("Status"), key: (e) => e.state, head: (e) => stateLabel(e.state) },
     { id: "source", label: t("Source"), key: sourceName, head: (e) => sourceName(e) || t("No source") },
@@ -111,14 +124,14 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
   const filters: FilterField<Entry>[] = [
     { key: "status", label: t("Status"), kind: "choice", options: states.map((s) => ({ value: s.value, label: label(s.label) })), get: (e) => e.state },
     { key: "import", label: t("Import"), kind: "choice", options: yesNo, get: (e) => (e.selected ? "yes" : "no") },
-    { key: "list", label: requests ? t("Asked by") : t("Lists"), kind: "choice", multi: true, options: distinct((rows ?? []).flatMap(lists)), get: lists },
+    { key: "list", label: requests ? t("Asked by") : mangarr ? t("Library") : t("Lists"), kind: "choice", multi: true, options: distinct((rows ?? []).flatMap(lists)), get: lists },
     { key: "source", label: t("Source"), kind: "choice", options: [...distinct((rows ?? []).map(sourceName)), { value: "none", label: t("No source") }], get: (e) => sourceName(e) || "none" },
     { key: "started", label: t("Started reading"), kind: "choice", options: yesNo, get: (e) => (started(e) ? "yes" : "no") },
     { key: "title", label: t("Title"), kind: "text", get: (e) => e.title },
     { key: "read", label: t("Chapters read"), kind: "number", hint: ">10", get: (e) => Math.max(e.readCount, e.data.readUpTo?.chapter ?? 0) },
     { key: "chapters", label: t("Chapters"), kind: "number", hint: ">24", get: (e) => e.chapterCount },
   ];
-  const view = useListView({ id: "import-entries", columns, shown: ["source", "metadata", "read", "lists", "state"], phoneShown: ["source", "read", "state"], groupings });
+  const view = useListView({ id: mangarr ? "import-titles" : "import-entries", columns, shown, phoneShown: mangarr ? ["files", "size", "state"] : ["source", "read", "state"], groupings });
   const source = useLocalList(view, { rows, rowKey: (e) => String(e.id), filters, loading: entries.isLoading, error: entries.error });
 
   const ids = (keys: string[]) => keys.map(Number);

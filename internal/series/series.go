@@ -114,14 +114,17 @@ type AddRequest struct {
 	// MetadataLater adds the series while its metadata provider is down,
 	// keeping the reference so RetryMetadata fills it in once it is back.
 	MetadataLater bool `json:"-"`
+	// NoSource allows a title without sources: its chapters are copied from
+	// another server.
+	NoSource bool `json:"-"`
 }
 
 // Add creates a series, links its sources and queues the first refresh.
 func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error) {
-	if len(req.Sources) == 0 {
+	if len(req.Sources) == 0 && !req.NoSource {
 		return nil, ValidationError{"at least one source is required"}
 	}
-	if !req.Preview {
+	if !req.Preview && len(req.Sources) > 0 {
 		// a preview of this title is adopted, keeping its chapters and progress
 		if pv, err := s.previewFor(ctx, req.Sources, req.Language); err != nil {
 			return nil, err
@@ -156,7 +159,11 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 		AddOptions: model.AddOptions{Pending: true, Monitor: orDefault(req.Monitor, model.MonitorAll), LatestCount: req.LatestCount,
 			FromChapter: req.FromChapter, SearchMissing: req.SearchMissing},
 	}
-	ser.Language = firstNonEmpty(req.Language, onlyLanguage(rf), req.Sources[0].Lang)
+	first := SourceLink{}
+	if len(req.Sources) > 0 {
+		first = req.Sources[0]
+	}
+	ser.Language = firstNonEmpty(req.Language, onlyLanguage(rf), first.Lang)
 	if !req.Preview && !library.Accepts(rf, ser.Language) {
 		return nil, ValidationError{fmt.Sprintf("the %s library doesn't take %q titles", rf.Name, ser.Language)}
 	}
@@ -206,7 +213,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (*model.Series, error
 		ser.Title = strings.TrimSpace(req.Title)
 	}
 	if ser.Title == "" {
-		ser.Title = strings.TrimSpace(req.Sources[0].Title)
+		ser.Title = strings.TrimSpace(first.Title)
 	}
 	if ser.Title == "" {
 		return nil, ValidationError{"title is required when no metadata is selected"}

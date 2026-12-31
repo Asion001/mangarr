@@ -3,13 +3,14 @@ import { backupType } from "../../lib/names";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, Download, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { api, apiUrl, basePath, unwrap, type S } from "../../api/client";
+import { ArchiveRestore, Download, FileUp, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { DataList } from "../../components/list/DataList";
 import { Badge, Confirm, EmptyState, Progress } from "../../components/ui";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { bytes, dateTime, relative } from "../../lib/format";
+import { uploadFile } from "../../lib/uploadFile";
 import { useToast } from "../../lib/toast";
 
 type Backup = S["BackupBackup"];
@@ -38,11 +39,23 @@ export function BackupsPage() {
       setCreating(false);
     }
   };
+  const saveLibrary = async () => {
+    setCreating(true);
+    try {
+      await unwrap(api.POST("/api/v1/system/backups/library"));
+      qc.invalidateQueries({ queryKey: ["backups"] });
+      toast.success(tr("Library file saved"), tr("Download it and import it on another server"));
+    } catch (e) {
+      toast.fromError(e);
+    } finally {
+      setCreating(false);
+    }
+  };
   const upload = async (f: File) => {
     setUploading(true);
     setSent({ done: 0, total: f.size });
     try {
-      await uploadFile(f, (done, total) => setSent({ done, total }));
+      await uploadFile("/api/v1/system/backups/upload", f, (done, total) => setSent({ done, total }));
       qc.invalidateQueries({ queryKey: ["backups"] });
       toast.success(tr("Backup added"), tr("Restore it from the list"));
     } catch (e) {
@@ -87,17 +100,20 @@ export function BackupsPage() {
   };
   useDocumentTitle(t("Backups"));
   const checked = (b: Backup) => b.verification;
+  // a library file is for importing on another server, not for restoring
+  const library = (b: Backup) => b.type === "library";
+  const status = (b: Backup) => (library(b) ? t("For import") : verifying === b.name ? t("Checking…") : checked(b) ? t("Restorable") : t("Not verified"));
   const columns: Column<Backup>[] = [
     { id: "name", label: t("Name"), text: (b) => b.name, cell: (b) => <span className="break-all">{b.name}</span>, sort: (b) => b.name },
-    { id: "type", label: t("Type"), text: (b) => backupType(b.type), sort: (b) => backupType(b.type), className: "whitespace-nowrap" },
+    { id: "type", label: t("Type"), text: (b) => (library(b) ? t("Library file") : backupType(b.type)), sort: (b) => backupType(b.type), className: "whitespace-nowrap" },
     { id: "size", label: t("Size"), text: (b) => bytes(b.size), sort: (b) => b.size, desc: true, right: true, className: "whitespace-nowrap" },
     { id: "created", label: t("Created"), text: (b) => relative(b.created), cell: (b) => <span title={dateTime(b.created)}>{relative(b.created)}</span>, sort: (b) => Date.parse(b.created), desc: true, className: "whitespace-nowrap" },
     {
       id: "status", label: t("Status"), badge: true, sort: (b) => (checked(b) ? 1 : 0), desc: true, className: "whitespace-nowrap",
-      text: (b) => (checked(b) ? t("Restorable") : t("Not verified")),
+      text: status,
       cell: (b) => (
         <>
-          <Badge tone={checked(b) ? "ok" : "warn"}>{verifying === b.name ? t("Checking…") : checked(b) ? t("Restorable") : t("Not verified")}</Badge>
+          <Badge tone={library(b) ? "info" : checked(b) ? "ok" : "warn"}>{status(b)}</Badge>
           {b.verification && !view.phone && <span className="block text-xs text-muted" title={dateTime(b.verification.verifiedAt)}>{t("checked {when}", { when: relative(b.verification.verifiedAt) })}</span>}
         </>
       ),
@@ -130,16 +146,19 @@ export function BackupsPage() {
         search={false}
         rowKey={(b) => b.name}
         label={t("Backups")}
-        intro={t("The whole database. A backup restores into any install.")}
+        intro={t("A backup restores a whole server. A library file adds its titles, tags and reading progress to another one, without passwords, settings or chapter files.")}
         count={(n) => t("{count} backups", { count: n })}
         actions={(b) => [
           { label: t("Download"), icon: <Download />, main: true, href: apiUrl(`api/v1/system/backups/${encodeURIComponent(b.name)}`) },
+          ...(library(b) ? [] : [
           { label: t("Verify"), icon: <ShieldCheck />, disabled: verifying === b.name, run: () => verify(b.name) },
           { label: t("Restore"), icon: <ArchiveRestore />, run: () => setRestoring(b.name) },
+          ]),
           { label: t("Delete"), icon: <Trash2 />, danger: true, run: () => setDeleting(b.name) },
         ]}
         pageActions={[
           { label: t("Add a backup file"), icon: <Upload />, main: true, disabled: uploading, run: () => file.current?.click() },
+          { label: t("Save library file"), icon: <FileUp />, main: true, disabled: creating, run: saveLibrary },
           { label: t("Back up now"), icon: <Plus />, main: true, primary: true, disabled: creating, run: create },
         ]}
         empty={<EmptyState title={t("No backups yet")} />}
@@ -164,27 +183,4 @@ export function BackupsPage() {
       />
     </>
   );
-}
-
-// uploadFile sends a backup with XMLHttpRequest, which (unlike fetch)
-// reports how much of the body has gone out.
-function uploadFile(f: File, progress: (done: number, total: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", basePath + "/api/v1/system/backups/upload");
-    xhr.setRequestHeader("Content-Type", "application/zip");
-    xhr.upload.onprogress = (e) => progress(e.loaded, e.lengthComputable ? e.total : f.size);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
-      let detail = "";
-      try {
-        detail = JSON.parse(xhr.responseText).detail ?? "";
-      } catch {
-        // not JSON
-      }
-      reject(new Error(detail || `HTTP ${xhr.status}`));
-    };
-    xhr.onerror = () => reject(new Error(tr("The upload was interrupted")));
-    xhr.send(f);
-  });
 }

@@ -2,9 +2,9 @@ import { label, t as tr, t } from "../../lib/i18n/core";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, FolderOpen, Trash2 } from "lucide-react";
+import { FileUp, FolderOpen, Server, Trash2 } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select, Spinner, TextButton } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select, Spinner, TextButton } from "../../components/ui";
 import { date, relative } from "../../lib/format";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
@@ -21,7 +21,9 @@ export const formatLabel = (imp: Pick<ImportResource, "format" | "info">) =>
       ? tr("Requests")
       : imp.format === "aidoku"
         ? "Aidoku"
-        : "Mihon / Tachiyomi";
+        : imp.format === "mangarr"
+          ? "Mangarr"
+          : "Mihon / Tachiyomi";
 
 export function statusTone(s: string) {
   return s === "done" ? "ok" : s === "failed" ? "err" : s === "review" ? "accent" : "info";
@@ -93,7 +95,7 @@ export function ImportsPage() {
 
   return (
     <>
-      <PageHeader title={t("Import library")} subtitle={t("Restore your library, read chapters and lists from another app's backup or a manga site account")} />
+      <PageHeader title={t("Import library")} subtitle={t("Restore your library, read chapters and lists from another app's backup or a manga site account")} actions={<ButtonLink to="/import/mangarr" icon={<Server className="size-4" />}>{t("From another Mangarr server")}</ButtonLink>} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title={t("From an app backup")}>
           <div

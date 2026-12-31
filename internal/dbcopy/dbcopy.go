@@ -24,7 +24,7 @@ var Tables = []string{
 	"notification_deliveries", "notification_dispatches",
 	"recycled_files", "download_queue_order", "download_jobs", "history", "blocklist", "commands", "scheduled_tasks",
 	"library_accounts", "title_read_states", "koreader_documents",
-	"imports", "import_entries", "reading_keys", "read_events", "reading_sessions", "reader_prefs",
+	"imports", "import_entries", "import_files", "reading_keys", "read_events", "reading_sessions", "reader_prefs",
 	"requests", "request_users", "follows", "requested_progress",
 	"title_statuses", "reading_lists", "reading_list_titles",
 	"audio_packs", "audio_moods", "spotify_accounts", "page_moods", "audio_tracks", "audio_mood_items", "soundtracks", "soundtrack_cues", "soundtrack_dismissals",

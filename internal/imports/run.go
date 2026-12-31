@@ -93,6 +93,9 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 		return res, errors.New("choose a library first")
 	}
 	var entries []model.ImportEntry
+	if imp.Format == backupimport.FormatMangarr && opts.Chapters == model.ChaptersCopy && imp.RemoteKey == "" {
+		return res, ErrDisconnected
+	}
 	if err := s.DB.NewSelect().Model(&entries).Where("import_id = ? AND selected = ? AND state IN (?)", id, true,
 		bun.List([]string{model.EntryReady, model.EntryLibrary, model.EntryFailed})).Order("position").Scan(ctx); err != nil {
 		return res, err
@@ -118,7 +121,7 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 		var used []string
 		seen := map[string]bool{}
 		for _, e := range entries {
-			for _, c := range e.Data.Categories {
+			for _, c := range tagsOf(&e) {
 				if !seen[c] {
 					seen[c] = true
 					used = append(used, c)
@@ -142,7 +145,14 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 			return res, err
 		}
 		e := &entries[i]
-		merged, n, err := s.runEntry(s.entryFor(ctx, imp, e), imp, e, tags, added, resume)
+		var merged bool
+		var n int
+		var err error
+		if e.Data.Mangarr != nil {
+			merged, n, err = s.runMangarr(s.entryFor(ctx, imp, e), imp, e, tags, added)
+		} else {
+			merged, n, err = s.runEntry(s.entryFor(ctx, imp, e), imp, e, tags, added, resume)
+		}
 		switch {
 		case err != nil:
 			res.Failed++
@@ -168,6 +178,9 @@ func (s *Service) Run(ctx context.Context, id int64, progress func(string)) (Run
 	}
 	summary := fmt.Sprintf("%d added, %d merged, %d failed, %d chapters marked read", res.Added, res.Merged, res.Failed, res.ReadSets)
 	s.setStatus(ctx, imp, model.ImportDone, summary, "")
+	if imp.Format == backupimport.FormatMangarr {
+		s.startCopy(ctx, id)
+	}
 	return res, nil
 }
 
@@ -198,6 +211,15 @@ func (s *Service) ensureTags(ctx context.Context, names []string) (map[string]in
 		s.Bus.Changed("tag", "created", t.ID)
 	}
 	return out, nil
+}
+
+// tagsOf are the names an entry's series is tagged with: its tags on the
+// other Mangarr server, or its categories in an app.
+func tagsOf(e *model.ImportEntry) []string {
+	if e.Data.Mangarr != nil {
+		return e.Data.Mangarr.Tags
+	}
+	return e.Data.Categories
 }
 
 func metaKey(md *model.ImportMetadata) string {

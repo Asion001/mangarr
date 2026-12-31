@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/backupimport"
+	"github.com/Asion001/mangarr/internal/downloads"
 	"github.com/Asion001/mangarr/internal/duplicates"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/imports"
@@ -30,7 +32,26 @@ func (a *App) wireImports(ctx context.Context) error {
 		Push: func(ctx context.Context, name string, body map[string]any) error {
 			_, err := a.Queue.Push(ctx, name, body, "import")
 			return err
-		}}
+		},
+		Grab: func(ctx context.Context, seriesID int64, chapterIDs []int64) error {
+			_, err := a.Searcher.Evaluate(ctx, seriesID, chapterIDs, len(chapterIDs) > 0)
+			return err
+		},
+		Sidecars: func(ctx context.Context, seriesID int64) error {
+			ser, err := a.Series.Get(ctx, seriesID)
+			if err == nil {
+				a.Refresher.WriteSidecars(ctx, ser)
+			}
+			return err
+		},
+		ReadLibrary: func(ctx context.Context, path string) (*backupimport.Backup, error) {
+			return a.Backups.ReadLibrary(ctx, path)
+		},
+		Place: a.Library.PlaceFile,
+		Placed: func(seriesID int64, path string) {
+			a.Bus.Publish(events.Event{Type: downloads.EventFileWritten, SeriesID: seriesID, Payload: path})
+		},
+		Held: a.InMaintenance}
 
 	a.Duplicates = &duplicates.Service{DB: a.DB, Series: a.Series, Metadata: a.Metadata, Settings: a.Settings,
 		Log: a.Log.With("component", "duplicates"), Changed: func() { a.Bus.Changed("duplicates", "updated", 0) }}
@@ -102,6 +123,15 @@ func (a *App) wireImports(ctx context.Context) error {
 			return err
 		}})
 
+	a.Queue.Register(jobs.Definition{Name: imports.CopyCommand, Description: "Copy chapter files from another Mangarr server for an import",
+		Handler: func(ctx context.Context, r *jobs.Run) error {
+			return a.Imports.CopyFiles(ctx, func(s string) { r.Progress("%s", s) })
+		}})
+	// copying goes on after a restart, and after the other server was away
+	if err := a.Scheduler.Add(ctx, jobs.Task{Name: imports.CopyCommand, Interval: 10 * time.Minute}); err != nil {
+		return err
+	}
+
 	// progress imported at a chapter's last page is read once the chapter's
 	// page count is known: now for chapters on disk, later as they arrive
 	if n, err := readstate.FinishLastPages(ctx, a.DB, 0, time.Now().UTC()); err != nil {
@@ -127,6 +157,10 @@ func (a *App) wireImports(ctx context.Context) error {
 	}
 	for _, id := range remap {
 		_, _ = a.Queue.Push(ctx, "MapImport", map[string]any{"importId": id}, "startup")
+	}
+
+	if a.Imports.PendingCopies(ctx) {
+		_, _ = a.Queue.Push(ctx, imports.CopyCommand, nil, "startup")
 	}
 
 	// imported read state, and what reading apps read before the chapter was

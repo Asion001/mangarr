@@ -51,6 +51,19 @@ type Service struct {
 	Sync func(ctx context.Context, seriesID int64) error
 	// Push queues a command (RestoreProgress, RefreshSeries).
 	Push func(ctx context.Context, name string, body map[string]any) error
+	// Grab looks for chapters in a series' sources and downloads them: the
+	// given ones, or every monitored one that is missing.
+	Grab func(ctx context.Context, seriesID int64, chapterIDs []int64) error
+	// Sidecars writes a series' cover and series.json.
+	Sidecars func(ctx context.Context, seriesID int64) error
+	// ReadLibrary reads a Mangarr library file or a full backup.
+	ReadLibrary func(ctx context.Context, path string) (*backupimport.Backup, error)
+	// Place puts a copied chapter file into the library (library.PlaceFile).
+	Place func(ctx context.Context, chapterID int64, src string, about model.ChapterFile, from string) (string, error)
+	// Placed is told of every file copied into the library.
+	Placed func(seriesID int64, path string)
+	// Held reports that work must stop for now (the database is moving).
+	Held func() bool
 	Log  *slog.Logger
 	// Dir keeps the uploaded files.
 	Dir string
@@ -497,6 +510,9 @@ func (s *Service) SetOptions(ctx context.Context, id int64, opts model.ImportOpt
 		// the progress is the user's who asked for it
 		opts.ReadState, opts.UserID = true, *imp.RequestedBy
 	}
+	if imp.Format == backupimport.FormatMangarr {
+		return s.setMangarrOptions(ctx, imp, opts)
+	}
 	onlyFavChanged := opts.OnlyFavorites != imp.Options.OnlyFavorites
 	imp.Options, imp.UpdatedAt = opts, time.Now().UTC()
 	if _, err := s.DB.NewUpdate().Model(imp).Column("options", "updated_at").WherePK().Exec(ctx); err != nil {
@@ -536,6 +552,9 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	if _, err := s.DB.NewDelete().Model((*model.ImportEntry)(nil)).Where("import_id = ?", id).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := s.DB.NewDelete().Model((*model.ImportFile)(nil)).Where("import_id = ?", id).Exec(ctx); err != nil {
 		return err
 	}
 	// the request a user's import stands for goes with it; requests handled
@@ -579,6 +598,7 @@ func (s *Service) Recover(ctx context.Context) ([]int64, error) {
 	if err := s.DB.NewSelect().Model(&list).Where("status IN (?)", bun.List([]string{model.ImportMapping, model.ImportRunning})).Scan(ctx); err != nil {
 		return nil, err
 	}
+	s.cleanCopies()
 	var remap []int64
 	for i := range list {
 		imp := &list[i]

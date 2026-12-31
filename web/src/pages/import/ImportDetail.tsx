@@ -10,6 +10,7 @@ import { Badge, Button, Card, Confirm, ErrorBox, Field, Loading, PageHeader, Sel
 import { date } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { ImportEntries } from "./ImportEntries";
+import { CopyCard, MangarrOptions } from "./MangarrImport";
 import { formatLabel, statusLabel, statusTone } from "./Imports";
 
 type Options = S["ImportOptions"];
@@ -63,6 +64,8 @@ export function ImportDetailPage() {
   if (imp.error) return <ErrorBox error={imp.error} />;
   const d = imp.data!;
   const counts = d.counts;
+  const mangarr = d.format === "mangarr";
+  const disconnected = mangarr && d.options.chapters === "copy" && !d.connected;
   const selectedReady = (counts["selected:ready"] ?? 0) + (counts["selected:library"] ?? 0) + (counts["selected:failed"] ?? 0);
 
   return (
@@ -74,7 +77,7 @@ export function ImportDetailPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             {formatLabel(d)}
-            {d.info.backupDate && <span>{(d.format === "account" ? t("· read") : t("· made")) + " "}{date(d.info.backupDate)}</span>}
+            {d.info.backupDate && <span>{(d.format === "account" || d.remoteUrl ? t("· read") : t("· made")) + " "}{date(d.info.backupDate)}</span>}
             <span>· {d.info.entries}{" " + t("manga")}</span>
             <Badge tone={statusTone(d.status)}>{statusLabel(d.status)}</Badge>
             {busy && <Spinner className="size-3.5" />}
@@ -88,7 +91,7 @@ export function ImportDetailPage() {
               <Button icon={<Download className="size-4" />} disabled={busy} onClick={() => command("install-extensions", t("Installing extensions"))}>{t("Install extensions (")}{counts.extension})
               </Button>
             )}
-            <Button variant="primary" icon={<Play className="size-4" />} disabled={busy || selectedReady === 0} onClick={() => setConfirmRun(true)}>{t("Import") + " "}{selectedReady}{" " + t("selected")}</Button>
+            <Button variant="primary" icon={<Play className="size-4" />} disabled={busy || selectedReady === 0 || disconnected} onClick={() => setConfirmRun(true)}>{t("Import") + " "}{selectedReady}{" " + t("selected")}</Button>
           </>
         }
       />
@@ -96,7 +99,8 @@ export function ImportDetailPage() {
         <div className="mb-4 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">{d.error}</div>
       )}
 
-      <OptionsCard imp={d} disabled={busy} onSaved={refresh} />
+      {d.copy && <CopyCard imp={d} copy={d.copy} onChanged={refresh} />}
+      {mangarr ? (counts.imported ?? 0) < (counts.all ?? 0) && <MangarrOptions imp={d} disabled={!!busy} onSaved={refresh} /> : <OptionsCard imp={d} disabled={busy} onSaved={refresh} />}
 
       <ImportEntries imp={d} busy={!!busy} patch={patch} />
 
@@ -108,7 +112,9 @@ export function ImportDetailPage() {
             <p>
               {counts["selected:ready"] ?? 0}{" " + t("series are added,") + " "}{counts["selected:library"] ?? 0}{" " + t("merge into series you already have.")}{(counts["selected:failed"] ?? 0) > 0 && " " + t("{count} that failed before are retried.", { count: counts["selected:failed"] })}
             </p>
-            <p className="text-muted">{t("Each series' chapters are fetched from its source while importing (with the usual request throttling), so large libraries take a while.")}</p>
+            <p className="text-muted">{mangarr && d.options.chapters === "copy"
+              ? t("Titles are added first, then the chapter files are copied in the background. You can pause that at any time.")
+              : t("Each series' chapters are fetched from its source while importing (with the usual request throttling), so large libraries take a while.")}</p>
           </div>
         }
         confirmLabel={t("Import")}

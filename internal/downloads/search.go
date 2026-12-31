@@ -35,6 +35,7 @@ type seriesState struct {
 	byRelease map[int64]decision.Candidate
 	files     map[int64]*model.ChapterFile // by chapter id
 	queued    map[int64]bool
+	copying   map[int64]bool // waiting to be copied from another server
 	blocked   map[string]bool
 }
 
@@ -61,6 +62,15 @@ func (s *Searcher) load(ctx context.Context, seriesID int64, chapterIDs []int64)
 	var err error
 	if st.queued, err = s.queue.ActiveChapters(ctx, seriesID); err != nil {
 		return nil, err
+	}
+	var copying []int64
+	if err := s.db.NewSelect().Model((*model.ImportFile)(nil)).Column("chapter_id").Where("series_id = ? AND state = ?", seriesID, model.CopyWaiting).
+		Scan(ctx, &copying); err != nil {
+		return nil, err
+	}
+	st.copying = map[int64]bool{}
+	for _, id := range copying {
+		st.copying[id] = true
 	}
 	var sources []model.SeriesSource
 	if err := s.db.NewSelect().Model(&sources).Where("series_id = ?", seriesID).Scan(ctx); err != nil {
@@ -140,6 +150,9 @@ func (s *Searcher) EvaluateAt(ctx context.Context, seriesID int64, chapterIDs []
 	for _, ch := range st.chapters {
 		if !explicit && ch.FileID == nil && ch.State == model.ChapterCleaned {
 			continue
+		}
+		if !explicit && st.copying[ch.ID] {
+			continue // its file comes from the other server (see imports.CopyFiles)
 		}
 		if st.queued[ch.ID] {
 			// already waiting: all this can do is move it up the queue

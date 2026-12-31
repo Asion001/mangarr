@@ -1155,6 +1155,34 @@ request throttling, so a library of hundreds of series takes a while; the page
 shows progress and can be left. Running an import again only picks up
 entries that aren't imported yet (and retries failed ones).
 
+### From another Mangarr server
+
+Import library → **From another Mangarr server** brings over a whole library:
+titles with their sources, libraries, tags and monitoring, everyone's reading
+progress, and the chapter files.
+
+- **Connect**: enter the other server's address and its API key (Settings →
+  General there). Both servers need a version with this import. The key gives
+  full access to the other server, so prefer `https` outside your own network;
+  it is never shown again and is deleted once the chapters are copied.
+- **A file**, when the servers can't reach each other: System → Backups on the
+  other server, either a backup or a smaller *library file* (*Save library
+  file*). It holds no chapters, so those are downloaded from the sources.
+
+In the review, pick a library here for each library there and who gets each
+reader's progress (readers with the same name are matched already), and choose
+what happens to the chapters: *Copy the files*, *Download again* or *Titles
+only*. When files are copied, titles whose sources aren't installed here can
+be imported too. Titles you already have only get what is missing, and reading
+progress that is further along here is kept.
+
+Titles are added first; the files are then copied in the background, each
+checked against its checksum. You can pause that, and it goes on after a
+restart or when the other server is back. A file that can't be copied after
+three tries is downloaded from the title's sources instead. If the other
+server is gone for good, delete the import: the chapters still waiting can
+then be downloaded like any other. Nothing is changed on the other server.
+
 ### From a manga site account
 
 Import library → **From a site account** reads your lists and progress from a

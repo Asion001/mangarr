@@ -41,9 +41,16 @@ type Import struct {
 	Error         string        `bun:"error,notnull" json:"error"`
 	// RequestedBy is the user who asked for this import from their own
 	// library: their progress and lists go with it.
-	RequestedBy *int64    `bun:"requested_by" json:"requestedBy,omitempty"`
-	CreatedAt   time.Time `bun:"created_at,notnull" json:"createdAt"`
-	UpdatedAt   time.Time `bun:"updated_at,notnull" json:"updatedAt"`
+	RequestedBy *int64 `bun:"requested_by" json:"requestedBy,omitempty"`
+	// RemoteURL and RemoteKey reach the other Mangarr server an import was
+	// read from. The key gives full control of that server: it never leaves
+	// this one and is dropped once nothing is left to copy.
+	RemoteURL string `bun:"remote_url,notnull" json:"remoteUrl,omitempty"`
+	RemoteKey string `bun:"remote_key,notnull" json:"-"`
+	// CopyPaused holds the copying of chapter files.
+	CopyPaused bool      `bun:"copy_paused,notnull" json:"copyPaused,omitempty"`
+	CreatedAt  time.Time `bun:"created_at,notnull" json:"createdAt"`
+	UpdatedAt  time.Time `bun:"updated_at,notnull" json:"updatedAt"`
 }
 
 // ImportInfo describes the backup itself.
@@ -57,7 +64,24 @@ type ImportInfo struct {
 	// Lists maps an account's list names to their status (reading, dropped,
 	// ...; account imports).
 	Lists map[string]string `json:"lists,omitempty"`
+	// Readers are the people with progress on the other Mangarr server, and
+	// Files and FilesSize the chapter files it has.
+	Readers []string `json:"readers,omitempty"`
+	// ReadChapters is how many chapters each reader finished there.
+	ReadChapters map[string]int `json:"readChapters,omitempty"`
+	Files        int            `json:"files,omitempty"`
+	FilesSize    int64          `json:"filesSize,omitempty"`
 }
+
+// What an import does about the chapters another Mangarr server has.
+const (
+	ChaptersCopy     = "copy"     // copy the files over the connection
+	ChaptersDownload = "download" // download them from the titles' sources
+	ChaptersNone     = "none"     // add the titles only
+)
+
+// MonitorKeep keeps what the other Mangarr server monitors.
+const MonitorKeep = "keep"
 
 // ImportOptions control how entries are added.
 type ImportOptions struct {
@@ -66,8 +90,9 @@ type ImportOptions struct {
 	RootFolderID  int64 `json:"rootFolderId"`
 	ProfileID     int64 `json:"profileId"`
 	// Monitor is "unread" (from the first chapter after the last read one),
-	// or an add option: all, future, none.
-	Monitor       string `json:"monitor" enum:"unread,all,future,none"`
+	// or an add option: all, future, none. "keep" (another Mangarr server)
+	// monitors what is monitored there.
+	Monitor       string `json:"monitor" enum:"unread,all,future,none,keep"`
 	MonitorNew    string `json:"monitorNew" enum:"all,none"`
 	SearchMissing bool   `json:"searchMissing"`
 	// CategoryTags tags series with their backup categories.
@@ -89,6 +114,11 @@ type ImportOptions struct {
 	// TellRequesters sends each person whose requests an import of
 	// requests added one message listing them (instead of one per title).
 	TellRequesters bool `json:"tellRequesters,omitempty"`
+	// Chapters is what happens to the chapters another Mangarr server has.
+	Chapters string `json:"chapters,omitempty" enum:",copy,download,none"`
+	// Readers gives the progress of the other server's readers to users
+	// here (reader name -> user id); readers not listed are left out.
+	Readers map[string]int64 `json:"readers,omitempty"`
 }
 
 // ImportCategory overrides options for one backup category.
@@ -164,4 +194,30 @@ type ImportExtension struct {
 	Pkg      string `json:"pkg"`
 	Name     string `json:"name"`
 	Lang     string `json:"lang"`
+}
+
+// States of a chapter file to copy.
+const (
+	CopyWaiting = "waiting"
+	CopyDone    = "done"
+	CopyFailed  = "failed"
+	// CopySkipped: the chapter got a file here some other way first.
+	CopySkipped = "skipped"
+)
+
+// ImportFile is a chapter file to copy from the other Mangarr server.
+type ImportFile struct {
+	bun.BaseModel `bun:"table:import_files"`
+	ID            int64 `bun:"id,pk,autoincrement"`
+	ImportID      int64 `bun:"import_id,notnull"`
+	SeriesID      int64 `bun:"series_id,notnull"`
+	ChapterID     int64 `bun:"chapter_id,notnull"`
+	// RemoteID is the chapter's id on the other server.
+	RemoteID  int64                    `bun:"remote_id,notnull"`
+	Size      int64                    `bun:"size,notnull"`
+	File      backupimport.MangarrFile `bun:"file,notnull"`
+	State     string                   `bun:"state,notnull"`
+	Attempts  int                      `bun:"attempts,notnull"`
+	Error     string                   `bun:"error,notnull"`
+	UpdatedAt time.Time                `bun:"updated_at,notnull"`
 }

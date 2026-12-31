@@ -63,6 +63,11 @@ func (a *App) Secrets(ctx context.Context) []string {
 			out = append(out, v)
 		}
 	}
+	var remotes []model.Import
+	_ = a.DB.NewSelect().Model(&remotes).Column("remote_key").Where("remote_key <> ''").Scan(ctx)
+	for _, imp := range remotes {
+		out = append(out, imp.RemoteKey)
+	}
 	return out
 }
 

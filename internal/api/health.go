@@ -54,6 +54,12 @@ func (s *Server) registerHealth() {
 			b, err := s.app.Backups.Create(ctx, "manual")
 			return &struct{ Body *backup.Backup }{b}, toHTTPError(err)
 		})
+	huma.Register(s.api, huma.Operation{OperationID: "backups-library", Method: http.MethodPost, Path: "/api/v1/system/backups/library", Tags: tags,
+		Summary: "Save a library file (titles, sources and reading progress, without chapters) to import on another Mangarr server"},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *backup.Backup }, error) {
+			b, err := s.app.Backups.CreateLibrary(ctx)
+			return &struct{ Body *backup.Backup }{b}, toHTTPError(err)
+		})
 	huma.Register(s.api, huma.Operation{OperationID: "backups-download", Method: http.MethodGet, Path: "/api/v1/system/backups/{name}", Tags: tags},
 		func(ctx context.Context, in *struct {
 			Name string `path:"name"`

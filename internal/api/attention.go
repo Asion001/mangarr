@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Asion001/mangarr/internal/backup"
 	"github.com/Asion001/mangarr/internal/catalogs"
 	"github.com/Asion001/mangarr/internal/fsutil"
 	"github.com/Asion001/mangarr/internal/model"
@@ -149,7 +150,7 @@ func (s *Server) attention(ctx context.Context) (Attention, error) {
 
 	if list, err := s.app.Backups.List(); err == nil {
 		for _, b := range list {
-			if b.Type == "export" {
+			if b.Type == "export" || b.Type == backup.TypeLibrary {
 				continue // made for another server, not to restore this one
 			}
 			a.Backups.Count++

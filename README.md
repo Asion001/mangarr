@@ -145,6 +145,9 @@ draws them).
   review how each manga maps to your catalogs (exact for Keiyoushi sources,
   missing extensions installed for you), and import it with read chapters,
   categories and trackers; monitoring starts after the last chapter you read.
+- **Import from another Mangarr server** — connect to it, or use a backup or
+  library file, and bring over titles, tags, monitoring, everyone's reading
+  progress and the chapter files, copied in the background.
 - **Import from a manga site account** (Senkuro, MangaLib) — the account's
   lists and how far you read each title, through the same review. Users bring
   their own library too: progress for titles on the server at once, the rest
