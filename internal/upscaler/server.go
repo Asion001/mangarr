@@ -325,6 +325,8 @@ const cpuDevice = "-1"
 // until then, and keeps them so when the CPU breaks them as well or can't
 // run.
 func (s *Server) redoOnCPU(ctx context.Context, eng Engine, p Params, images, out []Image, broken []int) {
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	defer cancel()
 	names := make([]string, len(broken))
 	for k, i := range broken {
 		names[k] = images[i].Name

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // gpuBreaker upscales like fakeRunner, except that on the GPU it blacks
@@ -122,5 +123,29 @@ func TestBrokenPagesKeptWhenCPUBreaksThemToo(t *testing.T) {
 	}
 	if !bytes.Equal(out[0].Data, page) || out[0].Name != "0001.jpg" {
 		t.Fatalf("got %s (%d bytes), want the page as it came in", out[0].Name, len(out[0].Data))
+	}
+}
+
+// stuckCPU breaks pages on the GPU and never finishes on the CPU.
+type stuckCPU struct{ gpuBreaker }
+
+func (g *stuckCPU) RunDevice(ctx context.Context, e Engine, in, out string, scale, noise int, device string) error {
+	if device == cpuDevice {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return g.gpuBreaker.RunDevice(ctx, e, in, out, scale, noise, device)
+}
+
+// TestCPURedoHasATimeLimit: a redo on the CPU that hangs is given up.
+func TestCPURedoHasATimeLimit(t *testing.T) {
+	r := &stuckCPU{gpuBreaker{black: map[string]bool{"0001": true}}}
+	s := NewServer(Config{TmpDir: t.TempDir(), Timeout: 2 * time.Second}, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	page := lightPage(200, 300)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := s.Process(ctx, Params{Model: "waifu2x-cunet", Scale: 2, Format: "png"}, []Image{{Name: "0001.jpg", Data: page}})
+	if err != nil || ctx.Err() != nil || !bytes.Equal(out[0].Data, page) {
+		t.Fatalf("err %v, outer context %v", err, ctx.Err())
 	}
 }
