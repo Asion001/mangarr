@@ -47,9 +47,6 @@ func TestReadChapterPickerCentersAndSearches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := readstate.Save(ctx, app.DB, &model.ChapterReadState{UserID: userID, ChapterID: readID, SeriesID: series.ID, Completed: true, ReadAt: &now, SyncedAt: now}); err != nil {
-		t.Fatal(err)
-	}
 
 	get := func(url string) struct {
 		Items []struct {
@@ -84,6 +81,14 @@ func TestReadChapterPickerCentersAndSearches(t *testing.T) {
 			t.Fatal(err)
 		}
 		return body
+	}
+
+	unread := get(fmt.Sprintf("/api/v1/read/series/%d/chapters", series.ID))
+	if unread.First == nil || unread.First.Number != "1" || unread.UpNext != nil {
+		t.Fatalf("picker before the first read: %+v", unread)
+	}
+	if err := readstate.Save(ctx, app.DB, &model.ChapterReadState{UserID: userID, ChapterID: readID, SeriesID: series.ID, Completed: true, ReadAt: &now, SyncedAt: now}); err != nil {
+		t.Fatal(err)
 	}
 
 	centered := get(fmt.Sprintf("/api/v1/read/series/%d/chapters?currentId=%d&pageSize=20", series.ID, currentID))

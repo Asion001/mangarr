@@ -79,7 +79,7 @@ func (s *Server) registerReadPicker() {
 			}
 			maxRead := -1.0
 			if err := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").Join("JOIN chapters AS c ON c.id = rs.chapter_id").
-				ColumnExpr("COALESCE(MAX(c.number_sort), -1)").Where("rs.series_id = ? AND rs.completed AND rs.user_id = ?", in.ID, userID).
+				ColumnExpr("COALESCE(MAX(c.number_sort), -1.0)").Where("rs.series_id = ? AND rs.completed AND rs.user_id = ?", in.ID, userID).
 				Scan(ctx, &maxRead); err != nil {
 				return nil, toHTTPError(err)
 			}
