@@ -362,6 +362,10 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 		for i := range releases {
 			byURL[releases[i].ChapterURL] = &releases[i]
 		}
+		prologues, err := reconcilePrologues(ctx, tx, s, chs, byKey, byURL)
+		if err != nil {
+			return err
+		}
 		seen := map[string]bool{}
 		touched := map[int64]*model.Chapter{}
 		for _, c := range chs {
@@ -370,7 +374,11 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 			}
 			seen[c.URL] = true
 			var chapterID *int64
-			if n, ok := chapternum.Parse(title, c.Name, c.Number); ok {
+			n, ok := prologues[c.URL]
+			if !ok {
+				n, ok = chapternum.Parse(title, c.Name, c.Number)
+			}
+			if ok {
 				key := chapternum.Key(n)
 				ch := byKey[key]
 				if ch == nil {
@@ -469,7 +477,7 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 		ss.LastCheckedAt, ss.LastSuccessAt = &now, &now
 		ss.ConsecutiveFailures, ss.BackoffUntil, ss.LastError, ss.FailKind = 0, nil, "", ""
 		ss.NextCheckAt = nextCheck
-		_, err := tx.NewUpdate().Model(ss).Column("engine_ref", "title", "web_url", "rating", "last_checked_at", "last_success_at",
+		_, err = tx.NewUpdate().Model(ss).Column("engine_ref", "title", "web_url", "rating", "last_checked_at", "last_success_at",
 			"consecutive_failures", "backoff_until", "last_error", "fail_kind", "next_check_at").WherePK().Exec(ctx)
 		return err
 	})
