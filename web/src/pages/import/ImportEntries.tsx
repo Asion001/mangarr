@@ -63,14 +63,15 @@ function readText(e: Entry) {
 const copiedText = (e: Entry) => (e.copy ? t("{done} of {count}", { done: e.copy.done, count: e.copy.done + e.copy.waiting + e.copy.failed }) : "");
 
 /** ImportEntries is the review of an import: what each manga was matched to, and which are imported. */
-export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; busy: boolean; patch: (body: Patch) => Promise<void> }) {
+export function ImportEntries({ imp, busy, patch, finished, more }: { imp: S["ImportResource"]; busy: boolean; patch: (body: Patch) => Promise<void>; finished: boolean; /** more are the import's own actions, which a phone has in this list's menu */ more: RowAction[] }) {
   const [pickSource, setPickSource] = useState<Entry | null>(null);
   const [pickMeta, setPickMeta] = useState<Entry | null>(null);
   const entries = useQuery({
     queryKey: ["import-entries", imp.id],
     queryFn: async () => (await unwrap(api.GET("/api/v1/imports/{id}/entries", { params: { path: { id: imp.id }, query: { pageSize: 20000 } } }))).items ?? [],
   });
-  const rows = entries.data;
+  // what failed is what a finished import still needs you for
+  const rows = finished ? entries.data?.toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed")) : entries.data;
   const { counts } = imp;
   const requests = imp.format === "requests";
   const mangarr = imp.format === "mangarr";
@@ -136,6 +137,7 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
   const view = useListView({ id: mangarr ? "import-titles" : "import-entries", columns, shown, phoneShown: mangarr ? ["import", "files", "size", "message", "state"] : ["import", "source", "read", "message", "state"], groupings });
   const source = useLocalList(view, { rows, rowKey: (e) => String(e.id), filters, loading: entries.isLoading, error: entries.error });
 
+  const heading = finished ? t("Manga in this import") : t("Manga to import");
   const ids = (keys: string[]) => keys.map(Number);
   const actions = (e: Entry): RowAction[] => [
     ...(e.state === "review" && e.source ? [{ label: t("Accept"), icon: <Check />, main: true, disabled: busy, run: () => patch({ ids: [e.id], accept: true }) }] : []),
@@ -151,9 +153,9 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
         view={view}
         source={source}
         rowKey={(e) => String(e.id)}
-        label={t("Manga to import")}
+        label={heading}
         count={manga}
-        section={{ title: t("Manga to import"), note: [t("{count} of {total} chosen", { count: (counts.selected ?? 0).toLocaleString(), total: (counts.all ?? 0).toLocaleString() }), (counts.review ?? 0) > 0 && t("{count} to review", { count: counts.review })].filter(Boolean).join(", ") }}
+        section={{ title: heading, note: finished ? undefined : [t("{count} of {total} chosen", { count: (counts.selected ?? 0).toLocaleString(), total: (counts.all ?? 0).toLocaleString() }), (counts.review ?? 0) > 0 && t("{count} to review", { count: counts.review })].filter(Boolean).join(", ") }}
         filters={filters}
         fill={false}
         className="mt-5"
@@ -166,7 +168,10 @@ export function ImportEntries({ imp, busy, patch }: { imp: S["ImportResource"]; 
           { label: t("Leave out"), icon: <X />, main: true, disabled: busy, run: () => patch({ ids: ids(keys), selected: false }).then(clear) },
           { label: t("Accept suggestions"), icon: <Check />, main: true, disabled: busy, run: () => patch({ ids: ids(keys), accept: true }).then(clear) },
         ]}
-        pageActions={(counts.review ?? 0) > 0 ? [{ label: t("Accept all suggestions"), icon: <Check />, main: true, disabled: busy, run: () => patch({ filter: { state: "review" }, accept: true }) }] : []}
+        pageActions={[
+          ...((counts.review ?? 0) > 0 ? [{ label: view.phone ? t("Accept all") : t("Accept all suggestions"), icon: <Check />, main: true, disabled: busy, run: () => patch({ filter: { state: "review" }, accept: true }) }] : []),
+          ...(view.phone ? more : []),
+        ]}
         empty={<EmptyState title={t("Nothing here.")} />}
       />
       {pickSource && (

@@ -54,7 +54,7 @@ async function mock(page: Page, start: object = {}) {
 test("connects to another server and chooses what comes over", async ({ page }) => {
   const state = await mock(page);
   await page.goto("/import");
-  await page.getByRole("link", { name: "From another Mangarr server" }).click();
+  await page.getByRole("button", { name: "Mangarr server" }).click();
   await page.getByLabel("Address").fill(" https://manga.example.com ");
   await page.getByLabel("API key").fill("bad");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
@@ -80,6 +80,7 @@ test("connects to another server and chooses what comes over", async ({ page }) 
 test("takes a library file, which can't copy chapters without a connection", async ({ page }) => {
   const state = await mock(page, { connected: false, remoteUrl: "" });
   await page.goto("/import/mangarr");
+  await expect(page.getByRole("button", { name: "Mangarr server" })).toHaveAttribute("aria-pressed", "true");
   await page.locator("input[type=file]").setInputFiles({ name: "mangarr_library.zip", mimeType: "application/zip", buffer: Buffer.alloc(64) });
   await expect(page).toHaveURL(/\/import\/9$/);
   expect(state.uploaded).toBe("mangarr_library.zip");

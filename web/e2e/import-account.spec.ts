@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const account = {
+const base = {
   id: 7, format: "account", fileName: "Senkuro account", status: "review", progress: "", error: "", busy: false,
   createdAt: "2026-10-24T10:00:00Z", updatedAt: "2026-10-24T10:00:00Z",
   options: { onlyFavorites: false, rootFolderId: 1, profileId: 0, monitor: "unread", monitorNew: "all", searchMissing: true, categoryTags: true,
@@ -18,8 +18,9 @@ const entry = {
 };
 
 /** mockImports serves the import pages; it records the account request. */
-async function mockImports(page: Page, entries: object[] = [entry]) {
-  const sent: { body?: any; options?: any; patches: any[] } = { patches: [] };
+async function mockImports(page: Page, entries: object[] = [entry], change: object = {}) {
+  const account = { ...base, ...change };
+  const sent: { body?: any; options?: any; patches: any[]; runs: number; uploaded?: string | null } = { patches: [], runs: 0 };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/auth/status")) return route.fulfill({ json: { authenticated: true, authDisabled: true, account: { kind: "anonymous", id: 0, permissions: ["admin"] } } });
@@ -37,6 +38,14 @@ async function mockImports(page: Page, entries: object[] = [entry]) {
     }
     if (path.endsWith("/imports/7/entries")) return route.fulfill({ json: { items: entries, total: entries.length, page: 1, pageSize: 20000 } });
     if (path.endsWith("/imports/7")) return route.fulfill({ json: account });
+    if (path.endsWith("/imports/7/run")) {
+      sent.runs++;
+      return route.fulfill({ json: {} });
+    }
+    if (path.endsWith("/imports") && route.request().method() === "POST") {
+      sent.uploaded = new URL(route.request().url()).searchParams.get("fileName");
+      return route.fulfill({ status: 201, json: account });
+    }
     if (path.endsWith("/imports")) return route.fulfill({ json: [] });
     if (path.endsWith("/imports/7/options") && route.request().method() === "PUT") {
       sent.options = route.request().postDataJSON();
@@ -56,6 +65,7 @@ async function mockImports(page: Page, entries: object[] = [entry]) {
 test("reads a site account into an import and shows its lists", async ({ page }) => {
   const sent = await mockImports(page);
   await page.goto("/import");
+  await page.getByRole("button", { name: "Site account" }).click();
   const card = page.locator("section", { has: page.getByRole("heading", { name: "From a site account" }) });
   await expect(card.locator("select")).toHaveValue("3:8010");
   await card.getByText("How to find it").click();
@@ -72,26 +82,49 @@ test("reads a site account into an import and shows its lists", async ({ page })
 
   await expect(page.getByRole("columnheader", { name: "Manga in the account" })).toBeVisible();
   await expect(page.getByText("reached ch. 112, page 7")).toBeVisible();
-  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Import options" }) }).getByText("Lists", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lists" })).toBeVisible();
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByRole("dialog", { name: "Import options" }).getByText("Tag series with their lists")).toBeVisible();
   await expect(page.getByText("Search by title when a source can't be matched")).toHaveCount(0);
 });
 
-test("picks the import's library and each list's library from cards", async ({ page }) => {
+test("takes a dropped backup on the start page", async ({ page }) => {
+  const sent = await mockImports(page);
+  await page.goto("/import");
+  await expect(page.getByRole("button", { name: "App backup" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("How to make a backup").click();
+  await expect(page.getByText("More, Backup and restore, Create backup")).toBeVisible();
+  const files = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(["x"], "app_backup.tachibk"));
+    return d;
+  });
+  await page.getByRole("heading", { name: "Earlier imports" }).dispatchEvent("drop", { dataTransfer: files });
+  await expect(page).toHaveURL(/\/import\/7$/);
+  expect(sent.uploaded).toBe("app_backup.tachibk");
+});
+
+test("picks the import's library, and each list's own", async ({ page }) => {
   const sent = await mockImports(page);
   await page.goto("/import/7");
-  const options = page.locator("section", { has: page.getByRole("heading", { name: "Import options" }) });
+  await expect(page.getByText("From the first unread chapter")).toBeVisible();
+  await expect(page.getByText("Downloaded right away, new ones too")).toBeVisible();
+  await page.getByRole("button", { name: "Change" }).click();
+  const options = page.getByRole("dialog", { name: "Import options" });
   await expect(options.getByRole("radio", { name: /Manga/ })).toBeChecked();
   await expect(options.getByText("Any language · Everyone")).toBeVisible();
   await options.getByRole("radio", { name: /Webtoons/ }).check();
   await expect.poll(() => sent.options?.rootFolderId).toBe(2);
+  await options.getByRole("button", { name: "Done" }).click();
+  await expect(options).toHaveCount(0);
 
-  const list = options.getByRole("button", { name: /Library: Library above \(Webtoons\)/ }).first();
-  await list.click();
-  const pop = page.getByRole("dialog", { name: "Library" });
-  await expect(pop.getByRole("radio", { name: /Library above/ })).toBeChecked();
-  await pop.getByRole("radio", { name: /Manga/ }).click();
+  const list = page.getByRole("combobox", { name: "Library for Читаю" });
+  await expect(list.locator("option").first()).toHaveText("Webtoons (same as the import)");
+  await list.selectOption("Manga");
   await expect.poll(() => sent.options?.categories?.["Читаю"]?.rootFolderId).toBe(1);
-  await expect(pop).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Library for Брошено" })).toBeDisabled();
+  await page.getByRole("switch", { name: "Import Брошено" }).click({ force: true });
+  await expect.poll(() => sent.options?.categories?.["Брошено"]?.skip).toBe(false);
 });
 
 test("reviews what each manga was matched to", async ({ page }) => {
@@ -130,10 +163,52 @@ test("the review on a phone says what stays out and why", async ({ page }) => {
   await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("Left out");
   await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("nothing was found");
   await expect(main.getByRole("button", { name: /Berserk/ })).not.toContainText("Left out");
-  // a skipped list has nothing to pick
-  await expect(main.getByRole("button", { name: /Library: Library above/ }).nth(1)).toBeDisabled();
-  // the list keeps its distance from the options above it
-  const options = await page.locator("section", { has: page.getByRole("heading", { name: "Import options" }) }).boundingBox();
+  // the bar with Import stays on the screen
+  const bar = main.getByRole("region", { name: "Import", exact: true });
+  await expect(bar).toContainText("1 of 1 chosen");
+  await expect(bar.getByRole("button", { name: "Import 1" })).toBeInViewport();
+  // the list keeps its distance from what is above it
+  const lists = await main.getByRole("group", { name: "Lists" }).boundingBox();
   const search = await main.getByRole("combobox", { name: "Search" }).boundingBox();
-  expect(search!.y - (options!.y + options!.height)).toBeGreaterThanOrEqual(16);
+  expect(search!.y - (lists!.y + lists!.height)).toBeGreaterThanOrEqual(16);
+});
+
+test("options and lists open in a sheet on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = await mockImports(page);
+  await page.goto("/import/7");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /^Reading progress/ }).click();
+  const progress = page.getByRole("dialog", { name: "Reading progress" });
+  await progress.getByRole("switch", { name: "Import read chapters" }).click();
+  await expect.poll(() => sent.options?.readState).toBe(false);
+  await progress.getByRole("button", { name: "Done" }).click();
+
+  await expect(main.getByRole("button", { name: /Брошено/ })).toContainText("not imported");
+  await main.getByRole("button", { name: /Брошено/ }).click();
+  const list = page.getByRole("dialog", { name: "Брошено" });
+  await expect(list.getByRole("combobox", { name: "Library for Брошено" })).toBeDisabled();
+  await list.getByRole("switch", { name: "Import this list" }).click();
+  await expect.poll(() => sent.options?.categories?.["Брошено"]?.skip).toBe(false);
+  await list.getByRole("button", { name: "Done" }).click();
+  await expect(list).toHaveCount(0);
+});
+
+test("a finished import says how it went and tries the failed manga again", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const done = { ...entry, state: "imported", seriesId: 4 };
+  const failed = { ...entry, id: 2, position: 1, title: "Iron Orchard", state: "failed", message: "the source did not answer" };
+  const sent = await mockImports(page, [done, failed], { status: "done", counts: { all: 3, imported: 1, failed: 1, ready: 1, selected: 2, "selected:imported": 1, "selected:failed": 1 } });
+  await page.goto("/import/7");
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("1 imported, 1 failed");
+  await expect(result).toContainText("Left out: 1");
+  await expect(result.getByRole("link", { name: "Open library" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("region", { name: "Import", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Manga in this import" }).getByRole("button").first()).toContainText("Iron Orchard");
+  await expect(page.getByRole("heading", { name: "Lists" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Import options/ }).click();
+  await expect(page.getByRole("heading", { name: "Lists" })).toBeVisible();
+  await result.getByRole("button", { name: "Retry failed (1)" }).click();
+  await expect.poll(() => sent.runs).toBe(1);
 });

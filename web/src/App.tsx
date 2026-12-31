@@ -62,7 +62,6 @@ const RecycleBinPage = lazy(() => retryWhenBack(() => import("./pages/system/Rec
 const CompareModelsPage = lazy(() => retryWhenBack(() => import("./pages/system/CompareModels"), (m) => ({ default: m.CompareModelsPage })));
 const RecycledReaderPage = lazy(() => retryWhenBack(() => import("./pages/system/RecycledReader"), (m) => ({ default: m.RecycledReaderPage })));
 const ImportsPage = lazy(() => retryWhenBack(() => import("./pages/import/Imports"), (m) => ({ default: m.ImportsPage })));
-const ImportMangarrPage = lazy(() => retryWhenBack(() => import("./pages/import/MangarrServer"), (m) => ({ default: m.ImportMangarrPage })));
 const ImportDetailPage = lazy(() => retryWhenBack(() => import("./pages/import/ImportDetail"), (m) => ({ default: m.ImportDetailPage })));
 const UpdatesPage = lazy(() => retryWhenBack(() => import("./pages/updates/Updates"), (m) => ({ default: m.UpdatesPage })));
 const DiscoverShelfPage = lazy(() => retryWhenBack(() => import("./pages/discover/DiscoverShelf"), (m) => ({ default: m.DiscoverShelfPage })));
@@ -152,7 +151,7 @@ export function App() {
           <Route path="add/:moduleId/:metaId/options" element={<Need perm={["library.add", "requests.manage"]}><AddOptionsRedirect /></Need>} />
           <Route path="requests" element={<Need perm={["requests.create", "requests.manage", "library.manage"]}><RequestsPage /></Need>} />
           <Route path="import" element={<Need perm="admin"><ImportsPage /></Need>} />
-          <Route path="import/mangarr" element={<Need perm="admin"><ImportMangarrPage /></Need>} />
+          <Route path="import/mangarr" element={<Navigate to="/import?from=mangarr" replace />} />
           <Route path="import/:id" element={<Need perm="admin"><ImportDetailPage /></Need>} />
           <Route path="activity" element={<Navigate to="/activity/downloads" replace />} />
           <Route path="activity/queue" element={<Navigate to="/activity/downloads" replace />} />

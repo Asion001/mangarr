@@ -1,14 +1,16 @@
 import { label, t as tr, t } from "../../lib/i18n/core";
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, FolderOpen, Server, Trash2 } from "lucide-react";
+import { FileUp, FolderOpen, Server, Trash2, User } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Badge, Button, ButtonLink, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select, Spinner, TextButton } from "../../components/ui";
+import { Badge, Button, Card, Confirm, EmptyState, ErrorBox, Field, Input, PageHeader, SecretInput, Select } from "../../components/ui";
 import { date, relative } from "../../lib/format";
 import { DataList } from "../../components/list/DataList";
 import { useListView, useLocalList, type Column } from "../../lib/listView";
 import { useToast } from "../../lib/toast";
+import { MangarrCard } from "./MangarrServer";
 
 export type ImportResource = S["ImportResource"];
 
@@ -33,37 +35,21 @@ export function statusLabel(s: string) {
   return { mapping: t("being matched"), review: t("ready to import"), running: t("importing"), done: t("done"), failed: t("failed") }[s] ?? s;
 }
 
-/** ImportsPage uploads backups of other apps and lists earlier imports. */
+const ways = [
+  { id: "mangarr", label: "Mangarr server", about: "Connect to it, or use its backup file", icon: <Server /> },
+  { id: "backup", label: "App backup", about: "Mihon, Tachiyomi, Suwayomi, Aidoku", icon: <FileUp /> },
+  { id: "account", label: "Site account", about: "Your lists on a manga site", icon: <User /> },
+] as const;
+
+/** ImportsPage starts an import from another server, app or site, and lists earlier ones. */
 export function ImportsPage() {
   const { data, isLoading, error } = useImports();
   const qc = useQueryClient();
   const toast = useToast();
-  const nav = useNavigate();
-  const input = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
+  // the choice is in the address, so a link can open one of them
+  const [params, setParams] = useSearchParams();
+  const from = ways.find((w) => w.id === params.get("from"))?.id ?? "backup";
   const [del, setDel] = useState<ImportResource | null>(null);
-
-  const upload = useMutation({
-    mutationFn: (file: File) =>
-      unwrap(
-        api.POST("/api/v1/imports", {
-          params: { query: { fileName: file.name } },
-          body: file as unknown as string,
-          bodySerializer: (b: unknown) => b as BodyInit,
-          headers: { "Content-Type": "application/octet-stream" },
-        }),
-      ),
-    onSuccess: (imp) => {
-      qc.invalidateQueries({ queryKey: ["imports"] });
-      nav(`/import/${imp.id}`);
-    },
-    onError: (e) => toast.fromError(e, tr("Couldn't read the backup")),
-  });
-
-  const pick = (files: FileList | null) => {
-    const f = files?.[0];
-    if (f) upload.mutate(f);
-  };
 
   const lists = (i: ImportResource) => (i.format === "account" && i.info.categories.length ? t("Lists") + ": " + i.info.categories.length : "");
   const made = (i: ImportResource) => (i.format !== "account" && i.info.backupDate ? date(i.info.backupDate) : "");
@@ -95,25 +81,25 @@ export function ImportsPage() {
 
   return (
     <>
-      <PageHeader title={t("Import library")} subtitle={t("Restore your library, read chapters and lists from another app's backup or a manga site account")} actions={<ButtonLink to="/import/mangarr" icon={<Server className="size-4" />}>{t("From another Mangarr server")}</ButtonLink>} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card title={t("From an app backup")}>
-          <div
-            onDragOver={(e) => (e.preventDefault(), setDragging(true))}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => (e.preventDefault(), setDragging(false), pick(e.dataTransfer.files))}
-            className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 text-center transition ${dragging ? "border-accent bg-accent/5" : "border-border"}`}
+      <PageHeader title={t("Import library")} subtitle={t("Bring over titles, reading progress and lists.")} />
+      <div role="group" aria-label={t("Where to import from")} className="mb-3 grid grid-cols-3 gap-2 md:gap-3">
+        {ways.map((w) => (
+          <button
+            key={w.id}
+            type="button"
+            aria-pressed={from === w.id}
+            onClick={() => setParams({ from: w.id }, { replace: true })}
+            className={clsx("flex min-h-21 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-3 text-center text-sm md:min-h-18 md:flex-row md:justify-start md:gap-3 md:px-4 md:text-left", from === w.id ? "border-accent bg-accent/10" : "border-border bg-panel hover:bg-panel-2")}
           >
-            {upload.isPending ? <Spinner className="size-8" /> : <FileUp className="size-8 text-muted" />}
-            <div className="text-sm">{t("Drop a backup here or")}{" "}
-              <TextButton onClick={() => input.current?.click()}>{t("choose a file")}</TextButton>
-            </div>
-            <div className="max-w-xl text-xs text-muted">{t("Mihon, Tachiyomi and forks, and Suwayomi:") + " "}<code>.tachibk</code> / <code>.proto.gz</code>{" " + t("(Mihon: More → Backup and restore → Create backup). Aidoku:") + " "}<code>.aib</code>{" " + t("(Settings → Backups). Nothing is added until you review the matches and start the import.")}</div>
-            <input ref={input} type="file" hidden accept=".tachibk,.gz,.proto,.aib,.json,.plist" onChange={(e) => pick(e.target.files)} />
-          </div>
-        </Card>
-        <AccountCard />
+            <span className={clsx("shrink-0 [&>svg]:size-5.5", from === w.id ? "text-accent-2" : "text-muted")}>{w.icon}</span>
+            <span className="min-w-0">
+              <span className="block font-medium">{label(w.label)}</span>
+              <span className="hidden text-muted md:block">{label(w.about)}</span>
+            </span>
+          </button>
+        ))}
       </div>
+      {from === "mangarr" ? <MangarrCard /> : from === "account" ? <AccountCard /> : <BackupCard />}
 
       <DataList
         view={view}
@@ -150,6 +136,86 @@ export function ImportsPage() {
         }}
       />
     </>
+  );
+}
+
+/** BackupCard uploads a backup of another app; the file can also be dropped anywhere on the page. */
+function BackupCard() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const nav = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const upload = useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/api/v1/imports", {
+          params: { query: { fileName: file.name } },
+          body: file as unknown as string,
+          bodySerializer: (b: unknown) => b as BodyInit,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      ),
+    onSuccess: (imp) => {
+      qc.invalidateQueries({ queryKey: ["imports"] });
+      nav(`/import/${imp.id}`);
+    },
+    onError: (e) => toast.fromError(e, tr("Couldn't read the backup")),
+  });
+
+  const { mutate, isPending } = upload;
+  useEffect(() => {
+    const over = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => !e.relatedTarget && setDragging(false);
+    const drop = (e: DragEvent) => {
+      const f = e.dataTransfer?.files[0];
+      if (!f) return;
+      e.preventDefault();
+      setDragging(false);
+      if (!isPending) mutate(f);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, [mutate, isPending]);
+
+  return (
+    <Card title={t("From an app backup")} className={dragging ? "border-accent! bg-accent/5!" : undefined}>
+      <div className="flex flex-col items-start gap-4">
+        <p className="text-sm text-muted">{t("Works with {files} files. Nothing is added until you review the matches.", { files: ".tachibk, .proto.gz, .aib" })}</p>
+        <Button variant="primary" className="max-md:h-11 max-md:w-full" icon={<FileUp className="size-4" />} loading={isPending} onClick={() => input.current?.click()}>{t("Choose a backup")}</Button>
+        <p className="hidden text-sm text-muted md:block">{t("You can also drop the file anywhere on this page.")}</p>
+        <details className="w-full rounded-md border border-border bg-panel-2/40 px-3 text-sm">
+          <summary className="cursor-pointer py-2.5 font-medium">{t("How to make a backup")}</summary>
+          <dl className="space-y-2 pb-3 text-muted">
+            <div><dt className="font-medium text-fg">{t("Mihon, Tachiyomi and its forks")}</dt><dd>{t("More, Backup and restore, Create backup")}</dd></div>
+            <div><dt className="font-medium text-fg">{"Suwayomi"}</dt><dd>{t("Settings, Backup, Create backup")}</dd></div>
+            <div><dt className="font-medium text-fg">{"Aidoku"}</dt><dd>{t("Settings, Backups")}</dd></div>
+          </dl>
+        </details>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept=".tachibk,.gz,.proto,.aib,.json,.plist"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) mutate(f);
+            e.target.value = ""; // the same file can be chosen again
+          }}
+        />
+      </div>
+    </Card>
   );
 }
 

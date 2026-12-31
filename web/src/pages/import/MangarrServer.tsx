@@ -1,26 +1,12 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import { api, unwrap, type S } from "../../api/client";
-import { Button, Card, Field, Input, PageHeader, Progress, SecretInput, TextButton } from "../../components/ui";
+import { Button, Card, Field, Input, Progress, SecretInput, TextButton } from "../../components/ui";
 import { bytes } from "../../lib/format";
 import { t } from "../../lib/i18n/core";
 import { useToast } from "../../lib/toast";
 import { uploadFile } from "../../lib/uploadFile";
-
-/** ImportMangarrPage starts an import of another Mangarr server's library. */
-export function ImportMangarrPage() {
-  return (
-    <>
-      <Link to="/import" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
-        <ArrowLeft className="size-3.5" /> {t("Imports")}
-      </Link>
-      <PageHeader title={t("Another Mangarr server")} subtitle={t("Bring over its titles, chapter files and everyone's reading progress")} />
-      <MangarrCard />
-    </>
-  );
-}
 
 /** MangarrCard connects to another Mangarr server, or takes its library file or backup. */
 export function MangarrCard() {
@@ -53,7 +39,7 @@ export function MangarrCard() {
   };
   const busy = connect.isPending || !!sent;
   return (
-    <Card title={t("Connect to the server")}>
+    <Card title={t("From another Mangarr server")}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
