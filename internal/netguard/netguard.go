@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -66,6 +67,32 @@ func PublicAddr(addr netip.Addr) bool {
 		}
 	}
 	return addr.IsGlobalUnicast()
+}
+
+// metadata are the addresses clouds serve a machine's credentials at. Most
+// are link-local; these two sit in ranges home and overlay networks use.
+var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
+
+var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+
+// RefuseLinkLocal is a net.Dialer Control for addresses an administrator
+// enters themselves: loopback and private networks are allowed, link-local
+// and cloud metadata addresses aren't. It sees the address being connected
+// to, so DNS answers and redirects are checked too.
+func RefuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return ErrBlocked
+	}
+	addr := ap.Addr().WithZone("").Unmap()
+	if nat64.Contains(addr) { // an IPv4 address inside an IPv6 one
+		b := addr.As16()
+		addr = netip.AddrFrom4([4]byte(b[12:]))
+	}
+	if addr.IsLinkLocalUnicast() || addr.IsMulticast() || slices.Contains(metadata, addr) {
+		return ErrBlocked
+	}
+	return nil
 }
 
 // Client returns an HTTP client that only connects to public addresses

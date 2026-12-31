@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/backupimport"
+	"github.com/Asion001/mangarr/internal/netguard"
 )
 
 // ExportPath is where a Mangarr server gives its library to another one.
@@ -63,13 +64,16 @@ func newRemote(address, key string) (*remote, error) {
 
 func (r *remote) host() string { return r.base.Host }
 
-// remoteClient reaches the other server. Private addresses are allowed: both
-// servers are often in one network. The key gives full control of the other
+// remoteClient reaches the other server. Loopback and private addresses stay
+// allowed, unlike in netguard.Client: both servers are often on one machine
+// or in one home network, and only an administrator can enter the address.
+// Link-local and cloud metadata addresses are refused when connecting, so a
+// DNS name or a redirect can't lead there; there is no proxy, which would
+// connect without that check. The key gives full control of the other
 // server, so it is never taken along to another host.
 var remoteClient = &http.Client{
 	Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: netguard.RefuseLinkLocal}).DialContext,
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: 5 * time.Minute, // a big library takes a while to put together
 		IdleConnTimeout:       time.Minute,

@@ -30,3 +30,15 @@ func TestPublic(t *testing.T) {
 		}
 	}
 }
+
+func TestRefuseLinkLocal(t *testing.T) {
+	for address, allowed := range map[string]bool{
+		"127.0.0.1:80": true, "[::1]:80": true, "192.168.1.10:8787": true, "10.0.0.2:80": true, "100.100.1.1:80": true, "[fd12::1]:80": true, "8.8.8.8:443": true,
+		"169.254.169.254:80": false, "[::ffff:169.254.169.254]:80": false, "[64:ff9b::a9fe:a9fe]:80": false, "[fe80::1]:80": false, "[fe80::1%en0]:80": false,
+		"[fd00:ec2::254]:80": false, "100.100.100.200:80": false, "224.0.0.1:80": false,
+	} {
+		if err := RefuseLinkLocal("tcp", address, nil); (err == nil) != allowed {
+			t.Errorf("%s: %v, want allowed %v", address, err, allowed)
+		}
+	}
+}

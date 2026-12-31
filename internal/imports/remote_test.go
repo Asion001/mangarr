@@ -103,3 +103,10 @@ func backupMangarr() backupimport.BackupManga {
 	return backupimport.BackupManga{Title: "T", Mangarr: &backupimport.MangarrTitle{}, Chapters: []backupimport.BackupChapter{
 		{Number: 1, Mangarr: &backupimport.MangarrChapter{ID: 1, Key: "1", Monitored: true}}}}
 }
+
+func TestRemoteRefusesLinkLocal(t *testing.T) {
+	r, _ := newRemote("http://169.254.169.254", "k")
+	if _, err := r.get(context.Background(), ExportPath); err == nil || !strings.Contains(err.Error(), "address not allowed") {
+		t.Fatalf("link-local: %v", err)
+	}
+}
