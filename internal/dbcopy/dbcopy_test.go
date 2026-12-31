@@ -283,3 +283,69 @@ func TestCopySQLite(t *testing.T) {
 	}
 	check(t, dst, ser, now)
 }
+
+// TestFailedCopyChangesNothing: a restore that can't finish leaves the
+// library it was to replace.
+func TestFailedCopyChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	for name, dst := range map[string]*db.DB{"sqlite": dbtest.SQLite(t), "postgres": dbtest.Postgres(t)} {
+		t.Run(name, func(t *testing.T) {
+			ser, now := seed(t, dst)
+			src := dbtest.SQLite(t)
+			seed(t, src)
+			// a table in the middle can't be copied
+			for _, q := range []string{"ALTER TABLE chapters ADD COLUMN newer TEXT",
+				"INSERT INTO settings (key, value, updated_at) VALUES ('from-the-backup', '1', '2026-01-01 00:00:00')"} {
+				if _, err := src.ExecContext(ctx, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := dbcopy.Copy(ctx, src, dst, true, nil); err == nil {
+				t.Fatal("copied")
+			}
+			check(t, dst, ser, now)
+			if n, _ := dst.NewSelect().Table("settings").Where("key = 'from-the-backup'").Count(ctx); n != 0 {
+				t.Fatal("part of the copy stayed")
+			}
+		})
+	}
+}
+
+// TestCopyIntoABusyDatabase: a query that holds what the copy needs, and
+// wants what the copy holds, makes it start over instead of failing.
+func TestCopyIntoABusyDatabase(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.SQLite(t)
+	ser, now := seed(t, src)
+	pg := dbtest.Postgres(t)
+	seed(t, pg)
+	other, err := pg.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback() }()
+	if _, err := other.ExecContext(ctx, "LOCK TABLE worker_tasks IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := dbcopy.Copy(ctx, src, pg, true, nil)
+		done <- err
+	}()
+	// the copy now has the first tables and waits for the last one
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if err := pg.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND relation = 'worker_tasks'::regclass`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := other.ExecContext(ctx, "LOCK TABLE groups IN ACCESS SHARE MODE"); err != nil {
+		t.Fatalf("the copy was meant to give way: %v", err)
+	}
+	if err := other.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	check(t, pg, ser, now)
+}

@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/driver/pgdriver"
+
 	"github.com/Asion001/mangarr/internal/db"
 )
 
@@ -51,6 +54,8 @@ type Result struct {
 // Copy migrates dst to the current schema and copies every table from src.
 // dst must be empty unless overwrite is set, which empties it first. Both
 // databases must be on the same schema version (src is migrated by the app).
+//
+// dst changes in one transaction: a copy that fails leaves it as it was.
 func Copy(ctx context.Context, src, dst *db.DB, overwrite bool, progress Progress) (*Result, error) {
 	start := time.Now()
 	if err := dst.Migrate(ctx); err != nil {
@@ -60,17 +65,8 @@ func Copy(ctx context.Context, src, dst *db.DB, overwrite bool, progress Progres
 	if err != nil {
 		return nil, err
 	}
-	if n > 0 {
-		if !overwrite {
-			return nil, fmt.Errorf("%w (%d rows)", ErrNotEmpty, n)
-		}
-		if err := empty(ctx, dst); err != nil {
-			return nil, fmt.Errorf("empty target: %w", err)
-		}
-	}
-	// Migration 27 seeds this singleton even in an otherwise empty database.
-	if _, err := dst.ExecContext(ctx, "DELETE FROM download_queue_order"); err != nil {
-		return nil, err
+	if n > 0 && !overwrite {
+		return nil, fmt.Errorf("%w (%d rows)", ErrNotEmpty, n)
 	}
 	// read Postgres in one snapshot, so rows added meanwhile can't break
 	// foreign keys in the copy
@@ -83,30 +79,73 @@ func Copy(ctx context.Context, src, dst *db.DB, overwrite bool, progress Progres
 		defer func() { _ = tx.Rollback() }()
 		from = tx
 	}
+	for attempt := 1; ; attempt++ {
+		res, err := copyAll(ctx, from, dst, n > 0, progress)
+		if err == nil {
+			res.Duration = time.Since(start)
+			return res, nil
+		}
+		if attempt == copyAttempts || !deadlocked(err) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt) * 200 * time.Millisecond):
+		}
+	}
+}
+
+// copyAttempts is how often a copy starts over after a deadlock: emptying a
+// database that is in use locks its tables one after the other, and a query
+// that reads two of them in another order gets in the way.
+const copyAttempts = 5
+
+// deadlocked reports whether Postgres ended a transaction to break a deadlock.
+func deadlocked(err error) bool {
+	var pg pgdriver.Error
+	return errors.As(err, &pg) && pg.Field('C') == "40P01"
+}
+
+// copyAll empties dst (when it holds data) and fills it, or changes nothing.
+func copyAll(ctx context.Context, from reader, dst *db.DB, clear bool, progress Progress) (*Result, error) {
+	tx, err := dst.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if clear {
+		if err := empty(ctx, tx, dst.Kind); err != nil {
+			return nil, fmt.Errorf("empty target: %w", err)
+		}
+	}
+	// Migration 27 seeds this singleton even in an otherwise empty database.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM download_queue_order"); err != nil {
+		return nil, err
+	}
 	res := &Result{Rows: map[string]int{}}
 	for _, t := range Tables {
-		rows, err := copyTable(ctx, from, dst, t, progress)
+		rows, err := copyTable(ctx, from, tx, dst.Kind, t, progress)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", t, err)
 		}
 		res.Rows[t], res.Total = rows, res.Total+rows
 	}
 	if dst.Kind == db.Postgres {
-		if err := resetSequences(ctx, dst); err != nil {
+		if err := resetSequences(ctx, tx); err != nil {
 			return nil, err
 		}
 	}
 	for _, t := range Tables {
 		var got int
-		if err := dst.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+quote(t)).Scan(&got); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+quote(t)).Scan(&got); err != nil {
 			return nil, err
 		}
 		if got != res.Rows[t] {
 			return nil, fmt.Errorf("%s: copied %d rows but the target has %d", t, res.Rows[t], got)
 		}
 	}
-	res.Duration = time.Since(start)
-	return res, nil
+	return res, tx.Commit()
 }
 
 // Rows counts user data, excluding the migration-seeded queue singleton
@@ -135,8 +174,8 @@ func CountRows(ctx context.Context, d *db.DB) (*Result, error) {
 	return res, nil
 }
 
-func empty(ctx context.Context, d *db.DB) error {
-	if d.Kind == db.Postgres {
+func empty(ctx context.Context, d bun.Tx, kind db.Dialect) error {
+	if kind == db.Postgres {
 		quoted := make([]string, len(Tables))
 		for i, t := range Tables {
 			quoted[i] = quote(t)
@@ -167,11 +206,11 @@ const (
 )
 
 // columns returns a table's columns in the target with their kinds.
-func columns(ctx context.Context, d *db.DB, table string) (map[string]kind, error) {
+func columns(ctx context.Context, d bun.Tx, dialect db.Dialect, table string) (map[string]kind, error) {
 	out := map[string]kind{}
 	var rows *sql.Rows
 	var err error
-	if d.Kind == db.Postgres {
+	if dialect == db.Postgres {
 		rows, err = d.QueryContext(ctx, `SELECT column_name, data_type FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = ?`, table)
 	} else {
@@ -209,8 +248,8 @@ type reader interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func copyTable(ctx context.Context, src reader, dst *db.DB, table string, progress Progress) (int, error) {
-	want, err := columns(ctx, dst, table)
+func copyTable(ctx context.Context, src reader, tx bun.Tx, dialect db.Dialect, table string, progress Progress) (int, error) {
+	want, err := columns(ctx, tx, dialect, table)
 	if err != nil {
 		return 0, err
 	}
@@ -245,11 +284,6 @@ func copyTable(ctx context.Context, src reader, dst *db.DB, table string, progre
 	head := "INSERT INTO " + quote(table) + " (" + strings.Join(quoted, ", ") + ") VALUES "
 	rowTmpl := "(" + strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ") + ")"
 
-	tx, err := dst.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	var pending [][]any
 	done := 0
 	flush := func() error {
@@ -302,7 +336,7 @@ func copyTable(ctx context.Context, src reader, dst *db.DB, table string, progre
 	if err := flush(); err != nil {
 		return done, err
 	}
-	return done, tx.Commit()
+	return done, nil
 }
 
 // timeLayouts are the forms timestamps take as text (bun's SQLite format first).
@@ -372,7 +406,7 @@ func convert(v any, k kind) (any, error) {
 }
 
 // resetSequences moves Postgres identity sequences past the copied ids.
-func resetSequences(ctx context.Context, d *db.DB) error {
+func resetSequences(ctx context.Context, d bun.Tx) error {
 	for _, t := range Tables {
 		var has bool
 		if err := d.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
