@@ -1,6 +1,7 @@
 package komgaapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -27,9 +28,9 @@ func (h *bookHandlers) index(r *http.Request, rid int64) (seriesIndex, error) {
 	return idx, nil
 }
 
-func (h *bookHandlers) dto(b reading.BookInfo, idx seriesIndex) bookDTO {
+func (h *bookHandlers) dto(ctx context.Context, b reading.BookInfo, idx seriesIndex) bookDTO {
 	si := idx.byID[b.Chapter.SeriesID]
-	return toBook(b, &si.Series, si.Dir, h.s.pageCount(b))
+	return toBook(ctx, b, &si.Series, si.Dir, h.s.pageCount(b))
 }
 
 // pageCount is the page count known for a book (0 until it's known).
@@ -53,7 +54,7 @@ func (h *bookHandlers) respond(w http.ResponseWriter, r *http.Request, seriesID 
 	}
 	books, err := h.s.deps.Reading.Books(r.Context(), rid, seriesID)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
+		notFoundOr500(w, r, err)
 		return
 	}
 	f.seriesLib = map[int64]int64{}
@@ -74,7 +75,7 @@ func (h *bookHandlers) respond(w http.ResponseWriter, r *http.Request, seriesID 
 	pg := paginate(matched, p)
 	out := pageDTO[bookDTO]{Content: make([]bookDTO, 0, len(pg.Content))}
 	for _, b := range pg.Content {
-		out.Content = append(out.Content, h.dto(b, idx))
+		out.Content = append(out.Content, h.dto(r.Context(), b, idx))
 	}
 	copyPage(&out, pg)
 	writeJSON(w, http.StatusOK, out)
@@ -153,7 +154,7 @@ func (h *bookHandlers) get(w http.ResponseWriter, r *http.Request) {
 		notFoundOr500(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toBook(*b, &si.Series, si.Dir, h.s.pageCount(*b)))
+	writeJSON(w, http.StatusOK, toBook(r.Context(), *b, &si.Series, si.Dir, h.s.pageCount(*b)))
 }
 
 // sibling is /books/{id}/next and /previous (404 at either end).
@@ -179,8 +180,12 @@ func (h *bookHandlers) sibling(step int) http.HandlerFunc {
 				if j < 0 || j >= len(books) {
 					break
 				}
-				si, _ := h.s.deps.Reading.Series(r.Context(), rid, b.Chapter.SeriesID)
-				writeJSON(w, http.StatusOK, toBook(books[j], &si.Series, si.Dir, h.s.pageCount(books[j])))
+				si, err := h.s.deps.Reading.Series(r.Context(), rid, b.Chapter.SeriesID)
+				if err != nil {
+					notFoundOr500(w, r, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, toBook(r.Context(), books[j], &si.Series, si.Dir, h.s.pageCount(books[j])))
 				return
 			}
 		}
@@ -203,7 +208,7 @@ func (h *bookHandlers) onDeck(w http.ResponseWriter, r *http.Request) {
 	dtos := make([]bookDTO, 0, len(next))
 	for _, n := range next {
 		if anyFold(libs, id(n.Series.Series.RootFolderID)) {
-			dtos = append(dtos, toBook(n.Book, &n.Series.Series, n.Series.Dir, h.s.pageCount(n.Book)))
+			dtos = append(dtos, toBook(r.Context(), n.Book, &n.Series.Series, n.Series.Dir, h.s.pageCount(n.Book)))
 		}
 	}
 	writeJSON(w, http.StatusOK, paginate(dtos, parsePage(r, 20)))

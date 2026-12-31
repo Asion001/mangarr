@@ -74,9 +74,10 @@ func uiPolicy(index []byte, frameAncestors string) string {
 // the cookie off cross-site POSTs, but not off ones from a sibling
 // subdomain (other self-hosted apps), so ask the browser where it came
 // from: Sec-Fetch-Site, else Origin. Requests with neither (old clients,
-// scripts) aren't from a page and pass.
+// scripts) aren't from a page and pass. With logins switched off every
+// request is an administrator's, a page on another site's too.
 func crossSite(r *http.Request, p *access.Principal) bool {
-	if p == nil || p.SessionID == "" {
+	if p == nil || (p.SessionID == "" && p.Kind != access.KindAnonymous) {
 		return false // API keys and worker keys aren't sent by browsers on their own
 	}
 	switch r.Method {

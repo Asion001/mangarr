@@ -35,7 +35,7 @@ type keptPage struct {
 
 // keepPage stores a fetched page in dir.
 func keepPage(dir string, index int, data []byte) (keptPage, error) {
-	info, err := imagecheck.Detect(data)
+	info, err := imagecheck.DetectPage(data)
 	if err != nil {
 		return keptPage{}, fmt.Errorf("page %d: %w", index+1, err)
 	}

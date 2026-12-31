@@ -175,7 +175,7 @@ func (s *Service) Page(ctx context.Context, b *BookInfo, n int) ([]byte, string,
 		if err != nil {
 			return nil, "", err
 		}
-		if _, err := imagecheck.Detect(data); err != nil {
+		if _, err := imagecheck.DetectPage(data); err != nil {
 			return nil, "", fmt.Errorf("page %d: %w", n, err)
 		}
 		return io.NopCloser(bytes.NewReader(data)), ct, nil
@@ -474,7 +474,11 @@ func Decode(data []byte) (image.Image, error) { return decodePage(data, false) }
 // decodePage is Decode; gentle keeps external decoders to one thread (for
 // background work).
 func decodePage(data []byte, gentle bool) (image.Image, error) {
-	switch info, _ := imagecheck.Detect(data); info.Format {
+	info, err := imagecheck.DetectPage(data)
+	if errors.Is(err, imagecheck.ErrTooLarge) {
+		return nil, err
+	}
+	switch info.Format {
 	case "jxl":
 		return decodeJXL(data)
 	case "avif":

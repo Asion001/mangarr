@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/events"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/reading"
@@ -62,6 +63,10 @@ func (s *Service) events(w http.ResponseWriter, r *http.Request) {
 		case <-overflow:
 			return
 		case <-ping.C:
+			// the key was deleted, or its account signed out or switched off
+			if p, _, ok := s.authenticate(r); !ok || !p.User.Can(access.Apps) {
+				return
+			}
 			fmt.Fprint(w, ":heartbeat\n\n")
 			flusher.Flush()
 		case e := <-ch:
@@ -101,7 +106,7 @@ func (s *Service) komgaEvents(ctx context.Context, e events.Event) []sseEvent {
 		}
 		return append(out, sseEvent{seriesName, map[string]string{"seriesId": id(e.SeriesID), "userId": userID}})
 	case events.SeriesAdded:
-		if e.SeriesID > 0 {
+		if e.SeriesID > 0 && s.deps.Reading.CanSee(ctx, e.SeriesID) {
 			return []sseEvent{{"SeriesAdded", s.seriesRef(ctx, e.SeriesID)}}
 		}
 	case events.SeriesDeleted:
@@ -109,7 +114,7 @@ func (s *Service) komgaEvents(ctx context.Context, e events.Event) []sseEvent {
 			return []sseEvent{{"SeriesDeleted", map[string]string{"seriesId": id(e.SeriesID), "libraryId": ""}}}
 		}
 	case events.ChapterImported:
-		if e.SeriesID > 0 {
+		if e.SeriesID > 0 && s.deps.Reading.CanSee(ctx, e.SeriesID) {
 			return []sseEvent{{"SeriesChanged", s.seriesRef(ctx, e.SeriesID)}}
 		}
 	case events.ResourceChanged:
@@ -119,10 +124,16 @@ func (s *Service) komgaEvents(ctx context.Context, e events.Event) []sseEvent {
 		}
 		switch {
 		case res.Name == "series" && res.Action == "updated":
+			if !s.deps.Reading.CanSee(ctx, res.ID) {
+				return nil
+			}
 			return []sseEvent{{"SeriesChanged", s.seriesRef(ctx, res.ID)}}
 		case res.Name == "chapter" && res.Action == "updated":
 			var ch model.Chapter
 			if err := s.deps.DB.NewSelect().Model(&ch).Column("id", "series_id").Where("id = ?", res.ID).Scan(ctx); err != nil {
+				return nil
+			}
+			if !s.deps.Reading.CanSee(ctx, ch.SeriesID) {
 				return nil
 			}
 			ref := s.seriesRef(ctx, ch.SeriesID)

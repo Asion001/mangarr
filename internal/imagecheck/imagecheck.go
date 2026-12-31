@@ -25,7 +25,40 @@ var (
 	ErrEmpty   = errors.New("empty image")
 	ErrHTML    = errors.New("response is HTML, not an image")
 	ErrUnknown = errors.New("unknown image format")
+	// ErrTooLarge is an image with more than MaxPixels pixels.
+	ErrTooLarge = errors.New("image is too large")
 )
+
+// MaxPixels is the largest image worth decoding: a tall strip has 100
+// million pixels at most, while a small file can claim billions and take all
+// the memory there is.
+const MaxPixels = 400_000_000
+
+// TooLarge reports whether decoding an image takes more memory than a page
+// ever should.
+func (i Info) TooLarge() bool {
+	return i.Width > 0 && i.Height > 0 && int64(i.Width) > MaxPixels/int64(i.Height)
+}
+
+// DetectPage is Detect for images from outside (a site, a file someone put
+// in the library), refusing ones too large to decode.
+func DetectPage(data []byte) (Info, error) {
+	info, err := Detect(data)
+	if err == nil && info.TooLarge() {
+		err = fmt.Errorf("%w: %d×%d", ErrTooLarge, info.Width, info.Height)
+	}
+	return info, err
+}
+
+// Decode decodes a picture of any format its caller registered, refusing
+// ones too large.
+func Decode(data []byte) (image.Image, error) {
+	if _, err := DetectPage(data); errors.Is(err, ErrTooLarge) {
+		return nil, err
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	return img, err
+}
 
 // Ext returns the file extension for a format.
 func Ext(format string) string {

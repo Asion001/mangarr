@@ -17,7 +17,7 @@ import (
 // router builds the API. Routes sit at the root, like Komga's.
 func (s *Service) router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, clientip.Middleware(s.deps.TrustedProxies), cors, middleware.StripSlashes, apitiming.Middleware, s.logRequests, middleware.Recoverer)
+	r.Use(middleware.RequestID, clientip.Middleware(s.deps.TrustedProxies), cors, limitBody, middleware.StripSlashes, apitiming.Middleware, s.logRequests, middleware.Recoverer)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) { writeError(w, r, http.StatusNotFound, "Not Found") })
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -154,6 +154,16 @@ func cors(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// maxBody is the largest request body read: apps send progress and filters.
+const maxBody = 1 << 20
+
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		next.ServeHTTP(w, r)
 	})
 }

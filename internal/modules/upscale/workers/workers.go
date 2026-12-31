@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/upscale"
@@ -300,7 +301,7 @@ func readZip(path string) ([]upscale.Image, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := io.ReadAll(rc)
+		b, err := cbz.ReadLimited(rc, f.Name)
 		rc.Close()
 		if err != nil {
 			return nil, err

@@ -90,6 +90,9 @@ type ReadingSession struct {
 	UpdatedAt     time.Time `bun:"updated_at,notnull" json:"updatedAt"`
 }
 
+// MaxReaderPrefs is the largest settings object kept.
+const MaxReaderPrefs = 8 << 10
+
 // ReaderPrefs are a user's web reader settings: defaults (SeriesID 0) or
 // for one series. Data is the UI's settings object.
 type ReaderPrefs struct {

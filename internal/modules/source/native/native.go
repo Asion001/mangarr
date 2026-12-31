@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/source"
+	"github.com/Asion001/mangarr/internal/netguard"
 	"github.com/Asion001/mangarr/internal/sources/sites"
 	"github.com/Asion001/mangarr/internal/sources/sourcekit"
 )
@@ -420,6 +422,14 @@ func (m *Module) Thumbnail(ctx context.Context, ref source.MangaRef) (io.ReadClo
 	return fetch(ctx, s, d.CoverURL, map[string]string{"Referer": strings.TrimRight(s.Info().BaseURL, "/") + "/"})
 }
 
+// imageClient fetches images from the addresses sites name, which are never
+// a machine's own (link-local, cloud metadata).
+var imageClient = func() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: netguard.RefuseLinkLocal}).DialContext
+	return &http.Client{Timeout: 5 * time.Minute, Transport: tr}
+}()
+
 // fetch gets an image from a site with the headers it expects.
 func fetch(ctx context.Context, s sourcekit.Site, url string, headers map[string]string) (io.ReadCloser, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -430,7 +440,7 @@ func fetch(ctx context.Context, s sourcekit.Site, url string, headers map[string
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := imageClient.Do(req)
 	if err != nil {
 		return nil, "", err
 	}

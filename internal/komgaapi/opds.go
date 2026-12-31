@@ -96,16 +96,12 @@ func pageBounds(r *http.Request, n int) (int, int) {
 		start = 0
 	}
 	if p, _ := strconv.Atoi(r.URL.Query().Get("_page")); p > 1 && r.URL.Query().Get("_start") == "" {
-		start = (p - 1) * limit
+		start = min(p-1, n) * limit
 	}
 	if start > n {
 		start = n
 	}
-	end := start + limit
-	if end > n {
-		end = n
-	}
-	return start, end
+	return start, start + min(limit, n-start)
 }
 
 func (h *opdsHandlers) libraries(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +125,7 @@ func (h *opdsHandlers) libraries(w http.ResponseWriter, r *http.Request) {
 		if err := h.s.deps.DB.NewSelect().Model(&folder).Where("id = ?", si.Series.RootFolderID).Scan(r.Context()); err != nil {
 			continue
 		}
-		name := libraryFrom(folder).Name
+		name := libraryFrom(r.Context(), folder).Name
 		entries = append(entries, atomEntry{Title: name, ID: fmt.Sprintf("urn:mangarr:library:%d", folder.ID), Updated: time.Now().UTC().Format(time.RFC3339), Links: []atomLink{link("subsection", fmt.Sprintf("/opds/libraries/%d", folder.ID), "application/atom+xml;profile=opds-catalog;kind=acquisition", name)}})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Title < entries[j].Title })

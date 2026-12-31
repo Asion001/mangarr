@@ -6,7 +6,6 @@
 package imageenc
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -387,8 +386,7 @@ func decodeFile(path string) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	return img, err
+	return imagecheck.Decode(data)
 }
 
 func writePNG(path string, img image.Image) error {

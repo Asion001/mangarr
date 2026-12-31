@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/progress"
 	"github.com/Asion001/mangarr/internal/upscaler"
 )
@@ -241,7 +242,7 @@ func unzip(data []byte) ([]upscaler.Image, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := io.ReadAll(rc)
+		b, err := cbz.ReadLimited(rc, f.Name)
 		rc.Close()
 		if err != nil {
 			return nil, err

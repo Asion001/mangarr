@@ -19,6 +19,10 @@ func buildID() string {
 	return version.Version + "+" + version.Build + "+" + version.Commit
 }
 
+// eventsPing is how often an idle event stream is kept open, and how soon
+// one ends after its account loses access.
+var eventsPing = 25 * time.Second
+
 // handleEvents streams bus events to the UI as Server-Sent Events.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
@@ -59,13 +63,18 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "event: hello\ndata: %s\n\n", b)
 	}
 	flusher.Flush()
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(eventsPing)
 	defer ping.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-ping.C:
+			// signed out, switched off or given other rights since the stream
+			// opened: it ends, and the page reconnects as who it is now
+			if now := s.app.Auth.Authenticate(r); now == nil || now.UserID != who.UserID || now.IsAdmin() != admin || now.Can(access.ActivityView) != watches {
+				return
+			}
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
 		case e := <-ch:

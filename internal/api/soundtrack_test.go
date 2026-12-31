@@ -208,6 +208,17 @@ func TestSpotifyConnect(t *testing.T) {
 	if loc := back("state=unknown&code=good-code"); loc.Query().Get("spotify_error") == "" {
 		t.Fatalf("an unknown state went back to %s", loc)
 	}
+	// someone else signed in here doesn't finish ann's sign-in
+	bossBrowser := *boss.c
+	bossBrowser.CheckRedirect = noFollow.CheckRedirect
+	resp, err := bossBrowser.Get(srv.URL + "/api/v1/me/spotify/callback?code=good-code&state=" + url.QueryEscape(q.Get("state")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "spotify_error=") {
+		t.Fatalf("another account's sign-in went back to %s", loc)
+	}
 	if loc := back("state=" + url.QueryEscape(q.Get("state")) + "&code=good-code"); loc.Path != "/read/7" || loc.Query().Get("spotify") != "connected" {
 		t.Fatalf("connected, back to %s", loc)
 	}

@@ -19,11 +19,26 @@ import (
 // old string vs new object forms of categories and sources) are accepted.
 
 func parseAidoku(data []byte) (*Backup, error) {
-	var root map[string]any
-	if _, err := plist.Unmarshal(data, &root); err != nil {
+	if err := checkPlist(data); err != nil {
+		return nil, fmt.Errorf("aidoku backup: %w", err)
+	}
+	root, err := unmarshalPlist(data)
+	if err != nil {
 		return nil, fmt.Errorf("aidoku backup: %w", err)
 	}
 	return aidokuFromTree(root)
+}
+
+// unmarshalPlist decodes a property list. The decoder panics on some broken
+// files instead of returning an error.
+func unmarshalPlist(data []byte) (root map[string]any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			root, err = nil, fmt.Errorf("broken property list: %v", r)
+		}
+	}()
+	_, err = plist.Unmarshal(data, &root)
+	return root, err
 }
 
 func parseAidokuJSON(data []byte) (*Backup, error) {

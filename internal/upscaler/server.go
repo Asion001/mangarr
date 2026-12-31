@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/imagescale"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
@@ -406,7 +407,7 @@ func writeInput(images []Image, in, outDir string, scale int) ([]string, int, er
 			}
 		default:
 			// normalize other formats (e.g. gif, avif) to png for the engines
-			decoded, _, err := image.Decode(bytes.NewReader(img.Data))
+			decoded, err := imagecheck.Decode(img.Data)
 			if err != nil {
 				return nil, 0, fmt.Errorf("%s: %w", name, err)
 			}
@@ -424,7 +425,7 @@ func writeInput(images []Image, in, outDir string, scale int) ([]string, int, er
 // scaleThin scales a page too thin for the engine by scale, the way the
 // engine would have sized it.
 func scaleThin(data []byte, out string, scale int) error {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := imagecheck.Decode(data)
 	if err != nil {
 		return err
 	}

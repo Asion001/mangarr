@@ -157,9 +157,13 @@ func (s *Server) registerMyMessenger() {
 			if in.Error != "" || in.Code == "" || in.State == "" {
 				return s.messengerBack("", errors.New("Discord didn't link the account")), nil
 			}
+			p, err := me(ctx)
+			if err != nil {
+				return s.messengerBack("", err), nil
+			}
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			if _, err := s.app.Messenger.LinkDiscord(ctx, in.State, in.Code, s.discordRedirectURL(ctx)); err != nil {
+			if _, err := s.app.Messenger.LinkDiscord(ctx, p.UserID, in.State, in.Code, s.discordRedirectURL(ctx)); err != nil {
 				s.app.Log.Info("discord link failed", "err", err)
 				return s.messengerBack("", err), nil
 			}

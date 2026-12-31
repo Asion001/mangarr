@@ -11,3 +11,11 @@ func SetLeaseWait(t *testing.T, d time.Duration) {
 	leaseWait = d
 	t.Cleanup(func() { leaseWait = old })
 }
+
+// SetEventsPing changes how often event streams check their account, and
+// returns how to change it back.
+func SetEventsPing(d time.Duration) func() {
+	old := eventsPing
+	eventsPing = d
+	return func() { eventsPing = old }
+}

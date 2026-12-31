@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Asion001/mangarr/internal/auth"
 	"github.com/Asion001/mangarr/internal/dbtest"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/readstate"
@@ -370,5 +371,30 @@ func TestKomgaAPICatalog(t *testing.T) {
 			f.get(t, "/api/v1/history", &raw)
 			requireKeys(t, "history", raw, pageKeys...)
 		})
+	}
+}
+
+// TestKomgaAPIHidesServerPaths: only people who manage the library see where
+// it is on the server.
+func TestKomgaAPIHidesServerPaths(t *testing.T) {
+	f := newKomgaFixture(t, dbtest.DSNs(t)["sqlite"])
+	if _, err := f.e.App.Auth.CreateUser(f.e.Ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
+		t.Fatal(err)
+	}
+	ann, err := f.e.App.Auth.CreateUser(f.e.Ctx, auth.NewUser{Username: "ann", Password: "ann-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.key, _, err = f.e.App.Komga.CreateKey(f.e.Ctx, ann.ID, "test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var libs []map[string]any
+	f.get(t, "/api/v1/libraries", &libs)
+	var series, book map[string]any
+	f.get(t, "/api/v1/series/"+sid(f.ser.ID), &series)
+	f.get(t, "/api/v1/books/"+sid(f.chs[0].ID), &book)
+	if len(libs) != 1 || strings.Contains(libs[0]["root"].(string), "/") || series["url"] != "Blue Period" || book["url"] != "Blue Period Ch.1.cbz" {
+		t.Fatalf("paths: %v, %v, %v", libs, series["url"], book["url"])
 	}
 }

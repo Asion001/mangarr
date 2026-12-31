@@ -183,3 +183,29 @@ func TestSetupIgnoresProgressOnlyAccounts(t *testing.T) {
 		t.Fatal("still needs setup")
 	}
 }
+
+// TestUnknownRightsAreRefused: a group that can't be loaded holds the limits
+// on what its members see, so they aren't let in without them.
+func TestUnknownRightsAreRefused(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.SQLite(t)
+	st := settings.NewStore(d)
+	if _, err := st.EnsureSecrets(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s := auth.NewService(d, st, false)
+	if _, err := s.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
+		t.Fatal(err)
+	}
+	_, c, err := s.Login(ctx, "boss", "boss-pass-1", access.Client{IP: "10.0.0.2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, "ALTER TABLE groups RENAME TO groups_gone"); err != nil {
+		t.Fatal(err)
+	}
+	s.Invalidate()
+	if p := s.Authenticate(request(c)); p != nil {
+		t.Fatalf("let in as %+v", p)
+	}
+}

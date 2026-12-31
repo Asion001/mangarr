@@ -225,7 +225,7 @@ func (s *Service) account(ctx context.Context, cfg settings.SSO, subject string,
 	case err == nil:
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
-	case cfg.LinkByUsername && s.DB.NewSelect().Model(&u).Where("LOWER(username) = LOWER(?) AND oidc_subject = ''", username).Scan(ctx) == nil:
+	case cfg.LinkByUsername && linkable(cfg, claims) && s.DB.NewSelect().Model(&u).Where("LOWER(username) = LOWER(?) AND oidc_subject = ''", username).Scan(ctx) == nil:
 		if _, err := s.DB.NewUpdate().Model(&u).Set("oidc_subject = ?", subject).WherePK().Exec(ctx); err != nil {
 			return nil, err
 		}
@@ -316,6 +316,30 @@ func (s *Service) freeUsername(ctx context.Context, name string) string {
 var usernameJunk = regexp.MustCompile(`[\s:/]+`)
 
 // cleanUsername makes a claim a valid username (an email keeps its local part).
+// linkable reports whether the provider's name for someone may match an
+// account that is already here: only the claim the administrator chose, not
+// one it falls back to for naming a new account, and not an address the
+// provider hasn't verified (its owner could have typed any).
+func linkable(cfg settings.SSO, claims map[string]any) bool {
+	claim := cfg.UsernameClaim
+	if claim == "" {
+		claim = "preferred_username"
+	}
+	name := firstString(claims, claim)
+	if name == "" {
+		return false
+	}
+	if strings.Contains(name, "@") {
+		switch v := claims["email_verified"].(type) {
+		case bool:
+			return v
+		case string:
+			return !strings.EqualFold(v, "false")
+		}
+	}
+	return true
+}
+
 func cleanUsername(s string) string {
 	if at := strings.IndexByte(s, '@'); at > 0 {
 		s = s[:at]

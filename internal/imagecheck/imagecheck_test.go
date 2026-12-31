@@ -2,6 +2,9 @@ package imagecheck
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -92,5 +95,35 @@ func TestTruncated(t *testing.T) {
 		if _, err := Detect(c.data[:len(c.data)*3/4]); err != nil && c.format == "jpeg" {
 			t.Errorf("a cut jpeg's header still reads: %v", err)
 		}
+	}
+}
+
+// TestBrokenJXL: a container box that claims more than the file holds, up
+// to the largest size there is, is read as far as it goes.
+func TestBrokenJXL(t *testing.T) {
+	for _, size := range []uint64{0, 3, 20, 1 << 40, 1 << 63, 1<<64 - 1, 1<<63 - 17} {
+		data := []byte{0, 0, 0, 0x0C, 'J', 'X', 'L', ' ', 0x0D, 0x0A, 0x87, 0x0A, 0, 0, 0, 1, 'j', 'x', 'l', 'c'}
+		data = binary.BigEndian.AppendUint64(data, size)
+		data = append(data, 0xFF, 0x0A, 1, 2, 3, 4)
+		if _, err := Detect(data); err != nil {
+			t.Errorf("size %d: %v", size, err)
+		}
+	}
+}
+
+// TestTooLarge: a small file that claims an enormous image isn't a page.
+func TestTooLarge(t *testing.T) {
+	data := encode(t, "png", 40, 60)
+	binary.BigEndian.PutUint32(data[16:], 60000)
+	binary.BigEndian.PutUint32(data[20:], 60000)
+	binary.BigEndian.PutUint32(data[29:], crc32.ChecksumIEEE(data[12:29]))
+	if _, err := DetectPage(data); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a 3600 megapixel page: %v", err)
+	}
+	if _, err := DetectPage(encode(t, "png", 40, 60)); err != nil {
+		t.Fatal(err)
+	}
+	if (Info{Width: 1600, Height: 65535}).TooLarge() {
+		t.Error("a tall strip is refused")
 	}
 }

@@ -1,7 +1,6 @@
 package moodscore
 
 import (
-	"bytes"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,6 +11,8 @@ import (
 	_ "github.com/gen2brain/avif"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+
+	"github.com/Asion001/mangarr/internal/imagecheck"
 )
 
 // side is the model's image size.
@@ -32,7 +33,7 @@ const maxCrops = 3
 // long side, each resized to side×side and normalised as CLIP expects
 // (channels first). It returns them one after another.
 func Crops(data []byte) ([][]float32, error) {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := imagecheck.Decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("decoding the page: %w", err)
 	}

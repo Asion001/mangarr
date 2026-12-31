@@ -174,7 +174,11 @@ func (s *Server) registerAuth() {
 			if p.Kind != access.KindUser {
 				return nil, huma.Error400BadRequest("log in as a user to change the password")
 			}
-			if _, err := s.app.Auth.Verify(ctx, p.Username, in.Body.Current); err != nil {
+			if _, err := s.app.Auth.VerifyLimited(ctx, p.Username, in.Body.Current, access.ClientFrom(ctx)); err != nil {
+				var locked *auth.LockedError
+				if errors.As(err, &locked) {
+					return nil, huma.Error429TooManyRequests(err.Error())
+				}
 				return nil, huma.Error400BadRequest("the current password is wrong")
 			}
 			return nil, toHTTPError(s.app.Auth.SetPassword(ctx, p.UserID, in.Body.Password, p.SessionID))

@@ -69,6 +69,8 @@ func paginate[T any](all []T, p pageReq) pageDTO[T] {
 	if p.Unpaged {
 		size, number = max(total, 20), 0
 	} else {
+		// (a page far past the end would overflow number*size)
+		number = min(number, total/size+1)
 		start := min(number*size, total)
 		content = all[start:min(start+size, total)]
 	}

@@ -200,6 +200,9 @@ func (h *crosspointHandlers) list(w http.ResponseWriter, r *http.Request) {
 
 // pageOf is the 1-based page of list.
 func pageOf[T any](list []T, page, limit int) []T {
+	if page < 1 || limit < 1 || page-1 > len(list)/limit {
+		return nil
+	}
 	start := (page - 1) * limit
 	if start >= len(list) {
 		return nil

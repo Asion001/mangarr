@@ -93,8 +93,8 @@ func (a *App) ReaderCORS(ctx context.Context, origin, path string) bool {
 	if origin == "" {
 		origin = own
 	}
-	if origin == "" {
-		return false
+	if origin == "" || originOf(origin) != origin {
+		return false // not an origin a browser would send
 	}
 	allowed := true
 	for _, s3 := range buckets {

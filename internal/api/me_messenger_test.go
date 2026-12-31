@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
+	"github.com/Asion001/mangarr/internal/auth"
 	"github.com/Asion001/mangarr/internal/messenger"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/settings"
@@ -74,7 +74,7 @@ func TestDiscordLinking(t *testing.T) {
 	messenger.DiscordAPI = dc.URL
 	defer func() { messenger.DiscordAPI = old }()
 
-	srv, a := newServer(t, true)
+	srv, a := newServer(t, false)
 	ctx := context.Background()
 	g, _ := a.Settings.General(ctx)
 	g.PublicURL = "https://manga.example.com"
@@ -84,15 +84,16 @@ func TestDiscordLinking(t *testing.T) {
 	if err := a.Settings.Set(ctx, settings.KeyMessenger, m); err != nil {
 		t.Fatal(err)
 	}
-	u := model.User{Username: "reader", CreatedAt: time.Now().UTC()}
-	if _, err := a.DB.NewInsert().Model(&u).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
-	state, _, err := a.Messenger.NewLinkToken(ctx, u.ID, model.MessengerDiscord)
+	u, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "reader", Password: "reader-pass-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	other, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "other", Password: "other-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noFollow := login(t, srv.URL, "reader", "reader-pass-1")
+	noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	get := func(q string) string {
 		resp, err := noFollow.Get(srv.URL + "/api/v1/me/messenger/discord/callback?" + q)
 		if err != nil {
@@ -103,6 +104,21 @@ func TestDiscordLinking(t *testing.T) {
 			t.Fatalf("callback %s: %d", q, resp.StatusCode)
 		}
 		return resp.Header.Get("Location")
+	}
+	// a link someone else started would give them this reader's account
+	theirs, _, err := a.Messenger.NewLinkToken(ctx, other.ID, model.MessengerDiscord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := get("code=code-1&state=" + theirs); !strings.Contains(loc, "messenger_error=") {
+		t.Fatalf("another account's link went to %s", loc)
+	}
+	if links, _ := a.Messenger.Links(ctx, other.ID); len(links) != 0 {
+		t.Fatalf("linked to the account that sent the link: %+v", links)
+	}
+	state, _, err := a.Messenger.NewLinkToken(ctx, u.ID, model.MessengerDiscord)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if loc := get("code=wrong&state=" + state); !strings.Contains(loc, "messenger_error=") {
 		t.Fatalf("bad code went to %s", loc)

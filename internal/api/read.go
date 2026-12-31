@@ -499,7 +499,7 @@ func (s *Server) registerRead() {
 			var data []byte
 			if in.Body.Data != nil {
 				var err error
-				if data, err = json.Marshal(in.Body.Data); err != nil || len(data) > 8<<10 {
+				if data, err = json.Marshal(in.Body.Data); err != nil || len(data) > model.MaxReaderPrefs {
 					return nil, huma.Error400BadRequest("settings too large")
 				}
 			}

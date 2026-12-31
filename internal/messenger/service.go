@@ -446,7 +446,18 @@ func (s *Service) deliverDiscord(ctx context.Context, link model.MessengerLink, 
 }
 
 // LinkDiscord finishes the Discord sign-in: state is the link token.
-func (s *Service) LinkDiscord(ctx context.Context, state, code, redirectURI string) (int64, error) {
+//
+// userID is who is signed in: only the link they started themselves counts,
+// so nobody can be led into linking their Discord to someone else's account.
+func (s *Service) LinkDiscord(ctx context.Context, userID int64, state, code, redirectURI string) (int64, error) {
+	started, err := s.DB.NewSelect().Model((*model.MessengerLinkToken)(nil)).
+		Where("token_hash = ? AND kind = ? AND user_id = ?", hashToken(state), model.MessengerDiscord, userID).Exists(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !started {
+		return 0, ErrLinkExpired
+	}
 	m, err := s.Settings.Messenger(ctx)
 	if err != nil {
 		return 0, err

@@ -164,7 +164,7 @@ func (m *Manager) fetchPage(ctx context.Context, mod source.Module, p source.Pag
 			lastErr = err
 			continue
 		}
-		info, err := imagecheck.Detect(data)
+		info, err := imagecheck.DetectPage(data)
 		if err != nil {
 			lastErr = err
 			continue

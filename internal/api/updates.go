@@ -108,7 +108,7 @@ func (s *Server) registerUpdates() {
 		func(ctx context.Context, in *struct {
 			Days     int    `query:"days" default:"30" minimum:"1" maximum:"365"`
 			Kind     string `query:"kind" enum:",all,chapter,series"`
-			Page     int    `query:"page" default:"1" minimum:"1"`
+			Page     int    `query:"page" default:"1" minimum:"1" maximum:"100000"`
 			PageSize int    `query:"pageSize" default:"100" minimum:"1" maximum:"500"`
 			Cursor   string `query:"cursor"`
 			Unseen   bool   `query:"unseen" doc:"Only updates you haven't seen"`
@@ -349,7 +349,7 @@ func (s *Server) listUpdates(ctx context.Context, viewer *access.Principal, f up
 		start = (page - 1) * pageSize
 		queryLimit = start + pageSize + 1
 	}
-	rows := make([]updateFeedRow, 0, queryLimit*2)
+	rows := []updateFeedRow{}
 	total := 0
 	if kind != "series" {
 		var chapterRows []updateFeedRow

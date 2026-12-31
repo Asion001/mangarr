@@ -200,7 +200,7 @@ func Read(path string) (pages []Page, comicInfo []byte, err error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		data, err := io.ReadAll(rc)
+		data, err := ReadLimited(rc, f.Name)
 		_ = rc.Close()
 		if err != nil {
 			return nil, nil, err
@@ -280,7 +280,20 @@ func ReadEntry(path, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer rc.Close()
-	return io.ReadAll(io.LimitReader(rc, 128<<20))
+	return ReadLimited(rc, name)
+}
+
+// maxEntry is the largest file read out of an archive: a small one can
+// unpack to far more than there is memory for.
+const maxEntry = 128 << 20
+
+// ReadLimited reads a file of an archive, refusing one too large.
+func ReadLimited(r io.Reader, name string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxEntry+1))
+	if err == nil && len(data) > maxEntry {
+		return nil, fmt.Errorf("%s is larger than %d MB", name, maxEntry>>20)
+	}
+	return data, err
 }
 
 // OpenEntry opens one file of a CBZ for reading and reports its size, so a

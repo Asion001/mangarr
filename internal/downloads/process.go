@@ -227,7 +227,7 @@ func (m *Manager) extractExisting(jc *jobCtx, workDir string) ([]PageFile, error
 	}
 	out := make([]PageFile, 0, len(pages))
 	for i, p := range pages {
-		info, err := imagecheck.Detect(p.Data)
+		info, err := imagecheck.DetectPage(p.Data)
 		if err != nil {
 			return nil, permanent(fmt.Errorf("existing page %s: %w", p.Name, err))
 		}

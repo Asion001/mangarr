@@ -371,6 +371,11 @@ func (s *Server) registerSoundtracks() {
 				}
 				return s.spotifyBack(back, errors.New(msg)), nil
 			}
+			// the browser may be signed out here (an installed app opens Spotify
+			// in another one), but a link someone else started isn't followed
+			if p := access.From(ctx); p != nil && p.Kind == access.KindUser && p.UserID != s.app.Spotify.StartedBy(in.State) {
+				return s.spotifyBack(back, soundtrack.ErrBadState), nil
+			}
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			if _, err := s.app.Spotify.Finish(ctx, in.State, in.Code); err != nil {

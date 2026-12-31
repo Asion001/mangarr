@@ -55,10 +55,12 @@ RUN case "$TARGETARCH" in amd64) ldso=/lib64/ld-linux-x86-64.so.2 ;; arm64) ldso
 # Build the app statically into avifenc and use Debian's codec libraries at runtime.
 FROM debian:trixie-slim AS avif
 ARG LIBAVIF_VERSION=1.4.2
+ARG LIBAVIF_SHA256=2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates cmake curl git ninja-build pkg-config \
       libaom-dev libjpeg62-turbo-dev libpng-dev libyuv-dev \
     && curl -fsSL "https://github.com/AOMediaCodec/libavif/archive/refs/tags/v${LIBAVIF_VERSION}.tar.gz" -o /tmp/libavif.tar.gz \
+    && echo "${LIBAVIF_SHA256}  /tmp/libavif.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/libavif.tar.gz -C /tmp \
     && cmake -S "/tmp/libavif-${LIBAVIF_VERSION}" -B /tmp/libavif-build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=ON \
@@ -84,19 +86,25 @@ RUN set -eux; apt-get update && apt-get install -y --no-install-recommends ca-ce
 FROM debian:trixie-slim AS tools
 ARG TARGETARCH
 ARG WAIFU2X_VERSION=20250915
+ARG WAIFU2X_SHA256=848e0fba55657d34da90b775b8139e9806dc754798b029f95e106ba8850a731f
 ARG REALCUGAN_VERSION=20220728
+ARG REALCUGAN_SHA256=d745174bd04c0232c89d935b74799311008fda06bea4195f61be5f0f3cc087cb
 ARG REALESRGAN_RELEASE=v0.2.5.0
 ARG REALESRGAN_VERSION=20220424
+ARG REALESRGAN_SHA256=e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96
 COPY scripts/fetch-opencomic.sh /usr/local/bin/
 RUN set -eux; mkdir -p /opt/upscalers; \
     if [ "$TARGETARCH" != "amd64" ]; then echo "no ncnn upscalers for $TARGETARCH"; exit 0; fi; \
     apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip; \
     cd /tmp; \
     curl -fsSL -o w.zip "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/${WAIFU2X_VERSION}/waifu2x-ncnn-vulkan-${WAIFU2X_VERSION}-linux.zip"; \
+    echo "${WAIFU2X_SHA256}  w.zip" | sha256sum -c -; \
     unzip -q w.zip -d w; mv w/*/ /opt/upscalers/waifu2x; \
     curl -fsSL -o c.zip "https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/${REALCUGAN_VERSION}/realcugan-ncnn-vulkan-${REALCUGAN_VERSION}-ubuntu.zip"; \
+    echo "${REALCUGAN_SHA256}  c.zip" | sha256sum -c -; \
     unzip -q c.zip -d c; mv c/*/ /opt/upscalers/realcugan; \
     curl -fsSL -o r.zip "https://github.com/xinntao/Real-ESRGAN/releases/download/${REALESRGAN_RELEASE}/realesrgan-ncnn-vulkan-${REALESRGAN_VERSION}-ubuntu.zip"; \
+    echo "${REALESRGAN_SHA256}  r.zip" | sha256sum -c -; \
     mkdir -p /opt/upscalers/realesrgan; unzip -q r.zip -d /opt/upscalers/realesrgan; \
     chmod +x /opt/upscalers/*/*-ncnn-vulkan; \
     fetch-opencomic.sh linux /opt/upscalers/opencomic; \

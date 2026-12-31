@@ -181,7 +181,7 @@ func (m *Manager) WorkDir(jobID int64) string { return m.workDir(jobID) }
 // AcceptPage stores one page a worker fetched, exactly where a page
 // fetched here would go, so importing needs no special case.
 func (m *Manager) AcceptPage(ctx context.Context, jobID int64, index int, data []byte) (PageFile, error) {
-	info, err := imagecheck.Detect(data)
+	info, err := imagecheck.DetectPage(data)
 	if err != nil {
 		return PageFile{}, err
 	}
@@ -342,7 +342,7 @@ func collectPages(dir string) ([]PageFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		info, err := imagecheck.Detect(data)
+		info, err := imagecheck.DetectPage(data)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", e.Name(), err)
 		}

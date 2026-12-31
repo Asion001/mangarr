@@ -77,8 +77,8 @@ func TestWebRedirects(t *testing.T) {
 
 func TestWebRedirectIDsMatchKomgaDTOs(t *testing.T) {
 	ser := &model.Series{ID: 123, Title: "Cloud Orchard", RootFolderID: 7}
-	series := toSeries(reading.SeriesInfo{Series: *ser})
-	book := toBook(reading.BookInfo{Chapter: model.Chapter{ID: 456, SeriesID: ser.ID}}, ser, "", 0)
+	series := toSeries(t.Context(), reading.SeriesInfo{Series: *ser})
+	book := toBook(t.Context(), reading.BookInfo{Chapter: model.Chapter{ID: 456, SeriesID: ser.ID}}, ser, "", 0)
 	if series.ID != "123" || book.ID != "456" || book.SeriesID != series.ID {
 		t.Fatalf("Komga IDs must match mangarr series/chapter IDs: series=%s, book=%s, book series=%s", series.ID, book.ID, book.SeriesID)
 	}

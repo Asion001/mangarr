@@ -52,7 +52,7 @@ func (h *seriesHandlers) respond(w http.ResponseWriter, r *http.Request, f serie
 	pg := paginate(matched, p)
 	out := pageDTO[seriesDTO]{Content: make([]seriesDTO, 0, len(pg.Content))}
 	for _, si := range pg.Content {
-		out.Content = append(out.Content, toSeries(si))
+		out.Content = append(out.Content, toSeries(r.Context(), si))
 	}
 	copyPage(&out, pg)
 	writeJSON(w, http.StatusOK, out)
@@ -113,7 +113,7 @@ func (h *seriesHandlers) get(w http.ResponseWriter, r *http.Request) {
 		notFoundOr500(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toSeries(*si))
+	writeJSON(w, http.StatusOK, toSeries(r.Context(), *si))
 }
 
 func notFoundOr500(w http.ResponseWriter, r *http.Request, err error) {

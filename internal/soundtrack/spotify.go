@@ -162,6 +162,13 @@ func (s *Spotify) ReturnTo(state string) string {
 	return s.pending[state].returnTo
 }
 
+// StartedBy is the reader a sign-in is for (0 for an unknown state).
+func (s *Spotify) StartedBy(state string) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pending[state].userID
+}
+
 type tokenAnswer struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`

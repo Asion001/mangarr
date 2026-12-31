@@ -747,7 +747,7 @@ func importHistory(ctx context.Context, tx bun.Tx, userID, seriesID int64, chapt
 }
 
 func saveReaderPrefs(ctx context.Context, tx bun.Tx, userID, seriesID int64, data json.RawMessage, now time.Time) error {
-	if !json.Valid(data) || !strings.HasPrefix(strings.TrimSpace(string(data)), "{") {
+	if len(data) > model.MaxReaderPrefs || !json.Valid(data) || !strings.HasPrefix(strings.TrimSpace(string(data)), "{") {
 		return nil
 	}
 	_, err := tx.NewInsert().Model(&model.ReaderPrefs{UserID: userID, SeriesID: seriesID, Data: string(data), UpdatedAt: now}).

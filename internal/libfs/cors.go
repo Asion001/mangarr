@@ -125,6 +125,10 @@ type corsAnswer struct {
 	at time.Time
 }
 
+// maxCORSOrigins bounds the origins asked about in one corsTTL: readers name
+// theirs, and a server has a handful of addresses.
+const maxCORSOrigins = 64
+
 // corsTTL is how long a CORS check's answer is kept.
 const corsTTL = 10 * time.Minute
 
@@ -140,7 +144,16 @@ func (s *S3) CORSAllows(ctx context.Context, origin string) bool {
 		s.corsMu.Unlock()
 		return a.ok
 	}
+	for o, a := range s.cors {
+		if time.Since(a.at) >= corsTTL {
+			delete(s.cors, o)
+		}
+	}
+	full := len(s.cors) >= maxCORSOrigins
 	s.corsMu.Unlock()
+	if full {
+		return false // the pages come through the server
+	}
 	ok := s.preflight(ctx, origin)
 	s.corsMu.Lock()
 	if s.cors == nil {

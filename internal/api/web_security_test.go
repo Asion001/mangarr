@@ -93,3 +93,70 @@ func TestLoginLimitIgnoresForgedAddresses(t *testing.T) {
 		t.Fatalf("still answering %d after 40 failures", last)
 	}
 }
+
+// TestCrossSiteWithoutLogins: with logins switched off every request is an
+// administrator's, so other sites' pages have to be kept out all the same.
+func TestCrossSiteWithoutLogins(t *testing.T) {
+	srv, _ := newServer(t, true)
+	post := func(header, value string) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/command", strings.NewReader(`{"name":"DiskScan"}`))
+		req.Header.Set("Content-Type", "application/json")
+		if header != "" {
+			req.Header.Set(header, value)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post("Origin", "https://other.example"); code != http.StatusForbidden {
+		t.Errorf("another origin: %d", code)
+	}
+	if code := post("Sec-Fetch-Site", "cross-site"); code != http.StatusForbidden {
+		t.Errorf("another site: %d", code)
+	}
+	for _, own := range [][2]string{{"", ""}, {"Origin", srv.URL}, {"Sec-Fetch-Site", "same-origin"}} {
+		if code := post(own[0], own[1]); code == http.StatusForbidden {
+			t.Errorf("%v was refused", own)
+		}
+	}
+}
+
+// TestPasswordChangeIsLimited: guessing the current password locks like
+// guessing it at the sign-in page.
+func TestPasswordChangeIsLimited(t *testing.T) {
+	srv, _ := newServer(t, false)
+	c := session(t, srv.URL)
+	code := 0
+	for range 12 {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/password", strings.NewReader(`{"current":"guess","password":"new-pass-1"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(c)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		code = resp.StatusCode
+	}
+	if code != http.StatusTooManyRequests {
+		t.Errorf("the 12th guess: %d", code)
+	}
+}
+
+// TestHugePages: page numbers far past the end are refused or empty.
+func TestHugePages(t *testing.T) {
+	srv, _ := newServer(t, true)
+	for _, path := range []string{"/api/v1/updates?page=9000000000000000000&pageSize=500", "/api/v1/updates?page=100000&pageSize=500"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode >= 500 {
+			t.Errorf("%s: %d", path, resp.StatusCode)
+		}
+	}
+}

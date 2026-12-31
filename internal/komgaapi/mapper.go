@@ -1,6 +1,7 @@
 package komgaapi
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -85,7 +86,7 @@ func seriesAuthors(md model.SeriesMetadata) []authorDTO {
 	return out
 }
 
-func toSeries(si reading.SeriesInfo) seriesDTO {
+func toSeries(ctx context.Context, si reading.SeriesInfo) seriesDTO {
 	ser := si.Series
 	md := ser.Metadata
 	created, modified := komgaTime(ser.AddedAt), komgaTime(si.LastModified())
@@ -106,7 +107,7 @@ func toSeries(si reading.SeriesInfo) seriesDTO {
 		m.AlternateTitles = append(m.AlternateTitles, alternateTitleDTO{Label: "", Title: t})
 	}
 	return seriesDTO{
-		ID: id(ser.ID), LibraryID: id(ser.RootFolderID), Name: ser.Title, URL: si.Dir, Created: created, LastModified: modified,
+		ID: id(ser.ID), LibraryID: id(ser.RootFolderID), Name: ser.Title, URL: serverPath(ctx, si.Dir), Created: created, LastModified: modified,
 		FileLastModified: modified, BooksCount: si.Books, BooksReadCount: si.Read, BooksUnreadCount: si.Unread(),
 		BooksInProgressCount: si.InProgress, Metadata: m,
 		BooksMetadata: booksMetadataDTO{Authors: seriesAuthors(md), Tags: []string{}, ReleaseDate: day(si.FirstRelease),
@@ -137,7 +138,7 @@ func chapterTitle(ch model.Chapter) string {
 }
 
 // toBook maps a chapter. pages is the known page count (0 = unknown yet).
-func toBook(b reading.BookInfo, ser *model.Series, seriesDir string, pages int) bookDTO {
+func toBook(ctx context.Context, b reading.BookInfo, ser *model.Series, seriesDir string, pages int) bookDTO {
 	ch := b.Chapter
 	created, modified := ch.FirstSeenAt, ch.UpdatedAt
 	title := chapterTitle(ch)
@@ -148,7 +149,7 @@ func toBook(b reading.BookInfo, ser *model.Series, seriesDir string, pages int) 
 	out := bookDTO{
 		ID: id(ch.ID), SeriesID: id(ch.SeriesID), SeriesTitle: ser.Title, LibraryID: id(ser.RootFolderID), Name: title,
 		Number: float64(b.Index), Created: komgaTime(created), LastModified: komgaTime(modified), FileLastModified: komgaTime(modified),
-		Size: "not downloaded", URL: filepath.Join(seriesDir, title),
+		Size: "not downloaded", URL: serverPath(ctx, filepath.Join(seriesDir, title)),
 		Media: mediaDTO{Status: "READY", MediaType: "application/zip", MediaProfile: "DIVINA", PagesCount: pages},
 		Metadata: bookMetadataDTO{Title: title, Summary: "", Number: ch.NumberKey, NumberSort: ch.NumberSort, ReleaseDate: day(release),
 			Authors: []authorDTO{}, Tags: []string{}, Links: []webLinkDTO{}, Created: komgaTime(created), LastModified: komgaTime(modified)},
@@ -163,7 +164,7 @@ func toBook(b reading.BookInfo, ser *model.Series, seriesDir string, pages int) 
 			out.LastModified = komgaTime(b.File.ImportedAt)
 		}
 		if b.Path != "" {
-			out.URL = b.Path // ends in .cbz: KMReader downloads it through /file
+			out.URL = serverPath(ctx, b.Path) // ends in .cbz: KMReader downloads it through /file
 		}
 		if out.Media.PagesCount == 0 {
 			out.Media.PagesCount = b.File.PageCount

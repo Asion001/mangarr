@@ -235,7 +235,7 @@ func (h *catalogHandlers) readListBooks(w http.ResponseWriter, r *http.Request) 
 	}
 	dtos := make([]bookDTO, 0, len(next))
 	for _, n := range next {
-		dtos = append(dtos, toBook(n.Book, &n.Series.Series, n.Series.Dir, h.s.pageCount(n.Book)))
+		dtos = append(dtos, toBook(r.Context(), n.Book, &n.Series.Series, n.Series.Dir, h.s.pageCount(n.Book)))
 	}
 	writeJSON(w, http.StatusOK, paginate(dtos, parsePage(r, 20)))
 }

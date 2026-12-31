@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -311,5 +312,18 @@ func TestCORSReal(t *testing.T) {
 	}
 	if !s3.CORSAllows(ctx, origin) {
 		t.Log("the service took the rule but its preflight doesn't allow the origin")
+	}
+}
+
+// TestCORSManyOrigins: readers name their origin, so asking about new ones
+// has an end.
+func TestCORSManyOrigins(t *testing.T) {
+	srv, s3 := libfstest.Use(t)
+	ctx := context.Background()
+	for i := range 200 {
+		s3.CORSAllows(ctx, fmt.Sprintf("https://%d.example.com", i))
+	}
+	if n := srv.Requests("OPTIONS"); n > 100 {
+		t.Fatalf("%d preflights", n)
 	}
 }

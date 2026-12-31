@@ -277,6 +277,44 @@ func TestSSO(t *testing.T) {
 	}
 }
 
+// TestSSOLinksOnlyVerifiedNames: an account that is already here is only
+// handed to a provider's name the administrator trusts.
+func TestSSOLinksOnlyVerifiedNames(t *testing.T) {
+	srv, a := newServer(t, false)
+	ctx := context.Background()
+	idp := newFakeIDP(t)
+	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Username: "boss", Password: "boss-pass-1"}); err != nil {
+		t.Fatal(err)
+	}
+	g, _ := a.Settings.General(ctx)
+	g.PublicURL = srv.URL
+	if err := a.Settings.Set(ctx, settings.KeyGeneral, g); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.DefaultSSO()
+	cfg.Enabled, cfg.Issuer, cfg.ClientID, cfg.ClientSecret, cfg.LinkByUsername = true, idp.URL, "mangarr", "shh", true
+	try := func(claim, subject, username string) bool {
+		t.Helper()
+		cfg.UsernameClaim = claim
+		if err := a.Settings.Set(ctx, settings.KeySSO, cfg); err != nil {
+			t.Fatal(err)
+		}
+		idp.as(subject, username, "Someone")
+		_, landed := signIn(t, srv.URL, "")
+		return landed.Path == "/"
+	}
+	// the chosen claim is missing: the fallback names new accounts only
+	if try("nick", "sub-1", "boss") {
+		t.Error("linked by a claim nobody chose")
+	}
+	if !try("preferred_username", "sub-2", "boss") {
+		t.Error("the chosen claim didn't link")
+	}
+	if u := findUser(t, a.DB, "boss"); u.OIDCSubject != "sub-2" {
+		t.Errorf("linked to %q", u.OIDCSubject)
+	}
+}
+
 // findUser loads a user by name.
 func findUser(t *testing.T, db *db.DB, name string) model.User {
 	t.Helper()

@@ -44,6 +44,9 @@ type Service struct {
 
 	mu    sync.Mutex
 	cache map[string]cached // session id -> principal
+	// dropped counts Invalidate calls: a principal loaded before one isn't
+	// cached after it.
+	dropped int
 
 	// workers caches worker keys (see workers.go).
 	workers workers
@@ -72,6 +75,7 @@ func (s *Service) Disabled() bool { return s.disabled }
 func (s *Service) Invalidate() {
 	s.mu.Lock()
 	s.cache = map[string]cached{}
+	s.dropped++
 	s.mu.Unlock()
 }
 
@@ -233,20 +237,29 @@ func (s *Service) Verify(ctx context.Context, username, password string) (*model
 	return &u, nil
 }
 
-// Login checks credentials with the failed-login limit and starts a session.
-func (s *Service) Login(ctx context.Context, username, password string, c access.Client) (*model.User, *http.Cookie, error) {
+// VerifyLimited is Verify with the failed-login limit.
+func (s *Service) VerifyLimited(ctx context.Context, username, password string, c access.Client) (*model.User, error) {
 	keys := LoginKeys(c.IP, username)
 	if until, locked := s.Limiter.Locked(keys...); locked {
-		return nil, nil, &LockedError{Until: until}
+		return nil, &LockedError{Until: until}
 	}
 	u, err := s.Verify(ctx, username, password)
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			s.Limiter.Fail(keys...)
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	s.Limiter.Reset(keys[0])
+	return u, nil
+}
+
+// Login checks credentials with the failed-login limit and starts a session.
+func (s *Service) Login(ctx context.Context, username, password string, c access.Client) (*model.User, *http.Cookie, error) {
+	u, err := s.VerifyLimited(ctx, username, password, c)
+	if err != nil {
+		return nil, nil, err
+	}
 	cookie, err := s.StartSession(ctx, u.ID, c)
 	return u, cookie, err
 }
@@ -288,6 +301,7 @@ func (s *Service) EndSession(ctx context.Context, id string) error {
 	_, err := s.db.NewDelete().Model((*model.Session)(nil)).Where("id = ?", id).Exec(ctx)
 	s.mu.Lock()
 	delete(s.cache, id)
+	s.dropped++
 	s.mu.Unlock()
 	return err
 }
@@ -352,12 +366,15 @@ func (s *Service) sessionPrincipal(ctx context.Context, id string) *access.Princ
 	now := time.Now()
 	s.mu.Lock()
 	e, ok := s.cache[id]
+	dropped := s.dropped
 	s.mu.Unlock()
 	if ok && now.Sub(e.loaded) < cacheTTL {
 		if now.Sub(e.lastSeen) > time.Minute {
 			e.lastSeen = now
 			s.mu.Lock()
-			s.cache[id] = e
+			if s.dropped == dropped {
+				s.cache[id] = e
+			}
 			s.mu.Unlock()
 			go func() {
 				_, _ = s.db.NewUpdate().Model((*model.Session)(nil)).Set("last_seen_at = ?", now.UTC()).Where("id = ?", id).Exec(context.Background())
@@ -376,7 +393,9 @@ func (s *Service) sessionPrincipal(ctx context.Context, id string) *access.Princ
 	p.SessionID = id
 	_, _ = s.db.NewUpdate().Model((*model.Session)(nil)).Set("last_seen_at = ?", now.UTC()).Where("id = ?", id).Exec(ctx)
 	s.mu.Lock()
-	s.cache[id] = cached{p: p, loaded: now, lastSeen: now}
+	if s.dropped == dropped {
+		s.cache[id] = cached{p: p, loaded: now, lastSeen: now}
+	}
 	s.mu.Unlock()
 	return p
 }
@@ -393,8 +412,12 @@ func (s *Service) UserPrincipal(ctx context.Context, userID int64) (*access.Prin
 	if u.Disabled {
 		return nil, nil
 	}
+	// the group also holds the limits on what its members see: without it
+	// there's no telling what this one may, so a failed load is an error
 	var g model.Group
-	_ = s.db.NewSelect().Model(&g).Where("id = ?", u.GroupID).Scan(ctx)
+	if err := s.db.NewSelect().Model(&g).Where("id = ?", u.GroupID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 	p := &access.Principal{Kind: access.KindUser, UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName,
 		GroupID: g.ID, GroupName: g.Name, Perms: map[string]bool{}, Scope: access.ScopeOf(&g),
 		SSOOnly: u.PasswordHash == "" && u.OIDCSubject != ""}

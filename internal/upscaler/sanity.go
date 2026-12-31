@@ -1,9 +1,10 @@
 package upscaler
 
 import (
-	"bytes"
 	"image"
 	"os"
+
+	"github.com/Asion001/mangarr/internal/imagecheck"
 )
 
 // The engines sometimes write a page that has little to do with the one
@@ -27,7 +28,7 @@ const sanityMaxPixels = 60 << 20
 // brokenUpscale reports whether the engine's output at outPath is not a
 // version of the page in, judged by the brightness of a coarse grid.
 func brokenUpscale(in []byte, outPath string) bool {
-	src, _, err := image.Decode(bytes.NewReader(in))
+	src, err := imagecheck.Decode(in)
 	if err != nil {
 		return false
 	}

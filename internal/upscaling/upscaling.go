@@ -4,11 +4,9 @@
 package upscaling
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -444,7 +442,7 @@ func InColor(pg downloads.PageFile) bool {
 	if err != nil {
 		return false
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := imagecheck.Decode(data)
 	if err != nil {
 		return false
 	}

@@ -1,6 +1,7 @@
 package komgaapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/model"
 )
 
@@ -124,14 +126,23 @@ type libraryDTO struct {
 	Unavailable bool   `json:"unavailable"`
 }
 
+// serverPath is a file's or folder's path for people who manage the library;
+// everyone else gets its name only, as Komga does.
+func serverPath(ctx context.Context, path string) string {
+	if u := PrincipalFrom(ctx).User; path == "" || (u != nil && u.Can(access.LibraryEdit)) {
+		return path
+	}
+	return filepath.Base(path)
+}
+
 type libraryHandlers struct{ s *Service }
 
-func libraryFrom(rf model.RootFolder) libraryDTO {
+func libraryFrom(ctx context.Context, rf model.RootFolder) libraryDTO {
 	name := rf.Name
 	if name == "" {
 		name = filepath.Base(rf.Path)
 	}
-	return libraryDTO{ID: strconv.FormatInt(rf.ID, 10), Name: name, Root: rf.Path}
+	return libraryDTO{ID: strconv.FormatInt(rf.ID, 10), Name: name, Root: serverPath(ctx, rf.Path)}
 }
 
 func (h *libraryHandlers) list(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +155,7 @@ func (h *libraryHandlers) list(w http.ResponseWriter, r *http.Request) {
 	scope := PrincipalFrom(r.Context()).User.Scope
 	for _, rf := range roots {
 		if scope.SeesLibrary(rf.ID) {
-			out = append(out, libraryFrom(rf))
+			out = append(out, libraryFrom(r.Context(), rf))
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -157,5 +168,5 @@ func (h *libraryHandlers) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "library not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, libraryFrom(rf))
+	writeJSON(w, http.StatusOK, libraryFrom(r.Context(), rf))
 }

@@ -13,19 +13,17 @@ func jxlSize(b []byte) (int, int) {
 	}
 	// container: walk the boxes
 	for off := 0; off+8 <= len(b); {
-		size := int(binary.BigEndian.Uint32(b[off : off+4]))
+		left := uint64(len(b) - off)
+		size := uint64(binary.BigEndian.Uint32(b[off : off+4]))
 		typ := string(b[off+4 : off+8])
-		hdr := 8
+		hdr := uint64(8)
 		if size == 1 && off+16 <= len(b) {
-			size, hdr = int(binary.BigEndian.Uint64(b[off+8:off+16])), 16
+			size, hdr = binary.BigEndian.Uint64(b[off+8:off+16]), 16
 		}
-		if size == 0 {
-			size = len(b) - off
+		if size < hdr || size > left {
+			size = left // the last box, or a truncated one: read what we have
 		}
-		if size < hdr || off+size > len(b) {
-			size = len(b) - off // truncated box: read what we have
-		}
-		body := b[off+hdr : off+size]
+		body := b[off+int(hdr) : off+int(size)]
 		switch typ {
 		case "jxlc":
 			if bytes.HasPrefix(body, []byte{0xFF, 0x0A}) {
@@ -36,7 +34,7 @@ func jxlSize(b []byte) (int, int) {
 				return jxlCodestreamSize(body[6:])
 			}
 		}
-		off += size
+		off += int(size)
 	}
 	return 0, 0
 }
