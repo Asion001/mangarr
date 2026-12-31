@@ -61,9 +61,12 @@ export function SettingsPanel({
 }) {
   const paged = s.mode === "paged";
   return (
+    // Clear of the screen's edges: Safari paints solid bars behind the clock and
+    // its address bar when something fixed touches them (see Shade).
     <div
-      className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col overflow-y-auto border-l border-border bg-bg/95 p-4 text-fg backdrop-blur"
-      style={{ paddingTop: "max(1rem, var(--safe-top))", paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+      data-reader-panel
+      className="fixed right-2 z-30 flex w-[calc(100%-1rem)] max-w-sm flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-bg/95 p-4 text-fg shadow-2xl backdrop-blur"
+      style={{ top: "max(0.75rem, var(--safe-top))", bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       onClick={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
     >

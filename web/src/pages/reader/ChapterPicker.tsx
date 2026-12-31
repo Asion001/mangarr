@@ -7,6 +7,10 @@ import { t } from "../../lib/i18n/core";
 import { DeviceIcon } from "../../components/OnDevice";
 import { isSaved, useSavedChapters } from "../../lib/offline/store";
 import { useToast } from "../../lib/toast";
+import { Shade } from "./Shade";
+
+// on a phone or tablet the keyboard would cover the list before it's asked for
+const hasMouse = window.matchMedia("(pointer: fine)").matches;
 
 export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { seriesId: number; currentId: number; onPick: (id: number) => void; onClose: () => void }) {
   const [draft, setDraft] = useState("");
@@ -71,8 +75,14 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
   ].filter((shortcut) => shortcut.chapter);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 text-fg" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-panel shadow-2xl">
+    <>
+      <Shade onClick={onClose} />
+      <div
+        data-reader-panel
+        // keys typed in the search box don't reach the reader
+        onKeyDown={(event) => event.key === "Escape" && onClose()}
+        className="fixed inset-x-3 top-1/2 z-50 mx-auto flex max-h-[80dvh] max-w-xl -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-panel text-fg shadow-2xl"
+      >
         <div className="flex flex-col gap-2.5 border-b border-border p-3">
           <div className="flex items-center gap-2">
             <form
@@ -83,7 +93,7 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
               }}
             >
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted" />
-              <input autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} enterKeyHint="go" placeholder={t("Find a chapter by number or title…")} aria-label={t("Find a chapter by number or title…")} className="w-full rounded-md border border-border bg-bg py-2 pl-8 pr-3 text-sm outline-none focus:border-accent" />
+              <input autoFocus={hasMouse} value={draft} onChange={(event) => setDraft(event.target.value)} enterKeyHint="go" placeholder={t("Find a chapter by number or title…")} aria-label={t("Find a chapter by number or title…")} className="w-full rounded-md border border-border bg-bg py-2 pl-8 pr-3 text-sm outline-none focus:border-accent" />
             </form>
             <button type="button" className="rounded p-2 hover:bg-panel-2" onClick={onClose} aria-label={t("Close chapter picker")}><X className="size-5" /></button>
           </div>
@@ -150,6 +160,6 @@ export function ChapterPicker({ seriesId, currentId, onPick, onClose }: { series
           <button type="button" disabled={actualPage >= pages} onClick={() => setPage(actualPage + 1)} className="rounded px-3 py-1.5 hover:bg-panel-2 disabled:opacity-30">{t("Next")}</button>
         </div>
       </div>
-    </div>
+    </>
   );
 }

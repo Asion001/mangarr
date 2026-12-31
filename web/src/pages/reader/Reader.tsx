@@ -71,14 +71,21 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
   // status bar and toolbar in the colour of a bar fixed to the screen's edge,
   // even one moved off screen, so the strip couldn't show under them.
   const [barsShown, setBarsShown] = useState(true);
+  const [panel, setPanel] = useState(false);
+  const [pickingChapter, setPickingChapter] = useState(false);
+  const [sound, setSound] = useState(false);
+  // a panel takes the bars' place, for the same reason
+  const overlay = panel || pickingChapter || sound;
+  useEffect(() => {
+    if (overlay) setBars(false);
+  }, [overlay]);
   useEffect(() => {
     if (bars) return setBarsShown(true);
     const timer = window.setTimeout(() => setBarsShown(false), 250);
     return () => window.clearTimeout(timer);
   }, [bars]);
-  const [panel, setPanel] = useState(false);
-  const [pickingChapter, setPickingChapter] = useState(false);
-  const [sound, setSound] = useState(false);
+  // a tap on the menu zone closes the settings, or shows and hides the bars
+  const onMenu = () => (panel ? setPanel(false) : setBars((b) => !b));
   const full = useFullscreen();
   const toast = useToast();
   const homeScreenHint = () => toast.info(t("iPhone browsers can't go full screen"), t("Tap Share, then Add to Home Screen, and open mangarr from there to read without the browser bars."));
@@ -330,10 +337,14 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
     const on = (e: KeyboardEvent) => {
       if (keysBusy(e)) return;
       if (e.key === "Escape") {
-        if (panel) setPanel(false);
-        else if (ch) navigate(`/series/${ch.seriesId}`);
-      } else if (e.key === "m") setBars((b) => !b);
-      else if (e.key === "f") toggleFull();
+        if (overlay) {
+          setPanel(false);
+          setPickingChapter(false);
+          setSound(false);
+        } else if (ch) navigate(`/series/${ch.seriesId}`);
+      } else if (e.key === "m") {
+        if (!overlay) setBars((b) => !b);
+      } else if (e.key === "f") toggleFull();
       else if (e.key === "n" && ch?.next) goChapter("next");
       else if (e.key === "p" && ch?.prev) goChapter("prev");
       else if (webtoon && e.key === "a") setAuto((a) => !a);
@@ -342,7 +353,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [panel, ch, navigate, goChapter, webtoon, speedBy]);
+  }, [overlay, ch, navigate, goChapter, webtoon, speedBy]);
 
   const bg = s.background === "white" ? "bg-white" : s.background === "gray" ? "bg-reader-gray" : "bg-black";
   useBrowserChrome(s.background === "white" ? "#ffffff" : s.background === "gray" ? "#3f3f46" : "#000000");
@@ -374,7 +385,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
           onPage={onWebPage}
           wantBounds={s.crop || s.splitWide}
           onChapter={goChapter}
-          onMenu={() => setBars((b) => !b)}
+          onMenu={onMenu}
           autoScroll={autoOn && !panel && !pickingChapter}
           onAutoScrollEnd={() => setAuto(false)}
         />
@@ -388,7 +399,7 @@ function Reader({ chapterId, preloader }: { chapterId: number; preloader: ImageP
           dims={dims}
           natural={natural}
           onChapter={goChapter}
-          onMenu={() => setBars((b) => !b)}
+          onMenu={onMenu}
         />
       )}
 

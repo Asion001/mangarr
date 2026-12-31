@@ -12,6 +12,7 @@ import { MoodIcon, moodName } from "../../lib/soundtrack/moods";
 import { connectSpotify } from "../../lib/soundtrack/spotify";
 import { useToast } from "../../lib/toast";
 import { categoryColor, TrackIcon } from "../../lib/soundtrack/tracks";
+import { Shade } from "./Shade";
 import { StartMood } from "./StartMood";
 import type { Soundtrack } from "./sound";
 
@@ -115,12 +116,13 @@ export function SoundSheet({ s, onClose, here }: { s: Soundtrack; onClose: () =>
   const pads = allMoods ? s.moods : s.moods.filter((x) => !x.packId || x.id === m?.id);
   return (
     <>
-      <div className="fixed inset-0 z-30 bg-black/40" onClick={onClose} onPointerUp={(e) => e.stopPropagation()} aria-hidden="true" />
+      <Shade onClick={onClose} />
       <section
         role="dialog"
         aria-label={t("Soundtrack")}
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-2xl border border-border bg-panel px-4 pt-2 text-fg shadow-2xl"
-        style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        data-reader-panel
+        className="fixed inset-x-2 z-40 mx-auto flex max-h-[85dvh] max-w-lg flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-panel px-4 pb-4 pt-2 text-fg shadow-2xl"
+        style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         onClick={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
       >
