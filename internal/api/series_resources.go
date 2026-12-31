@@ -313,7 +313,7 @@ func (s *Server) readingInfo(ctx context.Context, ser *model.Series, fullPath st
 		}
 		var maxRead float64
 		err := s.app.DB.NewSelect().TableExpr("chapter_read_states AS rs").Join("JOIN chapters AS c ON c.id = rs.chapter_id").
-			ColumnExpr("COALESCE(MAX(c.number_sort), -1)").Where("rs.series_id = ? AND rs.completed AND rs.user_id IN (?)", ser.ID, bun.List(users)).
+			ColumnExpr("COALESCE(MAX(c.number_sort), -1.0)").Where("rs.series_id = ? AND rs.completed AND rs.user_id IN (?)", ser.ID, bun.List(users)).
 			Scan(ctx, &maxRead)
 		if err == nil && maxRead >= 0 && info.NextUnread == nil {
 			var next model.Chapter
