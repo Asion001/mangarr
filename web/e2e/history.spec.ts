@@ -86,7 +86,7 @@ test("on a phone history is rows by day that fit the screen", async ({ page }, t
   await mock(page);
   await page.goto("/activity/history");
   const main = page.getByRole("main");
-  await expect(main.getByRole("button", { name: /Paper Lanterns.*Chapter 40/ })).toContainText(/Downloaded/);
+  await expect(main.getByRole("link", { name: /Paper Lanterns.*Chapter 40/ })).toContainText(/Downloaded/);
   await page.screenshot({ path: testInfo.outputPath("history-phone.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

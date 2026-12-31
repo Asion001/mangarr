@@ -160,9 +160,9 @@ test("the review on a phone says what stays out and why", async ({ page }) => {
   await page.goto("/import/7");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Manga to import" })).toBeVisible();
-  await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("Left out");
-  await expect(main.getByRole("button", { name: /Glass Garden/ })).toContainText("nothing was found");
-  await expect(main.getByRole("button", { name: /Berserk/ })).not.toContainText("Left out");
+  await expect(main.getByRole("button", { name: /^Glass Garden/ })).toContainText("Left out");
+  await expect(main.getByRole("button", { name: /^Glass Garden/ })).toContainText("nothing was found");
+  await expect(main.getByRole("button", { name: /^Berserk/ })).not.toContainText("Left out");
   // the bar with Import stays on the screen
   const bar = main.getByRole("region", { name: "Import", exact: true });
   await expect(bar).toContainText("1 of 1 chosen");

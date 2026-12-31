@@ -101,6 +101,10 @@ test('a day puts the chapters of one title together, and can list them one by on
  await expect(title.getByRole('link',{name:'Read'})).toHaveCount(3);
  await expect(page.getByRole('region',{name:'Night Ferry'})).toHaveCount(0);
  await page.screenshot({path:info.outputPath('updates-titles.png')});
+ // pressing a row reads the chapter, as its button does
+ await title.getByText('Chapter 15',{exact:true}).click();
+ await expect(page).toHaveURL(/\/read\/15$/);
+ await page.goBack();
  await title.getByRole('button',{name:'Show 3 more'}).click();
  await expect(title.getByRole('link',{name:'Read'})).toHaveCount(6);
  await title.getByRole('button',{name:'Chapters of Tin Rivers'}).click();

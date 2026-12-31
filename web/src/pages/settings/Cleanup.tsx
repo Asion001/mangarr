@@ -221,7 +221,7 @@ function Candidates({ rows }: { rows: Candidate[] }) {
       filters={filters}
       rowTitle={(c) => String(c.seriesId)}
       seriesName={(c) => c.seriesTitle}
-      actions={(c) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${c.seriesId}` }]}
+      actions={(c) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${c.seriesId}`, tap: true }]}
       empty={null}
     />
   );

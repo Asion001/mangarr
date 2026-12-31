@@ -119,7 +119,7 @@ export function Storages({ onEdit }: { onEdit: (s: StorageRow | null) => void })
         count={(n) => t("{count} storages", { count: n })}
         pageActions={locked ? [] : [{ label: t("Add storage"), icon: <Plus />, main: true, run: () => onEdit(null) }]}
         actions={(s) => [
-          ...(s.locked ? [] : [{ label: t("Edit"), icon: <Pencil />, main: true, run: () => onEdit(s) }]),
+          ...(s.locked ? [] : [{ label: t("Edit"), icon: <Pencil />, main: true, tap: true, run: () => onEdit(s) }]),
           { label: t("Test"), icon: <Plug />, disabled: testing === s.id, run: () => test(s) },
           ...(s.locked || s.primary ? [] : [{ label: t("Make primary"), icon: <Star />, run: () => makePrimary(s) }]),
           ...(s.locked ? [] : [{ label: s.primary ? t("Make another storage the primary first") : s.rootFolders > 0 ? t("Libraries are kept on it; move them first") : t("Remove"), icon: <Trash2 />, danger: true, disabled: s.primary || s.rootFolders > 0, run: () => setRemoving(s) }]),

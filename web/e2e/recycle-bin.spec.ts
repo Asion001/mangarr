@@ -107,7 +107,7 @@ test("on a phone the bin opens on its titles", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("recycle-phone-titles.png") });
   await main.getByRole("button", { name: /Tower of Ash/ }).click();
   await page.screenshot({ path: info.outputPath("recycle-phone.png") });
-  await main.getByRole("button", { name: /Ch\. 44/ }).click();
+  await main.getByRole("button", { name: "More actions: Ch. 44" }).click();
   await page.screenshot({ path: info.outputPath("recycle-phone-chapter.png") });
   await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
   await expect.poll(() => calls.at(-1)?.body).toEqual({ ids: [11] });

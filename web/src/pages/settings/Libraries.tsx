@@ -123,7 +123,7 @@ export function Libraries() {
         section={{ title: t("Libraries"), note: t("A library is a folder on a storage with the languages it takes and who sees it. Admins and people who can edit titles always see every library.") }}
         count={(n) => t("{count} libraries", { count: n })}
         pageActions={locked ? [] : [{ label: t("Add library"), icon: <Plus />, main: true, run: () => setEditing(null) }]}
-        actions={(r) => [{ label: t("Edit"), icon: <Pencil />, main: true, run: () => setEditing(r) }]}
+        actions={(r) => [{ label: t("Edit"), icon: <Pencil />, main: true, run: () => setEditing(r), tap: true }]}
         empty={<p className="mb-6 text-sm text-muted">{t("No libraries yet. Add one to start adding titles.")}</p>}
       />
       {editing !== undefined && (

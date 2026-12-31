@@ -58,7 +58,7 @@ export function BlocklistPage() {
       count={(n) => t("{count} releases", { count: n.toLocaleString() })}
       filters={filters}
       coverOf={(b) => b.seriesId}
-      actions={(b) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${b.seriesId}` }, many([b.id])]}
+      actions={(b) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${b.seriesId}`, tap: true }, many([b.id])]}
       bulk={(s) => [many(s.keys.map(Number), s.clear)]}
       empty={<EmptyState title={t("Blocklist is empty")}>{t("Releases that failed or were rejected; they are never downloaded again.")}</EmptyState>}
     />

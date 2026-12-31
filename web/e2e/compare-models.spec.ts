@@ -179,7 +179,6 @@ for (const width of [1280, 390]) {
     if (width > 1000) await list.getByRole("button", { name: "Paper Lanterns · Ch. 3" }).click();
     else {
       await list.getByText("Paper Lanterns · Ch. 3").click();
-      await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
     }
     await expect(page.getByRole("heading", { name: "Paper Lanterns · Ch. 3" })).toBeInViewport();
     await expect(page).toHaveURL(/run=c1/);

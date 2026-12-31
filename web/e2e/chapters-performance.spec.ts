@@ -80,8 +80,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     const row = page.locator('[data-row="1"]');
     await expect(row).toBeVisible();
     expect(await page.locator("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    if (viewport.width < 768) await row.click();
-    else await row.getByRole("button", { name: "More actions" }).click();
+    await row.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole(viewport.width < 768 ? "button" : "menuitem", { name: "Move to the top of the queue" })).toBeVisible();
   });
 }

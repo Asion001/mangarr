@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useHref, useNavigate } from "react-router";
 import clsx from "clsx";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronRight, ChevronsUpDown, Columns3, Layers, MoreHorizontal } from "lucide-react";
 import { apiUrl } from "../../api/client";
@@ -72,7 +72,7 @@ export type DataListProps<T> = {
   above?: ReactNode;
   /** summary is said under the table instead of which rows are shown */
   summary?: ReactNode;
-  /** rowLink is the page a phone's row opens, instead of its actions; rowRun does what a row without one is pressed for */
+  /** rowLink is the page a row opens, instead of its tap action; rowRun does what a row without one is pressed for */
   rowLink?: (row: T) => string | undefined;
   rowRun?: (row: T) => (() => void) | undefined;
   actions?: (row: T) => RowAction[];
@@ -176,6 +176,35 @@ export function Sentinel({ more, rows }: { more: () => void; rows: number }) {
     return () => seen.disconnect();
   }, [rows]);
   return <div className="relative"><div ref={ref} aria-hidden className="pointer-events-none absolute bottom-0 h-150 w-px" /><p className="py-3 text-center text-xs text-muted">{t("Loading more…")}</p></div>;
+}
+
+/** onControl says a click was for something in the row with a job of its own. */
+function onControl(e: MouseEvent<HTMLElement>) {
+  const at = e.target as Element;
+  // a menu's clicks come here too, though it stands outside the row
+  return e.defaultPrevented || !e.currentTarget.contains(at) || !!at.closest("a, button, input, select, textarea, label, summary, [data-still]");
+}
+
+/** useRowPress does what a row is for when it is clicked beside its own links and buttons; a page opens in a new tab with ctrl or cmd. */
+export function useRowPress() {
+  const navigate = useNavigate();
+  const root = useHref("/").replace(/\/$/, "");
+  return (e: MouseEvent<HTMLElement>, tap?: Pick<RowAction, "to" | "run">) => {
+    // marking text in a row is not pressing it
+    if (!tap || onControl(e) || window.getSelection()?.toString()) return;
+    if (!tap.to) return void tap.run?.();
+    if (e.metaKey || e.ctrlKey) window.open(root + tap.to, "_blank", "noopener");
+    else void navigate(tap.to);
+  };
+}
+
+/** tapOf is what pressing a row does, if anything. */
+function tapOf<T>(p: Pick<DataListProps<T>, "rowLink" | "rowRun" | "actions">, row: T): Pick<RowAction, "to" | "run"> | undefined {
+  const to = p.rowLink?.(row);
+  if (to) return { to };
+  const run = p.rowRun?.(row);
+  if (run) return { run };
+  return p.actions?.(row).find((a) => a.tap && !a.disabled);
 }
 
 type Entry<T> = { row: T; key: string } | { group: Grouping<T>; depth: number; path: string; row: T; rows: T[]; whole: boolean };
@@ -286,6 +315,7 @@ export function DataList<T>(props: DataListProps<T>) {
   const { view, source, rowKey, label, count, filters = [], common = 5, placeholder, search = true, actions, bulk, pageActions = [], titles, rowTitle, bar, above, summary, empty, heading, section, intro, lead, tint, detail, focus, fill = true, className } = props;
   const { phone, device } = view;
   const toast = useToast();
+  const go = useRowPress();
   const [panel, setPanel] = useState(false);
   const [selected, setSelected] = useState<Map<string, string>>(new Map());
   const [selecting, setSelecting] = useState(false);
@@ -318,6 +348,14 @@ export function DataList<T>(props: DataListProps<T>) {
     const range = shift && from >= 0 ? source.rows.slice(Math.min(from, to), Math.max(from, to) + 1) : [row];
     change(range.map((r) => ({ key: rowKey(r), of: of(r) })), on);
     last.current = key;
+  };
+  /** press is a click on a row beside its own links and buttons. While rows are selected it ticks one more. */
+  const press = (e: MouseEvent<HTMLElement>, row: T) => {
+    if (onControl(e)) return;
+    if (!selectable || !(selected.size > 0 || e.shiftKey)) return go(e, tapOf(props, row));
+    // shift marks the text up to here as well
+    window.getSelection()?.removeAllRanges();
+    pick(row, e.shiftKey);
   };
   const pickAll = async () => {
     if (phone && current) {
@@ -501,15 +539,15 @@ export function DataList<T>(props: DataListProps<T>) {
           const td = clsx("h-11 border-b border-border/60 py-1.5 align-middle", bg);
           return (
             <Fragment key={e.key}>
-            <tr data-row={e.key} aria-selected={selectable ? on : undefined} className={clsx("group", focus === e.key && "outline-2 -outline-offset-2 outline-accent")}>
-              {selectable && <td className={clsx(td, "sticky left-0 z-[1] w-10 min-w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
-              {lead && <td className={clsx(td, "w-14 px-3")}>{lead.cell(e.row)}</td>}
+            <tr data-row={e.key} aria-selected={selectable ? on : undefined} onClick={(ev) => press(ev, e.row)} className={clsx("group", (selected.size > 0 || tapOf(props, e.row)) && "cursor-pointer", focus === e.key && "outline-2 -outline-offset-2 outline-accent")}>
+              {selectable && <td data-still className={clsx(td, "cursor-auto sticky left-0 z-[1] w-10 min-w-10 pl-3")}><Tick label={t("Select {name}", { name: name.text(e.row) })} on={on} onChange={() => {}} onClick={(ev) => pick(e.row, ev.shiftKey)} /></td>}
+              {lead && <td data-still className={clsx(td, "w-14 cursor-auto px-3")}>{lead.cell(e.row)}</td>}
               {view.drawn.map((c, i) => (
                 <td key={c.id} style={columnWidths.style(c)} className={clsx(td, "px-3", c.right && "text-right tabular-nums", i === 0 && "sticky z-[1] min-w-40 font-medium", i === 0 && (selectable ? "left-10" : "left-0"), c.className, columnWidths.widths[c.id] && "truncate")}>
                   {i === 0 && coverOf ? <span className="flex items-center gap-2.5">{seriesName ? <TitleLink id={coverOf(e.row)} className="shrink-0"><SmallCover id={coverOf(e.row)} /></TitleLink> : <SmallCover id={coverOf(e.row)} />}<span className="min-w-0 flex-1">{seriesName && <TitleLink id={coverOf(e.row)} className="block truncate">{seriesName(e.row)}</TitleLink>}<span className={clsx(seriesName && "text-xs font-normal text-muted")}>{c.cell?.(e.row) ?? c.text(e.row)}</span></span></span> : c.cell?.(e.row) ?? (c.text(e.row) || <span className="text-muted">—</span>)}
                 </td>
               ))}
-              <td className={clsx(td, "sticky right-0 z-[1] whitespace-nowrap px-2 text-right")}>{actions && <RowActions actions={actions(e.row)} />}</td>
+              <td data-still className={clsx(td, "sticky right-0 z-[1] cursor-auto whitespace-nowrap px-2 text-right")}>{actions && <RowActions actions={actions(e.row)} />}</td>
             </tr>
             {more && <tr><td colSpan={span} className="border-b border-border/60 bg-panel px-3 py-2">{more}</td></tr>}
             </Fragment>
@@ -770,7 +808,10 @@ function PhoneList<T>(p: PhoneProps<T>) {
     const r = e.row;
     const on = selected.has(e.key);
     const own = actions?.(r) ?? [];
-    const only = own.length === 1 && own[0].run && own[0].icon ? own[0] : undefined;
+    const tap = rowSheet ? undefined : own.find((a) => a.tap && !a.disabled);
+    const others = own.filter((a) => a !== tap);
+    // beside a row that opens something, a slip of the finger must not delete
+    const only = others.length === 1 && others[0].run && others[0].icon && !(tap && others[0].danger) ? others[0] : undefined;
     const said = (seriesName ? [name, ...lines] : lines).map((c) => ({ c, s: c.text(r) })).filter((x) => x.s);
     const inside = (
       <>
@@ -796,9 +837,19 @@ function PhoneList<T>(p: PhoneProps<T>) {
     if (to) return <Link key={e.key} data-row={e.key} to={to} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</Link>;
     const run = rowRun?.(r);
     if (run) return <button key={e.key} data-row={e.key} type="button" onClick={run} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</button>;
-    if (!rowSheet && (only || !own.length)) {
-      return <div key={e.key} data-row={e.key} className={cls}>{inside}{only && <button type="button" aria-label={`${only.label}: ${name.text(r)}`} disabled={only.disabled} onClick={() => only.run?.()} className={clsx("-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md active:bg-panel-2 disabled:opacity-50 [&_svg]:size-5", only.danger ? "text-err" : "text-fg")}>{only.icon}</button>}</div>;
+    const onlyButton = only && <button type="button" aria-label={`${only.label}: ${name.text(r)}`} disabled={only.disabled} onClick={() => only.run?.()} className={clsx("-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md active:bg-panel-2 disabled:opacity-50 [&_svg]:size-5", only.danger ? "text-err" : "text-fg")}>{only.icon}</button>;
+    if (tap) {
+      // the row does its main action, and the arrow opens the others
+      const body = clsx("flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 pl-4 text-left active:bg-panel-2", !others.length && "pr-3");
+      const says = <>{inside}{!others.length && arrow}</>;
+      return (
+        <div key={e.key} data-row={e.key} className={clsx(cls, "py-0! pl-0!", !only && "pr-0!")}>
+          {tap.to ? <Link to={tap.to} className={body}>{says}</Link> : <button type="button" onClick={() => void tap.run?.()} className={body}>{says}</button>}
+          {onlyButton || (others.length > 0 && <button type="button" aria-haspopup="dialog" aria-label={`${t("More actions")}: ${title(r)}`} onClick={() => p.setOpened(e.key)} className="-ml-1 my-2.5 inline-flex w-11 shrink-0 items-center justify-center self-stretch border-l border-border active:bg-panel-2">{arrow}</button>)}
+        </div>
+      );
     }
+    if (!rowSheet && (only || !own.length)) return <div key={e.key} data-row={e.key} className={cls}>{inside}{onlyButton}</div>;
     return <button key={e.key} data-row={e.key} type="button" aria-haspopup="dialog" onClick={() => p.setOpened(e.key)} className={clsx(cls, "active:bg-panel-2")}>{inside}{arrow}</button>;
   };
   // rows between two group headings share a card

@@ -128,7 +128,7 @@ export function chapterActions(c: Chapter, h: ChapterHandlers): RowAction[] {
     : { main: true, label: failed(c) ? t("Try again") : t("Download"), icon: <Download />, run: () => h.search(c.id) },
   );
   if (readable(c)) out.push(
-    { main: !h.manage, primary: !h.manage && h.next, label: h.next ? t("Continue") : read ? t("Read again") : t("Read"), icon: <BookOpen />, to: `/read/${c.id}` },
+    { main: !h.manage, primary: !h.manage && h.next, label: h.next ? t("Continue") : read ? t("Read again") : t("Read"), icon: <BookOpen />, to: `/read/${c.id}`, tap: true },
     started && { label: t("Start again from page 1"), icon: <RotateCcw />, to: `/read/${c.id}?page=1` },
     h.canSave && (h.saved
       ? { label: t("Remove from this device"), icon: <Smartphone />, run: () => h.unsave(c) }

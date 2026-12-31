@@ -30,9 +30,7 @@ test('storage page sums the library, its drives and the largest series',async({p
  await expect(page.getByText('same drive as manga')).toBeVisible();
  await expect(page.getByText('low space')).toHaveCount(1);
  await expect(page.getByText('Not measured on object storage')).toBeVisible();
- await page.locator('[data-row]').filter({hasText:'Second'}).click();
- await expect(page.getByRole('dialog').getByRole('link',{name:'Open title'})).toHaveAttribute('href','/series/8');
- await page.keyboard.press('Escape');
+ await expect(page.locator('[data-row]').filter({hasText:'Second'}).getByRole('link')).toHaveAttribute('href','/series/8');
  await expect(page.getByText('The top 2 take 37 GB, 9% of the library.')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

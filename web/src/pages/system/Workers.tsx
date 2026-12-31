@@ -231,7 +231,7 @@ export function WorkersPage() {
         label={t("Workers")}
         intro={t("Machines that download, upscale and encode for this server")}
         count={(n) => t("{count} workers", { count: n })}
-        actions={(m) => [{ label: open === m.id ? t("Close {name}", { name: m.name }) : t("Edit {name}", { name: m.name }), icon: open === m.id ? <ChevronDown /> : <ChevronRight />, run: () => setOpen(open === m.id ? undefined : m.id) }]}
+        actions={(m) => [{ label: open === m.id ? t("Close {name}", { name: m.name }) : t("Edit {name}", { name: m.name }), icon: open === m.id ? <ChevronDown /> : <ChevronRight />, run: () => setOpen(open === m.id ? undefined : m.id), tap: true }]}
         tint={(m) => open === m.id}
         detail={(m) => (open === m.id ? form(m, () => setOpen(undefined)) : undefined)}
         rowSheet={(m, close) => form(m, close, true)}

@@ -176,7 +176,7 @@ function Largest({ data }: { data: Summary }) {
         section={{ title: t("Largest titles"), note: top.length > 0 && t("top {count} of {total}", { count: top.length, total: count(data.library.series) }) }}
         count={(n) => t("{count} titles", { count: n })}
         coverOf={(s) => s.id}
-        actions={(s) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${s.id}` }]}
+        actions={(s) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${s.id}`, tap: true }]}
         empty={<p className="text-sm text-muted">{t("Nothing downloaded yet.")}</p>}
       />
       {top.length > 0 && (

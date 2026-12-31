@@ -180,7 +180,7 @@ export function HistoryPage() {
       count={eventsCount}
       filters={filters}
       placeholder={view.phone ? t("Find a title or chapter") : t("Search, or type a filter like {example}", { example: "event=failed days<7" })}
-      actions={(h) => (h.seriesId ? [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${h.seriesId}` }] : [])}
+      actions={(h) => (h.seriesId ? [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${h.seriesId}`, tap: true }] : [])}
       pageActions={[{ label: everyStep ? t("Hide the steps in between") : t("Show every step"), icon: <Footprints />, run: () => setSteps(everyStep ? "" : "all") }]}
       empty={<EmptyState title={t("Nothing happened yet")} />}
     />

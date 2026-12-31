@@ -180,7 +180,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     { label: t("To the top"), icon: <ArrowUpToLine />, run: go("top"), disabled: busy },
     { label: t("To the bottom"), icon: <ArrowDownToLine />, run: go("bottom"), disabled: busy },
   ];
-  const openTitle = (id: number): RowAction => ({ label: t("Open title"), icon: <BookOpen />, to: `/series/${id}` });
+  const openTitle = (id: number): RowAction => ({ label: t("Open title"), icon: <BookOpen />, to: `/series/${id}`, tap: true });
   const rowActions = (j: Job): RowAction[] => {
     if (!manage) return [openTitle(j.seriesId)];
     const go = (a: Action) => () => run(a, [j.id]);

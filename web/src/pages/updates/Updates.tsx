@@ -6,6 +6,7 @@ import { BookOpen, BookPlus, CheckCheck, ChevronRight, Eye, Layers, Settings, Sl
 import { api, apiUrl, unwrap, type S } from "../../api/client";
 import { useSeriesList } from "../../api/queries";
 import { Cover } from "../../components/Cover";
+import { useRowPress } from "../../components/list/DataList";
 import { GroupSheet, HeaderMenus } from "../../components/list/settings";
 import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, ButtonLink, Card, Checkbox, EmptyState, ErrorBox, Loading, Modal, PageHeader, Segmented, Select, TextButton } from "../../components/ui";
@@ -345,6 +346,11 @@ function TitleUpdates({ items, onSeen }: { items: Update[]; onSeen: (items: Upda
 function UpdateRow({ item, under, onSeen }: { item: Update; under?: boolean; onSeen: () => void }) {
   const chapter = item.kind === "chapter";
   const fresh = isNew(item);
+  // pressing the row does what its button does
+  const press = useRowPress();
+  const to = !chapter ? `/series/${item.seriesId}` : item.readable ? `/read/${item.chapterId}` : undefined;
+  const tap = { onClick: (e: React.MouseEvent<HTMLElement>) => press(e, to ? { to } : undefined) };
+  const pressable = to && "cursor-pointer hover:bg-panel-2 active:bg-panel-2";
   // on a phone a swipe to the left marks the update seen
   const start = useRef<number | null>(null);
   const swipe = {
@@ -390,7 +396,7 @@ function UpdateRow({ item, under, onSeen }: { item: Update; under?: boolean; onS
   );
   const people = chapter ? "" : titlePeople(item);
   if (under) return (
-    <div className="flex min-h-13 items-center gap-3 px-3 py-2 sm:px-4" {...swipe}>
+    <div className={clsx("flex min-h-13 items-center gap-3 px-3 py-2 sm:px-4", pressable)} {...tap} {...swipe}>
       <span aria-hidden="true" className={clsx("size-2 shrink-0 rounded-full", fresh ? "bg-accent" : "bg-transparent")} />
       <div className="min-w-0 flex-1">
         {fresh && <span className="sr-only">{t("New")}</span>}
@@ -402,7 +408,7 @@ function UpdateRow({ item, under, onSeen }: { item: Update; under?: boolean; onS
     </div>
   );
   return (
-    <div className="flex items-start gap-3 p-3 sm:items-center sm:p-4" {...swipe}>
+    <div className={clsx("flex items-start gap-3 p-3 sm:items-center sm:p-4", pressable)} {...tap} {...swipe}>
       <span aria-hidden="true" className={clsx("mt-1.5 size-2 shrink-0 rounded-full sm:mt-0", fresh ? "bg-accent" : "bg-transparent")} />
       <Link to={`/series/${item.seriesId}`} className="shrink-0">
         <Cover src={apiUrl(item.coverUrl)} alt={item.seriesTitle} className={clsx("aspect-[2/3] w-12 sm:w-14", !fresh && item.seen && "opacity-70")} />

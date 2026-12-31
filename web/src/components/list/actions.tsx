@@ -17,6 +17,8 @@ export type RowAction = {
   danger?: boolean;
   /** main actions are buttons of their own; the others wait in the menu */
   main?: boolean;
+  /** tap: pressing the row itself does this too. Only for what opens something, never for what changes it */
+  tap?: boolean;
   /** primary is the one thing a page is for, in the accent color */
   primary?: boolean;
   disabled?: boolean;

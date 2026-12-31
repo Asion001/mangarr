@@ -151,7 +151,7 @@ export function TasksPage() {
         actions={(task) => [
           start(task),
           ...(view.phone ? [{ label: task.paused ? t("Resume") : t("Pause"), icon: task.paused ? <Play /> : <Pause />, run: () => pause.mutate({ name: task.name, paused: !task.paused }) }] : []),
-          { label: t("Edit schedule"), icon: <Clock />, run: () => setEditing(task.name) },
+          { label: t("Edit schedule"), icon: <Clock />, run: () => setEditing(task.name), tap: true },
           past(task),
         ]}
         pageActions={scheduled.length > 0 ? [{ label: allPaused ? t("Resume all") : t("Pause all scheduled"), icon: allPaused ? <Play /> : <Pause />, main: true, disabled: pause.isPending && !pause.variables?.name, run: () => pause.mutate({ paused: !allPaused }) }] : []}
@@ -167,7 +167,7 @@ export function TasksPage() {
           rowKey={lists.rowKey}
           label={t("On demand")}
           count={(n) => t("{count} tasks", { count: n })}
-          actions={(task) => (onDemandView.phone ? [start(task)] : [start(task), past(task)])}
+          actions={(task) => [start(task), { ...past(task), tap: true }]}
           empty={null}
         />
       )}

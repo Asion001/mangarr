@@ -112,7 +112,7 @@ export function ImportsPage() {
         section={{ title: t("Earlier imports") }}
         count={(n) => t("{count} imports", { count: n })}
         actions={(i) => [
-          { label: t("Open"), icon: <FolderOpen />, to: `/import/${i.id}` },
+          { label: t("Open"), icon: <FolderOpen />, to: `/import/${i.id}`, tap: true },
           { label: t("Delete import"), icon: <Trash2 />, danger: true, disabled: i.busy, run: () => setDel(i) },
         ]}
         empty={<EmptyState title={t("No imports yet")}>{t("Upload a backup to see how its manga map to your catalogs.")}</EmptyState>}

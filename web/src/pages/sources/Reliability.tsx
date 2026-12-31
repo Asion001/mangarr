@@ -98,7 +98,7 @@ export function Reliability() {
       count={(n) => t("{count} sources", { count: n })}
       filters={filters}
       fill={false}
-      actions={(r) => [{ label: picked === key(r) ? t("Close {name}", { name: r.name }) : t("Open {name}", { name: r.name }), icon: picked === key(r) ? <ChevronDown /> : <ChevronRight />, run: () => setPicked(picked === key(r) ? "" : key(r)) }]}
+      actions={(r) => [{ label: picked === key(r) ? t("Close {name}", { name: r.name }) : t("Open {name}", { name: r.name }), icon: picked === key(r) ? <ChevronDown /> : <ChevronRight />, run: () => setPicked(picked === key(r) ? "" : key(r)), tap: true }]}
       tint={(r) => picked === key(r)}
       detail={(r) => (picked === key(r) ? <Detail row={r} days={week ? 7 : 1} /> : undefined)}
       rowSheet={(r) => <Detail row={r} days={week ? 7 : 1} />}

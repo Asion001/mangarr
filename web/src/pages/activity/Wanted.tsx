@@ -102,7 +102,7 @@ export function WantedPage() {
     for (const r of rows) out.set(r.of ?? "", [...(out.get(r.of ?? "") ?? []), Number(r.key)]);
     return out;
   };
-  const openTitle = (id: number): RowAction => ({ label: t("Open title"), icon: <BookOpen />, to: `/series/${id}` });
+  const openTitle = (id: number): RowAction => ({ label: t("Open title"), icon: <BookOpen />, to: `/series/${id}`, tap: true });
   const act = (c: Chapter): RowAction => {
     const label = c.releases ? t("Download") : t("Search");
     return { label, icon: c.releases ? <Download /> : <Search />, main: true, disabled: push.isPending || ["queued", "downloading", "processing"].includes(c.state), run: () => search(c.seriesId, [c.id], t("Searching ch. {number}", { number: c.number })) };

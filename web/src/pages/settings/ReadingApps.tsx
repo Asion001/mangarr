@@ -245,7 +245,7 @@ export function DevicesCard({ all = false }: { all?: boolean }) {
         count={(n) => (n === 1 ? t("1 device") : t("{count} devices", { count: n }))}
         pageActions={[{ label: t("Add device"), icon: <Plus />, main: true, run: () => setAdding(true) }, ...(all ? [] : [{ label: t("Progress reports"), icon: <History />, run: () => setReports(true) }])]}
         actions={(k) => [
-          { label: t("Reading languages"), icon: <Languages />, run: () => setLanguagesOf(k) },
+          { label: t("Reading languages"), icon: <Languages />, run: () => setLanguagesOf(k), tap: true },
           { label: t("Revoke key"), icon: <Trash2 />, danger: true, run: () => setDeleting(k) },
         ]}
         empty={<p className="text-sm text-muted">{t("No devices yet.")}</p>}

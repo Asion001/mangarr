@@ -94,7 +94,7 @@ test("on a phone a row opens a sheet with everything for that chapter", async ({
   await page.setViewportSize(phone);
   await open(page, "reading");
   await expect(list(page).getByRole("button", { name: "Select" })).toHaveCount(0);
-  await row(page, 95).click();
+  await row(page, 95).getByRole("button", { name: "More actions" }).click();
   const sheet = page.getByRole("dialog", { name: "Chapter 95" });
   await expect(sheet.getByRole("link", { name: "Read", exact: true })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Mark read" })).toBeVisible();
@@ -127,7 +127,7 @@ test("Up next goes to the chapter to read, however far down it is", async ({ pag
   await page.setViewportSize(phone);
   await open(page, "reading");
   await expect(row(page, 98)).toBeVisible();
-  await list(page).getByRole("button", { name: "More actions" }).click();
+  await list(page).getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Up next: 20" }).click();
   await expect(row(page, 20)).toBeInViewport();
 });
@@ -184,4 +184,41 @@ test("the table settings say how many rows a page has", async ({ page }) => {
   await page.getByRole("button", { name: "Table settings" }).click();
   await page.getByRole("radio", { name: "100" }).click();
   await expect(page.locator("[data-row]")).toHaveCount(98);
+});
+
+test("a click anywhere on a chapter reads it, and ticks it once some are ticked", async ({ page }) => {
+  await open(page, "editing");
+  await row(page, 20).locator("td").nth(3).click();
+  await expect(page).toHaveURL(/\/read\/20$/);
+  await page.goBack();
+  // beside the box or a button nothing opens
+  await row(page, 20).locator("td").last().click({ position: { x: 2, y: 2 } });
+  await row(page, 20).locator("td").first().click({ position: { x: 2, y: 2 } });
+  await expect(page).toHaveURL(/\/series\/1/);
+  await row(page, 20).getByRole("checkbox").click();
+  await row(page, 18).locator("td").nth(3).click();
+  await expect(page).toHaveURL(/\/series\/1/);
+  await expect(row(page, 18).getByRole("checkbox")).toBeChecked();
+});
+
+test("choosing from a row's menu does only that", async ({ page }) => {
+  const posts: { path: string; body: unknown }[] = [];
+  await open(page, "editing", posts);
+  await row(page, 20).getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark read" }).click();
+  await expect.poll(() => posts.length).toBeGreaterThan(0);
+  await expect(page).toHaveURL(/\/series\/1/);
+});
+
+test("on a phone a tap reads the chapter; one with nothing to read opens its sheet", async ({ page }, info) => {
+  await page.setViewportSize(phone);
+  await open(page, "editing");
+  await row(page, 98).click();
+  await expect(page.getByRole("dialog", { name: "Chapter 98" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await list(page).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("tap-phone.png") });
+  await row(page, 95).getByRole("link").click();
+  await expect(page).toHaveURL(/\/read\/95$/);
 });

@@ -78,10 +78,10 @@ test("titles sort, columns and grouping are kept", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("grouped.png") });
 });
 
-test("a phone's row has one control, and a range fills in", async ({ page }, info) => {
+test("a phone's row opens its title and its arrow the actions, and a range fills in", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const removed = await open(page);
-  await main(page).getByRole("button", { name: /Steel Lantern/ }).first().click();
+  await main(page).getByRole("button", { name: /^More actions: .*Steel Lantern/ }).first().click();
   await page.screenshot({ path: info.outputPath("sheet.png") });
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Select", exact: true }).click();

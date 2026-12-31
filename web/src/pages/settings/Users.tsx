@@ -121,7 +121,7 @@ function UsersTab() {
         count={(n) => t("{count} users", { count: n })}
         pageActions={[{ label: t("Add user"), icon: <UserPlus />, main: true, primary: true, run: () => setCreating(true) }]}
         actions={(u) => [
-          { label: t("Edit"), icon: <Pencil />, main: true, run: () => setEditing(u) },
+          { label: t("Edit"), icon: <Pencil />, main: true, tap: true, run: () => setEditing(u) },
           { label: t("Set password"), icon: <KeyRound />, run: () => setPassword(u) },
           { label: t("Sign out everywhere"), icon: <LogOut />, run: () => signout(u) },
           ...(u.id !== account?.id ? [{ label: t("Delete user"), icon: <Trash2 />, danger: true, run: () => setDeleting(u) }] : []),

@@ -58,7 +58,7 @@ for (const width of [1280, 390]) {
 
     // a phone's row opens a sheet with everything a task can do
     const act = async (name: string) => {
-      if (width < 768) await metadata.click();
+      if (width < 768) await metadata.getByRole("button", { name: /More actions/ }).click();
       else if (name !== "Run now") await metadata.getByRole("button", { name: "More actions" }).click();
       await page.getByRole(width < 768 || name === "Run now" ? "button" : "menuitem", { name, exact: true }).first().click();
     };

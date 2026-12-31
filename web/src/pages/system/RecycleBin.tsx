@@ -193,7 +193,7 @@ export function RecycleBinPage() {
     const isChapter = r.kind === "file" && !!r.chapterId;
     return [
       ...(isChapter || r.kind === "folder" ? [{ label: t("Restore"), icon: <RotateCcw />, main: true, disabled: restore.isPending, run: () => restore.mutate([r.id]) }] : []),
-      { label: r.kind === "file" ? t("Compare versions") : t("Details"), icon: <SplitSquareHorizontal />, run: () => setOpen(r) },
+      { label: r.kind === "file" ? t("Compare versions") : t("Details"), icon: <SplitSquareHorizontal />, run: () => setOpen(r), tap: true },
       ...(isChapter ? [{ label: t("Reprocess from this…"), icon: <Sparkles />, run: () => setReprocess([r]) }] : []),
       { label: t("Download the old file"), icon: <Download />, href: downloadUrl({ ids: [r.id] }) },
       ...(r.current ? [{ label: t("Download the new file"), icon: <Download />, href: downloadUrl({ ids: [r.id] }, "current") }] : []),

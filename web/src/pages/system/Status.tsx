@@ -389,5 +389,5 @@ function Processed({ rows }: { rows: ProcessedFile[] }) {
   ];
   const view = useListView<ProcessedFile>({ id: "processed", param: "", columns, shown: ["size", "pages", "time", "when"], phoneShown: ["size", "time", "when"], usual: "-when" });
   const source = useLocalList(view, { rows, rowKey: key });
-  return <DataList view={view} source={source} search={false} fill={false} rowKey={key} label={t("Recently processed")} section={{ title: t("Recently processed") }} count={(n) => t("{count} chapters", { count: n })} coverOf={(f) => f.seriesId} actions={(f) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${f.seriesId}` }]} empty={null} />;
+  return <DataList view={view} source={source} search={false} fill={false} rowKey={key} label={t("Recently processed")} section={{ title: t("Recently processed") }} count={(n) => t("{count} chapters", { count: n })} coverOf={(f) => f.seriesId} actions={(f) => [{ label: t("Open title"), icon: <BookOpen />, to: `/series/${f.seriesId}`, tap: true }]} empty={null} />;
 }

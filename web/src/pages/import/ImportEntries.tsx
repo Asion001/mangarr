@@ -142,9 +142,9 @@ export function ImportEntries({ imp, busy, patch, finished, more }: { imp: S["Im
   const actions = (e: Entry): RowAction[] => [
     ...(e.state === "review" && e.source ? [{ label: t("Accept"), icon: <Check />, main: true, disabled: busy, run: () => patch({ ids: [e.id], accept: true }) }] : []),
     ...(view.phone && e.state !== "imported" ? [{ label: e.selected ? t("Leave out") : t("Import it"), icon: e.selected ? <X /> : <Check />, disabled: busy, run: () => patch({ ids: [e.id], selected: !e.selected }) }] : []),
-    ...(e.state !== "imported" ? [{ label: e.source ? t("Pick another source") : t("Pick source"), icon: <Search />, disabled: busy, run: () => setPickSource(e) }] : []),
+    ...(e.state !== "imported" ? [{ label: e.source ? t("Pick another source") : t("Pick source"), icon: <Search />, disabled: busy, tap: !e.seriesId, run: () => setPickSource(e) }] : []),
     ...(e.state !== "imported" && e.state !== "library" ? [{ label: e.metadata ? t("Pick other metadata") : t("Pick metadata"), icon: <Tags />, disabled: busy, run: () => setPickMeta(e) }] : []),
-    ...(e.seriesId ? [{ label: t("Open series"), icon: <Library />, to: `/series/${e.seriesId}` }] : []),
+    ...(e.seriesId ? [{ label: t("Open series"), icon: <Library />, to: `/series/${e.seriesId}`, tap: true }] : []),
   ];
 
   return (
