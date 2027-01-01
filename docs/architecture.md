@@ -95,7 +95,24 @@ parsed Mihon-style (`internal/chapternum`).
 
 1. **Refresh** (`RefreshSources`, every 10 minutes) checks only the links that
    are due, with longer intervals for finished series and escalating backoff for
-   failing sources.
+   failing sources. Before choosing downloads, refresh compares the stored
+   releases of enabled catalogs in the same language. The first catalog in
+   effective priority order supplies the reference numbers. A failed check
+   cannot establish a match.
+
+   A bonus listed as `10.1` and `10.5` can share a chapter if both catalogs
+   agree on the titles at 10, the bonus and 11. A shift in whole numbers
+   needs three or more consecutive titles in the same order with a constant
+   offset. Only distinctive titles unique in each list count. Known volumes
+   must agree. The rule never extends a shift past the matching titles or
+   infers that two parts equal one full chapter.
+
+   The release keeps its source, URL and raw number. Its chapter ID records
+   the reading position even on a later partial check. An imported bonus
+   keeps its file, number and progress. Refresh only removes empty aliases,
+   in the same transaction that reassigns releases. Conflicting copies,
+   pending work or separate reading history can prevent a repair. In those
+   cases the existing chapters remain available for inspection.
 2. **Decide** (`internal/decision`): monitored, not on disk or upgradable, not
    cleaned, blocklisted or queued, source healthy, scanlator allowed, enough
    pages, free space. Ranked by source priority, scanlator score, upload date.
