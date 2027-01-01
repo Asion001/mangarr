@@ -27,6 +27,17 @@ export function defaultModels(models: { name: string; test?: boolean }[], inUse:
   return picked;
 }
 
+type Catalog = { models: { name: string; sources: { name: string; available: boolean }[] }[]; sources: { name: string; available: boolean; devices: string[] }[] };
+/** best keeps screentone and lines cleanest, for black & white and color, but only runs on a GPU. */
+const best = "opencomic-balanced";
+
+/** newProfileModels are the models a new profile starts with: the best one when a GPU that has it is there now, else nothing to change. */
+export function newProfileModels(catalog?: Catalog): { model?: string; colorModel?: string } {
+  const gpus = new Set(catalog?.sources.filter((s) => s.available && s.devices.some((d) => !/llvmpipe|swiftshader/i.test(d))).map((s) => s.name));
+  const here = catalog?.models.find((m) => m.name === best)?.sources.some((s) => s.available && gpus.has(s.name));
+  return here ? { model: best, colorModel: best } : {};
+}
+
 /** ORIGINAL is the name of a page as it was, beside the models' names. */
 export const ORIGINAL = "";
 

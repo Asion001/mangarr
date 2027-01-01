@@ -21,6 +21,7 @@ async function mock(page: Page, account: object = { kind: "anonymous", id: 0, pe
     if (path.endsWith("/profiles")) return route.fulfill({ json: [profile] });
     if (path.endsWith("/settings/general")) return route.fulfill({ json: general });
     if (/\/series\/\d+$/.test(path)) return route.fulfill({ status: 404, json: { title: "Not Found", status: 404, detail: "series not found" } });
+    if (path.endsWith("/upscalers/models")) return route.fulfill({ json: { models: [], sources: [] } });
     if (path.includes("/settings/")) return route.fulfill({ json: {} });
     return route.fulfill({ json: [] });
   });

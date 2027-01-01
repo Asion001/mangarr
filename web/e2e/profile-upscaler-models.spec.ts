@@ -63,3 +63,18 @@ test("profile explains when only remembered offline models exist", async ({ page
   await openModel(page);
   await expect(page.getByText("No upscaler is available right now. Remembered worker models are still listed.")).toBeVisible();
 });
+
+test("a new profile starts with the best model a GPU has", async ({ page }) => {
+  await mock(page, {
+    models: [{ name: "opencomic-balanced", description: "", scales: [2], sources: [{ name: "GPU box", available: true }] }],
+    sources: [{ name: "GPU box", target: 5, available: true, devices: ["GPU"] }],
+  });
+  const loaded = page.waitForResponse("**/upscalers/models");
+  await page.goto("/settings/profiles");
+  await loaded;
+  await page.getByRole("button", { name: /Add profile|New profile/ }).click();
+  await page.getByRole("button", { name: "Page processing" }).click();
+  await page.getByRole("switch", { name: /upscale/i }).first().click();
+  await expect(page.getByRole("combobox").first()).toHaveValue("opencomic-balanced");
+  await expect(page.getByRole("combobox").nth(1)).toHaveValue("opencomic-balanced");
+});

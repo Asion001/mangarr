@@ -10,6 +10,7 @@ import { TitlePicker } from "../../components/TitlePicker";
 import { Badge, Button, Card, Confirm, ErrorBox, Field, IconButton, Input, Loading, Modal, PageHeader, Radio, Segmented, Select, Switch, TagInput, TextButton } from "../../components/ui";
 import { bytes } from "../../lib/format";
 import { useToast } from "../../lib/toast";
+import { newProfileModels } from "../system/modelPicks";
 import { useSettingsDoc } from "./useSettingsDoc";
 
 type Cfg = Profile["config"];
@@ -92,6 +93,7 @@ function profileSummary(c: Cfg) {
 
 export function ProfilesPage() {
   const { data, isLoading } = useProfiles();
+  const { data: catalog } = useQuery({ queryKey: ["upscaler-models"], queryFn: () => unwrap(api.GET("/api/v1/upscalers/models")), retry: false });
   const qc = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -117,7 +119,7 @@ export function ProfilesPage() {
           <Button
             variant="primary"
             icon={<Plus className="size-4" />}
-            onClick={() => setEditing({ id: 0, name: "", isDefault: false, config: structuredClone(emptyConfig), createdAt: "", updatedAt: "" })}
+            onClick={() => setEditing({ id: 0, name: "", isDefault: false, config: { ...structuredClone(emptyConfig), upscale: { ...emptyConfig.upscale, ...newProfileModels(catalog) } }, createdAt: "", updatedAt: "" })}
           >{t("Add profile")}</Button>
         }
       />

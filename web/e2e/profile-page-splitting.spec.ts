@@ -26,6 +26,7 @@ test("an older profile can enable tall-page splitting and save its ratios", asyn
       return route.fulfill({ json: saved });
     }
     if (path.endsWith("/profiles/1/process-estimate")) return route.fulfill({ json: { files: 0, bytes: 0 } });
+    if (path.endsWith("/upscalers/models")) return route.fulfill({ json: { models: [], sources: [] } });
     if (path.endsWith("/settings/cleanup")) return route.fulfill({ json: {} });
     return route.fulfill({ json: {} });
   });

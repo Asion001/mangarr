@@ -12,6 +12,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules"
 	"github.com/Asion001/mangarr/internal/modules/upscale"
+	"github.com/Asion001/mangarr/internal/upscaler"
 )
 
 func init() { register((*Server).registerUpscalerModels) }
@@ -122,6 +123,11 @@ func (s *Server) upscalerModelCatalog(ctx context.Context) (UpscalerModelCatalog
 		out.Sources = append(out.Sources, UpscalerSource{Name: engine.Def.Name, Target: target, Available: available, Devices: append([]string{}, info.Devices...)})
 		for _, mdl := range info.Models {
 			add(mdl, UpscalerModelLocation{Name: engine.Def.Name, Available: available})
+		}
+	}
+	for _, known := range upscaler.Catalog {
+		if mdl := byName[known.Name]; mdl != nil {
+			mdl.Test = known.Test // a worker of another version may not agree
 		}
 	}
 	for _, mdl := range byName {

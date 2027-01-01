@@ -704,11 +704,13 @@ threshold (default 1400 px) with waifu2x / Real-CUGAN / Real-ESRGAN.
 2. Pick a model: `realesr-animevideov3` is fastest (good for colour
    webtoons), `waifu2x-cunet` cleans black & white manga well and keeps its
    screentone dots, `realcugan` is sharper but can blur fine screentone into
-   flat gray. `opencomic-fast` and `opencomic-balanced` are newer models for
-   black & white manga, offered as a test; balanced has the cleanest lines and
-   is the slower one. They need a GPU. A profile can use one model for black & white pages and another
-   for color ones (each page is checked for color): new profiles start with
-   `waifu2x-cunet` for black & white and `realesr-animevideov3` for color.
+   flat gray. `opencomic-balanced` has the cleanest lines and keeps
+   screentone, in black & white and in color, and is slower; `opencomic-fast`
+   is its faster version, offered as a test. Both need a GPU. A profile can use
+   one model for black & white pages and another for color ones (each page is
+   checked for color): new profiles start with `opencomic-balanced` for both
+   when a GPU that has it is online, otherwise with `waifu2x-cunet` for black &
+   white and `realesr-animevideov3` for color.
    System → Compare models runs several models on the same pages of a chapter
    or a recycled file, on the machine you choose, and shows any two side by
    side with the time each took. It works with workers alone too. A

@@ -80,7 +80,7 @@ var Catalog = []Engine{
 	// these take pages whose sides divide by 8, which -A pads for
 	{Name: "opencomic-fast", Description: "OpenComic AI v3 fast – keeps screentone dots and hatching in black & white manga", Test: true,
 		Tool: "opencomic", Binary: "upscayl-bin", ModelDir: "models", ModelName: "opencomic-ai-upscale-%dx-fast-v3", Args: []string{"-A", "8"}, Scales: []int{2, 3, 4}},
-	{Name: "opencomic-balanced", Description: "OpenComic AI v3 balanced – cleanest lines and screentone, slower than fast", Test: true,
+	{Name: "opencomic-balanced", Description: "OpenComic AI v3 balanced – cleanest lines and screentone, slower than fast",
 		Tool: "opencomic", Binary: "upscayl-bin", ModelDir: "models", ModelName: "opencomic-ai-upscale-%dx-balanced-v3", Args: []string{"-A", "8"}, Scales: []int{2, 3, 4}},
 }
 
