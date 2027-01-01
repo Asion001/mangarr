@@ -242,6 +242,7 @@ func jobsAndHistory(t *testing.T, e *testEnv, seriesID int64) string {
 // TestReadAheadProcesses: reading queues the next chapters' processing ahead
 // of the backlog, including files from before processing was set up (which
 // the backlog leaves alone), and moves one already waiting in the backlog up.
+// A file processed with older settings stays as it is.
 func TestReadAheadProcesses(t *testing.T) {
 	for dialect, dsn := range dbtest.DSNs(t) {
 		t.Run(dialect, func(t *testing.T) {
@@ -275,6 +276,9 @@ func TestReadAheadProcesses(t *testing.T) {
 				}
 				file := &model.ChapterFile{ChapterID: chapter.ID, SeriesID: ser.ID, RelativePath: fmt.Sprintf("%d.cbz", i),
 					Size: 1000, PageCount: 10, Format: "png", ImportedAt: now.Add(-time.Hour)}
+				if i == 4 {
+					file.ProcessParams = "older settings"
+				}
 				if _, err := e.App.DB.NewInsert().Model(file).Exec(e.Ctx); err != nil {
 					t.Fatal(err)
 				}
@@ -311,10 +315,10 @@ func TestReadAheadProcesses(t *testing.T) {
 				}
 				got[j.ChapterID] = j.Priority
 			}
-			if len(got) != 3 {
+			if len(got) != 2 {
 				t.Fatalf("queued %v\n%s", got, jobsAndHistory(t, e, ser.ID))
 			}
-			for _, i := range []int{2, 3, 4} {
+			for _, i := range []int{2, 3} {
 				if got[chapters[i]] != app.ProcessAheadPriority {
 					t.Fatalf("chapter %d: priority %d, want %d (%v)", i, got[chapters[i]], app.ProcessAheadPriority, got)
 				}

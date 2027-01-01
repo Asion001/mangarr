@@ -283,7 +283,8 @@ func (a *App) processBacklogSeries(ctx context.Context, seriesID int64) (int, er
 // processAhead queues processing of the files of chapters a reader comes
 // to next (read ahead) that their profile would still upscale or
 // re-encode, including files from before processing was set up, which the
-// backlog leaves alone; ones already waiting in the backlog move up.
+// backlog leaves alone; ones already waiting in the backlog move up. Files
+// processed with older settings stay as they are, as in the backlog.
 func (a *App) processAhead(ctx context.Context, seriesID int64, chapterIDs []int64) (int, error) {
 	if len(chapterIDs) == 0 {
 		return 0, nil
@@ -300,8 +301,11 @@ func (a *App) processAhead(ctx context.Context, seriesID int64, chapterIDs []int
 		return 0, nil
 	}
 	var files []model.ChapterFile
-	if err := a.DB.NewSelect().Model(&files).
-		Where("series_id = ? AND chapter_id IN (?)", seriesID, bun.List(chapterIDs)).
+	q := a.DB.NewSelect().Model(&files)
+	if !p.Config.ProcessExisting && p.Config.ProcessChangedAt != nil {
+		q = q.Where("(process_params IN ('', ?) OR imported_at >= ?)", model.ProcessForce, p.Config.ProcessChangedAt.UTC())
+	}
+	if err := q.Where("series_id = ? AND chapter_id IN (?)", seriesID, bun.List(chapterIDs)).
 		Where("process_params <> ?", params).
 		Where("(process_retry_at IS NULL OR process_retry_at <= ?)", time.Now().UTC()).
 		Where("process_attempts < ?", downloads.MaxProcessAttempts).
