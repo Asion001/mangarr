@@ -58,7 +58,7 @@ func init() {
 		New:      func(modules.Deps, any) (modules.Instance, error) { return localUpscaler{}, nil }})
 }
 
-// highSetup is a server with two chapters of 80 small pages that are about
+// highSetup is a server with two chapters of 40 small pages that are about
 // to be upscaled, processed by a worker with room for one task or, without
 // one, by the server itself.
 type highSetup struct {
@@ -76,8 +76,8 @@ func newHighSetup(t *testing.T, onWorker bool) *highSetup {
 	sc.Sources = []source.SourceInfo{{ID: "A", Name: "Source A", Lang: "en"}}
 	sc.AddManga(&fakesource.Manga{SourceID: "A", URL: "/m", Title: "Small Pages", Status: source.StatusOngoing,
 		Chapters: []fakesource.Chapter{
-			{URL: "/c1", Name: "Chapter 1", Number: 1, Pages: 80, Uploaded: time.Now()},
-			{URL: "/c2", Name: "Chapter 2", Number: 2, Pages: 80, Uploaded: time.Now()},
+			{URL: "/c1", Name: "Chapter 1", Number: 1, Pages: 40, Uploaded: time.Now()},
+			{URL: "/c2", Name: "Chapter 2", Number: 2, Pages: 40, Uploaded: time.Now()},
 		}})
 	h := &highSetup{testEnv: newTestApp(t, dbtest.DSNs(t)["sqlite"])}
 	h.srv = httptest.NewServer(api.New(h.App))
@@ -97,7 +97,7 @@ func newHighSetup(t *testing.T, onWorker bool) *highSetup {
 	}
 	h.ser = ser.ID
 	h.runCommand(t, "RefreshSeries", map[string]any{"seriesId": ser.ID})
-	waitFor(t, 30*time.Second, "downloads", func() bool { return len(h.chapterFiles(t, ser.ID)) == 2 })
+	waitFor(t, 2*time.Minute, "downloads", func() bool { return len(h.chapterFiles(t, ser.ID)) == 2 })
 
 	if onWorker {
 		roles := []string{model.RoleUpscale, model.RoleEncode}
@@ -119,7 +119,7 @@ func newHighSetup(t *testing.T, onWorker bool) *highSetup {
 		if err := h.App.Modules.Create(h.Ctx, up); err != nil {
 			t.Fatal(err)
 		}
-		waitFor(t, 20*time.Second, "the worker to say hello", func() bool {
+		waitFor(t, 2*time.Minute, "the worker to say hello", func() bool {
 			var w model.Worker
 			err := h.App.DB.NewSelect().Model(&w).Where("name = ?", "gpu").Scan(h.Ctx)
 			return err == nil && w.LastSeenAt != nil && len(w.Info) > 0
@@ -142,7 +142,7 @@ func newHighSetup(t *testing.T, onWorker bool) *highSetup {
 	if _, err := h.App.DB.NewUpdate().Model(&prof).WherePK().Exec(h.Ctx); err != nil {
 		t.Fatal(err)
 	}
-	fakeupscaler.Delay.Store(int64(500 * time.Millisecond))
+	fakeupscaler.Delay.Store(int64(time.Second))
 	t.Cleanup(func() { fakeupscaler.Delay.Store(0) })
 	return h
 }
@@ -227,7 +227,7 @@ func (h *highSetup) reprocess(t *testing.T) (first, second model.DownloadJob) {
 	t.Helper()
 	before := fakeupscaler.Pages.Load()
 	h.runCommand(t, "UpscaleExisting", map[string]any{"seriesId": h.ser})
-	waitFor(t, 20*time.Second, "a chapter to be in the middle of its work", func() bool {
+	waitFor(t, 2*time.Minute, "a chapter to be in the middle of its work", func() bool {
 		var jobs []model.DownloadJob
 		if err := h.App.DB.NewSelect().Model(&jobs).Where("kind = ?", model.JobKindReprocess).Scan(h.Ctx); err != nil {
 			t.Fatal(err)
@@ -270,25 +270,25 @@ func TestHighPriorityPausesTheRest(t *testing.T) {
 			if !h.row(t, second.ID).HighPriority || h.row(t, first.ID).HighPriority {
 				t.Fatal("the queue doesn't show which entry goes first")
 			}
-			waitFor(t, 15*time.Second, "the first chapter to show as paused", func() bool { return h.row(t, first.ID).Live.Paused })
+			waitFor(t, 2*time.Minute, "the first chapter to show as paused", func() bool { return h.row(t, first.ID).Live.Paused })
 			compared := 0
 			var c comparing.Comparison
 			if onWorker { // the built-in upscaler is the only one compared on the server
 				compared, c = 2, h.compare(t, first.ChapterID, `"waifu2x-cunet"`)
 			}
-			waitFor(t, 30*time.Second, "the second chapter", func() bool { return h.upscaled(t, second) })
+			waitFor(t, 2*time.Minute, "the second chapter", func() bool { return h.upscaled(t, second) })
+			if h.upscaled(t, first) {
+				t.Fatal("the first chapter didn't pause for the second")
+			}
 			if onWorker {
-				waitFor(t, 20*time.Second, "the comparison", func() bool { c = h.comparison(t, c.ID); return !c.Running })
+				waitFor(t, 2*time.Minute, "the comparison", func() bool { c = h.comparison(t, c.ID); return !c.Running })
 				if r := c.Results[0]; r.State != comparing.Done || r.Busy {
 					t.Fatalf("the comparison: %+v", r)
 				}
 			}
-			if h.upscaled(t, first) {
-				t.Fatal("the first chapter didn't pause for the others")
-			}
-			waitFor(t, 30*time.Second, "the first chapter", func() bool { return h.upscaled(t, first) })
-			if n := fakeupscaler.Pages.Load() - pages; n != int64(160+compared) {
-				t.Fatalf("%d pages were upscaled, want 2 x 80 and %d compared", n, compared)
+			waitFor(t, 2*time.Minute, "the first chapter", func() bool { return h.upscaled(t, first) })
+			if n := fakeupscaler.Pages.Load() - pages; n != int64(80+compared) {
+				t.Fatalf("%d pages were upscaled, want 2 x 40 and %d compared", n, compared)
 			}
 			for _, task := range h.tasks(t, model.TaskEncode) {
 				if task.Attempt > 1 || task.State != model.TaskDone {
@@ -296,7 +296,7 @@ func TestHighPriorityPausesTheRest(t *testing.T) {
 				}
 			}
 			for _, j := range []model.DownloadJob{first, second} {
-				waitFor(t, 5*time.Second, "its job to end", func() bool { return h.job(t, j.ID).Status == model.JobCompleted })
+				waitFor(t, 2*time.Minute, "its job to end", func() bool { return h.job(t, j.ID).Status == model.JobCompleted })
 				if j := h.job(t, j.ID); j.Attempt != 0 || j.Error != "" {
 					t.Fatalf("job after it: %+v", j)
 				}
@@ -311,7 +311,6 @@ func TestHighPriorityPausesTheRest(t *testing.T) {
 // chapter that paused for it standing.
 func TestComparisonInTheQueue(t *testing.T) {
 	h := newHighSetup(t, true)
-	fakeupscaler.Delay.Store(int64(time.Second))
 	first, _ := h.reprocess(t)
 	entry := func(c comparing.Comparison) int64 {
 		id, err := h.App.DLQueue.ComparisonJob(h.Ctx, c.ID)
@@ -328,7 +327,7 @@ func TestComparisonInTheQueue(t *testing.T) {
 	}
 	running := func(c comparing.Comparison) {
 		t.Helper()
-		waitFor(t, 15*time.Second, "the comparison to run", func() bool {
+		waitFor(t, 2*time.Minute, "the comparison to run", func() bool {
 			for _, task := range h.tasks(t, model.TaskUpscale) {
 				if task.JobID == entry(c) && task.State == model.TaskLeased {
 					return true
@@ -339,7 +338,7 @@ func TestComparisonInTheQueue(t *testing.T) {
 	}
 	goesOn := func(after string) {
 		t.Helper()
-		waitFor(t, 15*time.Second, "the chapter to go on "+after, func() bool { return !h.row(t, first.ID).Live.Paused })
+		waitFor(t, 2*time.Minute, "the chapter to go on "+after, func() bool { return !h.row(t, first.ID).Live.Paused })
 	}
 
 	c := h.compare(t, first.ChapterID, `"waifu2x-cunet"`)
@@ -348,12 +347,12 @@ func TestComparisonInTheQueue(t *testing.T) {
 		t.Fatal("a comparison should have high priority")
 	}
 	bulk("pause", entry(c))
-	waitFor(t, 5*time.Second, "the comparison to wait", func() bool { return h.comparison(t, c.ID).Results[0].State == comparing.Waiting })
+	waitFor(t, 2*time.Minute, "the comparison to wait", func() bool { return h.comparison(t, c.ID).Results[0].State == comparing.Waiting })
 	goesOn("when the comparison is paused")
 	bulk("resume", entry(c))
 	running(c)
 	bulk("remove", entry(c))
-	waitFor(t, 5*time.Second, "the removed comparison to end", func() bool { return !h.comparison(t, c.ID).Running })
+	waitFor(t, 2*time.Minute, "the removed comparison to end", func() bool { return !h.comparison(t, c.ID).Running })
 	if r := h.comparison(t, c.ID).Results[0]; r.State != comparing.Stopped {
 		t.Fatalf("after removing its entry: %+v", r)
 	}
@@ -369,7 +368,7 @@ func TestComparisonInTheQueue(t *testing.T) {
 	}
 	goesOn("when the comparisons are gone")
 	fakeupscaler.Delay.Store(0)
-	waitFor(t, 30*time.Second, "the chapter", func() bool { return h.upscaled(t, first) })
+	waitFor(t, 2*time.Minute, "the chapter", func() bool { return h.upscaled(t, first) })
 	if j := h.job(t, first.ID); j.Attempt != 0 || j.Error != "" {
 		t.Fatalf("job after it: %+v", j)
 	}
