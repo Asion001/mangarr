@@ -19,7 +19,8 @@ var queueFields = listquery.Fields{
 	"by":        {Match: func(v string) (string, []any) { return activity.RequesterSQL("j", v) }},
 	"source":    {Match: activity.SourceSQL("ss")},
 	"scanlator": {Kind: listquery.Text, Expr: "r.scanlator"},
-	"kind":      {Kind: listquery.Choice, Expr: "CASE WHEN j.is_upgrade THEN 'upgrade' ELSE 'new' END"},
+	"kind":      {Kind: listquery.Choice, Expr: "CASE WHEN j.kind = 'compare' THEN 'compare' WHEN j.is_upgrade THEN 'upgrade' ELSE 'new' END"},
+	"priority":  {Kind: listquery.Choice, Expr: "CASE WHEN j.high_priority THEN 'high' ELSE 'normal' END"},
 	"profile":   {Kind: listquery.Text, Expr: profileExpr},
 	"added":     {Kind: listquery.Days, Expr: "j.created_at"},
 	"tries":     {Kind: listquery.Number, Expr: triesExpr},
@@ -35,8 +36,13 @@ const (
 	statusRank = "CASE j.status WHEN 'importing' THEN 0 WHEN 'processing' THEN 1 WHEN 'downloading' THEN 2 WHEN 'queued' THEN 3 WHEN 'paused' THEN 3 WHEN 'failed' THEN 4 ELSE 5 END"
 	// where a title goes: failed first, then running, then waiting
 	sectionRank = "CASE WHEN j.status = 'failed' THEN 0 WHEN j.status IN ('importing', 'processing', 'downloading') THEN 1 ELSE 2 END"
+	// lane is the queue an entry waits in: downloads, or processing
+	lane = "CASE WHEN kind = 'download' THEN 0 ELSE 1 END"
+	// firstFirst puts high priority entries before the others, chapters being
+	// read before the rest of them
+	firstFirst = "CASE WHEN reading THEN 0 WHEN high_priority THEN 1 ELSE 2 END"
 	// placeJoin numbers the waiting jobs of each kind in the order they run
-	placeJoin = "LEFT JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY rank, id) AS place FROM download_jobs WHERE status IN ('queued', 'paused')) AS p ON p.id = j.id"
+	placeJoin = "LEFT JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY " + lane + " ORDER BY " + firstFirst + ", rank, id) AS place FROM download_jobs WHERE status IN ('queued', 'paused')) AS p ON p.id = j.id"
 )
 
 // queueSorts are the orders of the queue's rows, by column or grouping.
@@ -47,7 +53,8 @@ var queueSorts = listquery.Sorts{
 	"by":        {Expr: activity.RequesterOrder("j"), Text: true},
 	"source":    {Expr: "ss.source_name", Text: true},
 	"scanlator": {Expr: "r.scanlator", Text: true},
-	"kind":      {Expr: "CASE WHEN j.is_upgrade THEN 1 ELSE 0 END"},
+	"kind":      {Expr: "CASE WHEN j.kind = 'compare' THEN 2 WHEN j.is_upgrade THEN 1 ELSE 0 END"},
+	"priority":  {Expr: "CASE WHEN j.reading THEN 0 WHEN j.high_priority THEN 1 ELSE 2 END"},
 	"profile":   {Expr: profileExpr, Text: true},
 	"added":     {Expr: "j.created_at"},
 	"started":   {Expr: "j.started_at"},
@@ -92,6 +99,7 @@ type QueueTitle struct {
 	Running  int    `json:"running" bun:"running"`
 	Paused   int    `json:"paused" bun:"paused"`
 	Waiting  int    `json:"waiting" bun:"waiting" doc:"Queued and paused entries"`
+	High     int    `json:"high" bun:"high" doc:"Entries with high priority"`
 	// Place is where its first waiting chapter stands in the queue (0 = none waits).
 	Place int64 `json:"place" bun:"place"`
 	// Now are the chapters being worked on.
@@ -120,6 +128,7 @@ func (q *Queue) Titles(ctx context.Context, f ListFilter) ([]QueueTitle, error) 
 		ColumnExpr(sum("'importing', 'processing', 'downloading'")+" AS running").
 		ColumnExpr(sum("'paused'")+" AS paused").
 		ColumnExpr(sum("'queued', 'paused'")+" AS waiting").
+		ColumnExpr("SUM(CASE WHEN j.high_priority THEN 1 ELSE 0 END) AS high").
 		ColumnExpr("COALESCE(MIN(p.place), 0) AS place").
 		GroupExpr("j.series_id").
 		OrderExpr("MIN("+sectionRank+"), MIN(CASE WHEN p.place IS NULL THEN 1 ELSE 0 END), MIN(p.place), MIN(j.rank), j.series_id").
@@ -163,7 +172,8 @@ func (q *Queue) Nudge(ctx context.Context, ids []int64, up bool) (int, error) {
 	err := q.db.NewSelect().Table("download_jobs").Column("id").
 		Where("status IN (?)", bun.List(pendingStatuses)).
 		Where("id NOT IN (?)", bun.List(ids)).
-		Where("kind IN (?)", picked("kind")).
+		Where(lane+" IN (?)", picked(lane)).
+		Where(firstFirst+" IN (?)", picked(firstFirst)).
 		Where("rank "+side+" (?)", picked(edge)).
 		OrderExpr(order).Limit(1).Scan(ctx, &anchor)
 	if err != nil || len(anchor) == 0 {
@@ -178,5 +188,5 @@ func (f ListFilter) order(sel *bun.SelectQuery) *bun.SelectQuery {
 	if strings.Contains(f.Sort, "title") {
 		sel = sel.OrderExpr("j.series_id")
 	}
-	return sel.OrderExpr(statusRank).OrderExpr("j.rank, j.id")
+	return sel.OrderExpr(statusRank).OrderExpr("CASE WHEN j.reading THEN 0 WHEN j.high_priority THEN 1 ELSE 2 END").OrderExpr("j.rank, j.id")
 }

@@ -222,6 +222,7 @@ func (s *Service) PageReader(ctx context.Context, b *BookInfo, n int) (*PageCont
 	// the downloader may already have this page on disk: don't ask the source
 	// for it a second time
 	if s.Staged != nil {
+		s.seen(b)
 		if path := s.Staged(ctx, b.Chapter.ID, n); path != "" {
 			if f, err := libfs.Open(path); err == nil {
 				if st, err := f.Stat(); err == nil {
@@ -311,8 +312,16 @@ func (s *Service) BookThumbnail(ctx context.Context, b *BookInfo, ser *model.Ser
 	return s.Cover(ctx, ser)
 }
 
+// seen tells that someone reads a chapter that isn't downloaded yet.
+func (s *Service) seen(b *BookInfo) {
+	if s.Reading != nil && b.File == nil {
+		s.Reading(b.Chapter.ID)
+	}
+}
+
 // stream loads (or reuses) the page list of an undownloaded chapter.
 func (s *Service) stream(ctx context.Context, b *BookInfo) (*stream, error) {
+	s.seen(b)
 	if e := s.streams.get(b.Chapter.ID); e != nil {
 		return e, nil
 	}

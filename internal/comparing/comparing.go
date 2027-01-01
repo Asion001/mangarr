@@ -65,7 +65,10 @@ type Comparison struct {
 	ID        string    `json:"id"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Running: some model isn't finished yet.
-	Running     bool            `json:"running"`
+	Running bool `json:"running"`
+	// Queued: an entry of the processing queue runs it (see RunQueued);
+	// otherwise it runs on its own, as for a file whose title is gone.
+	Queued      bool            `json:"queued"`
 	SeriesTitle string          `json:"seriesTitle"`
 	Chapter     string          `json:"chapter"`
 	ChapterID   int64           `json:"chapterId,omitempty"`
@@ -111,8 +114,8 @@ var ErrNotFound = errors.New("no such comparison")
 // in dir; files are full paths, both ways.
 type RunFunc func(ctx context.Context, c Comparison, name, dir string) (Outcome, error)
 
-// Service keeps the comparisons and runs them, one at a time: together they
-// would slow each other down.
+// Service keeps the comparisons and runs them: for an entry of the
+// processing queue, or one at a time on its own.
 type Service struct {
 	Dir string
 	Run RunFunc
@@ -122,19 +125,22 @@ type Service struct {
 	Log   *slog.Logger
 	// Changed is told whenever a comparison changes.
 	Changed func()
+	// Alive says whether the queue entry of a comparison is still there, and
+	// Unqueue takes it out (both only for those with Queued).
+	Alive   func(ctx context.Context, id string) bool
+	Unqueue func(id string)
 	// Patience is how long a model waits for an offline machine, looked for
 	// every Retry.
 	Patience, Retry time.Duration
 
-	mu     sync.Mutex
-	list   []*Comparison // oldest first
-	cancel context.CancelFunc
-	active string // the comparison running now
-	wake   chan struct{}
+	mu      sync.Mutex
+	list    []*Comparison                 // oldest first
+	cancels map[string]context.CancelFunc // of those running now
+	wake    chan struct{}
 }
 
 func New(dir string) *Service {
-	return &Service{Dir: dir, Patience: 30 * time.Minute, Retry: 15 * time.Second, wake: make(chan struct{}, 1)}
+	return &Service{Dir: dir, Patience: 30 * time.Minute, Retry: 15 * time.Second, wake: make(chan struct{}, 1), cancels: map[string]context.CancelFunc{}}
 }
 
 // stored: files are kept apart from the API's shape, which doesn't show them.
@@ -328,8 +334,51 @@ func (s *Service) Stop(id string) error {
 	s.stop(c)
 	s.save(c)
 	s.mu.Unlock()
+	s.unqueue(c)
 	s.Changed()
 	return nil
+}
+
+func (s *Service) unqueue(c *Comparison) {
+	if c.Queued && s.Unqueue != nil {
+		s.Unqueue(c.ID)
+	}
+}
+
+// Dropped ends a comparison whose queue entry was removed.
+func (s *Service) Dropped(id string) {
+	s.mu.Lock()
+	c := s.find(id)
+	ended := c != nil && c.unfinished() >= 0
+	if ended {
+		s.stop(c)
+		s.save(c)
+	}
+	s.mu.Unlock()
+	if ended {
+		s.Changed()
+	}
+}
+
+// lost ends the comparisons whose queue entry went without a word, with its
+// title say.
+func (s *Service) lost(ctx context.Context) {
+	if s.Alive == nil {
+		return
+	}
+	s.mu.Lock()
+	var ids []string
+	for _, c := range s.list {
+		if c.Queued && c.unfinished() >= 0 && time.Since(c.CreatedAt) > time.Minute {
+			ids = append(ids, c.ID)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		if !s.Alive(ctx, id) {
+			s.Dropped(id)
+		}
+	}
 }
 
 func (s *Service) stop(c *Comparison) {
@@ -339,8 +388,8 @@ func (s *Service) stop(c *Comparison) {
 			c.Results[i].State = Stopped
 		}
 	}
-	if s.active == c.ID && s.cancel != nil {
-		s.cancel()
+	if cancel := s.cancels[c.ID]; cancel != nil {
+		cancel()
 	}
 }
 
@@ -356,11 +405,14 @@ func (s *Service) Delete(id string) error {
 	s.list = slices.DeleteFunc(s.list, func(o *Comparison) bool { return o == c })
 	err := os.RemoveAll(filepath.Join(s.Dir, id))
 	s.mu.Unlock()
+	s.unqueue(c)
 	s.Changed()
 	return err
 }
 
 func (s *Service) loop(ctx context.Context) {
+	look := time.NewTicker(time.Minute)
+	defer look.Stop()
 	for ctx.Err() == nil {
 		if s.next(ctx) {
 			continue
@@ -368,30 +420,62 @@ func (s *Service) loop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-s.wake:
+		case <-look.C:
+			s.lost(ctx)
 		}
 	}
 }
 
-// next runs one model of the oldest comparison that isn't finished, and
-// reports whether there was one.
+// next runs one model of the oldest comparison that runs on its own and
+// isn't finished, and reports whether there was one.
 func (s *Service) next(ctx context.Context) bool {
 	s.mu.Lock()
-	var c *Comparison
-	n := -1
-	for _, o := range s.list {
-		if n = o.unfinished(); n >= 0 {
-			c = o
-			break
+	for _, c := range s.list {
+		if n := c.unfinished(); n >= 0 && !c.Queued {
+			s.runModel(ctx, c, n)
+			return true
 		}
 	}
-	if c == nil {
+	s.mu.Unlock()
+	return false
+}
+
+// RunQueued runs the models of a comparison that are left, for its entry in
+// the queue, and reports after each how many are done. Stopped with ctx, the
+// model it was on runs again next time.
+func (s *Service) RunQueued(ctx context.Context, id string, done func(models, total int)) error {
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		c := s.find(id)
+		if c == nil {
+			s.mu.Unlock()
+			return ErrNotFound
+		}
+		n := c.unfinished()
+		if n < 0 {
+			s.mu.Unlock()
+			return nil
+		}
+		total := len(c.Results)
 		s.mu.Unlock()
-		return false
+		done(n, total)
+		s.mu.Lock()
+		if c.Results[n].State == Stopped {
+			s.mu.Unlock()
+			return nil
+		}
+		s.runModel(ctx, c, n)
 	}
+	return ctx.Err()
+}
+
+// runModel runs model n of c and keeps what came of it. s.mu is held when
+// it is called, and not any more when it returns.
+func (s *Service) runModel(ctx context.Context, c *Comparison, n int) {
 	c.Results[n].State = Running
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s.active, s.cancel = c.ID, cancel
+	s.cancels[c.ID] = cancel
 	s.save(c)
 	snap := c.clone()
 	s.mu.Unlock()
@@ -405,7 +489,7 @@ func (s *Service) next(ctx context.Context) bool {
 	out, err := s.attempt(rctx, c, n, snap, name, dir)
 
 	s.mu.Lock()
-	s.active, s.cancel = "", nil
+	delete(s.cancels, c.ID)
 	r := &c.Results[n]
 	kept := s.find(c.ID) == c
 	switch {
@@ -414,7 +498,7 @@ func (s *Service) next(ctx context.Context) bool {
 	case r.State == Stopped:
 		_ = os.RemoveAll(dir)
 	case ctx.Err() != nil:
-		r.State = Waiting // the server stops: the next start runs it again
+		r.State = Waiting // paused, or the server stops: it runs again later
 	case err != nil:
 		r.State, r.Error = Failed, err.Error()
 		_ = os.RemoveAll(dir)
@@ -434,7 +518,6 @@ func (s *Service) next(ctx context.Context) bool {
 		s.Log.Warn("a model of a comparison failed", "model", name, "err", err)
 	}
 	s.Changed()
-	return true
 }
 
 // attempt runs a model once its machine is there, and again when that goes

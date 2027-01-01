@@ -68,7 +68,7 @@ func (d *Debouncer[K]) Do(key K, fn func()) {
 // mangarr as the progress hub between apps and library servers.
 func (a *App) wireReading(ctx context.Context) error {
 	a.Reading = &reading.Service{DB: a.DB, Settings: a.Settings, Library: a.Library, ImageCache: a.ImageCache, Mods: a.Modules,
-		HTTP: a.HTTP, Bus: a.Bus, Downloads: a.Searcher, Staged: a.Downloads.StagedPage, ProcessAhead: a.processAhead, Log: a.Log.With("component", "reading")}
+		HTTP: a.HTTP, Bus: a.Bus, Downloads: a.Searcher, Staged: a.Downloads.StagedPage, Reading: a.Downloads.ReadingNow, ProcessAhead: a.processAhead, Log: a.Log.With("component", "reading")}
 	a.Komga = komgaapi.NewService(komgaapi.Deps{DB: a.DB, Settings: a.Settings, Auth: a.Auth, Reading: a.Reading, Bus: a.Bus, Maintenance: a.InMaintenance,
 		Log: a.Log.With("component", "komga-api"), WebListen: a.Cfg.Listen, URLBase: a.Cfg.URLBase, TrustedProxies: a.Cfg.TrustedProxies}, a.Cfg.KomgaListen)
 	a.AddService(a.Komga)
@@ -96,6 +96,7 @@ func (a *App) wireReading(ctx context.Context) error {
 		if !ok || p.Deleted || e.SeriesID == 0 {
 			return
 		}
+		a.Downloads.StillReading(p.ChapterIDs)
 		seriesID, userID := e.SeriesID, p.UserID
 		a.ReadAhead.Do([2]int64{userID, seriesID}, func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

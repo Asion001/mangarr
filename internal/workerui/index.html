@@ -197,7 +197,7 @@ function render(s) {
     const pages = a.pagesTotal ? (counted ? `${a.pagesDone} / ${a.pagesTotal} pages (${pct}%)` : `${a.pagesTotal} pages`) : "";
     active.append(el("div", { class: "task" },
       el("div", { class: "row" }, el("span", { class: "kind" }, a.kind), el("b", {}, a.label || `task ${a.id}`), el("span", { class: "grow" }),
-        el("span", { class: "muted" }, `${a.stage} · ${pages} · ${ago(a.started)}`)),
+        el("span", { class: "muted" }, `${a.paused ? "paused for high priority work" : a.stage} · ${pages} · ${ago(a.started)}`)),
       bar));
   }
 

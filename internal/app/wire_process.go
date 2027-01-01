@@ -313,7 +313,7 @@ func (a *App) processAhead(ctx context.Context, seriesID int64, chapterIDs []int
 	var fresh []model.ChapterFile
 	queued := map[int64]bool{}
 	for _, f := range files {
-		waiting, err := a.DB.NewSelect().Model((*model.DownloadJob)(nil)).Where("chapter_id = ? AND status = ?", f.ChapterID, model.JobQueued).Exists(ctx)
+		waiting, err := a.DB.NewSelect().Model((*model.DownloadJob)(nil)).Where("chapter_id = ? AND status = ? AND kind <> ?", f.ChapterID, model.JobQueued, model.JobKindCompare).Exists(ctx)
 		if err != nil {
 			return 0, err
 		}

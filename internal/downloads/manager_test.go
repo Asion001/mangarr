@@ -181,7 +181,7 @@ func TestPauseLeavesImportingJobsRunning(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.mu.Lock()
-			m.hold(id, model.JobKindDownload, "", func() { stopped[id] = true })
+			m.hold(id, model.JobKindDownload, "", false, func() { stopped[id] = true })
 			m.mu.Unlock()
 		}
 		if n, err := m.Bulk(t.Context(), []int64{jobs[0].ID, jobs[1].ID}, "pause"); err != nil || n != 1 {
@@ -209,28 +209,36 @@ func TestLocalTaskLimit(t *testing.T) {
 			}
 		}
 		set(1)
-		if !m.takeLocal(ctx, model.JobKindDownload) || m.takeLocal(ctx, model.JobKindDownload) {
+		var release func()
+		take := func(kind string) (ok bool) {
+			free, ok := m.takeLocal(ctx, kind, false)
+			if ok {
+				release = free
+			}
+			return ok
+		}
+		if !take(model.JobKindDownload) || take(model.JobKindDownload) {
 			t.Fatal("a limit of 1 should give exactly one slot")
 		}
 		set(2)
-		if !m.takeLocal(ctx, model.JobKindDownload) || m.takeLocal(ctx, model.JobKindDownload) {
+		if !take(model.JobKindDownload) || take(model.JobKindDownload) {
 			t.Fatal("raising the limit should free one more slot")
 		}
-		m.releaseLocal()
-		if !m.takeLocal(ctx, model.JobKindDownload) {
+		release()
+		if !take(model.JobKindDownload) {
 			t.Fatal("a released slot should be free again")
 		}
 		set(0)
 		for range 5 {
-			if !m.takeLocal(ctx, model.JobKindDownload) {
+			if !take(model.JobKindDownload) {
 				t.Fatal("0 should set no cap")
 			}
 		}
 		set(-1)
-		if m.takeLocal(ctx, model.JobKindDownload) {
+		if take(model.JobKindDownload) {
 			t.Fatal("-1 should keep downloads off this server")
 		}
-		if !m.takeLocal(ctx, model.JobKindReprocess) {
+		if !take(model.JobKindReprocess) {
 			t.Fatal("reprocessing hands its image work to the workers and still runs")
 		}
 	})

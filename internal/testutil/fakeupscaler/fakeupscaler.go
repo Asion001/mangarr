@@ -26,6 +26,9 @@ func (Runner) Available(e upscaler.Engine) bool { return e.Name == "waifu2x-cune
 // MaxBatch is the most pages seen in one run.
 var MaxBatch atomic.Int64
 
+// Pages counts the pages that went through finished runs.
+var Pages atomic.Int64
+
 // Delay keeps a fake run open long enough for concurrency tests to observe
 // the next task being leased. Zero keeps ordinary tests fast.
 var Delay atomic.Int64
@@ -51,6 +54,7 @@ func (Runner) Run(ctx context.Context, e upscaler.Engine, in, out string, scale,
 			return ctx.Err()
 		}
 	}
+	Pages.Add(int64(len(entries)))
 	for _, ent := range entries {
 		f, err := os.Open(filepath.Join(in, ent.Name()))
 		if err != nil {

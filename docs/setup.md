@@ -711,13 +711,27 @@ threshold (default 1400 px) with waifu2x / Real-CUGAN / Real-ESRGAN.
    `waifu2x-cunet` for black & white and `realesr-animevideov3` for color.
    System → Compare models runs several models on the same pages of a chapter
    or a recycled file, on the machine you choose, and shows any two side by
-   side with the time each took. It works with workers alone too; a busy
-   worker finishes what it is doing first. A comparison runs on the server,
-   also across a restart, so you can leave and open its results later from any
-   device. More can wait in line, and the last 10 are kept, in `comparisons`
-   in the data folder.
+   side with the time each took. It works with workers alone too. A
+   comparison is an entry of the processing queue with high priority (see
+   below), also across a restart, so you can leave and open its results later
+   from any device. They run one at a time, and the last 10 are kept, in
+   `comparisons` in the data folder.
 3. Settings → Profiles → enable upscaling, choose model and widths. If the
    upscaler is offline, chapters wait and are upscaled when it's back.
+
+### High priority
+
+Any entry of the download or processing queue can be given **High priority**
+in Activity. It goes before everything else, and while it is processed the
+other processing on the same machine pauses: each chapter finishes the batch
+of pages it is on, keeps what is done, and goes on from there afterwards. A
+pause isn't a failed try. Downloads that are already running don't stop.
+
+Comparisons of upscale models have it by default. So does the download of a
+chapter someone is reading before it is downloaded: it goes ahead of the other
+high priority entries, and loses it a few minutes after the last page was
+turned. Workers pause once they run this version; an older worker finishes
+what it has first.
 
 ### Tall webtoon pages
 

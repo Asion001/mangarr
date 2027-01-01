@@ -148,6 +148,10 @@ type WorkerTask struct {
 	HeartbeatAt *time.Time `bun:"heartbeat_at" json:"heartbeatAt,omitempty"`
 	// Cancel asks the worker to stop at its next heartbeat.
 	Cancel bool `bun:"cancel,notnull" json:"cancel"`
+	// HighPriority: the worker that has it pauses its other processing.
+	HighPriority bool `bun:"high_priority,notnull" json:"highPriority,omitempty"`
+	// Reading: someone reads the chapter right now (see DownloadJob).
+	Reading bool `bun:"reading,notnull" json:"-"`
 	// Attempt counts how often this task has been handed out.
 	Attempt    int        `bun:"attempt,notnull" json:"attempt"`
 	PagesTotal int        `bun:"pages_total,notnull" json:"pagesTotal"`

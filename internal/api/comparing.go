@@ -23,8 +23,9 @@ import (
 func init() { register((*Server).registerComparing) }
 
 // comparedFile reads the pages of a chapter's library file, or of a file in
-// the recycle bin, and says which title and chapter they are of.
-func (s *Server) comparedFile(ctx context.Context, chapterID, recycledID int64) (pages []cbz.Page, c comparing.Comparison, err error) {
+// the recycle bin, and says which title and chapter they are of (none when
+// a recycled file's are gone).
+func (s *Server) comparedFile(ctx context.Context, chapterID, recycledID int64) (pages []cbz.Page, c comparing.Comparison, of model.Chapter, err error) {
 	read := func(path string) (err error) {
 		if pages, _, err = cbz.Read(path); err != nil {
 			return huma.Error422UnprocessableEntity("read chapter: " + err.Error())
@@ -44,38 +45,38 @@ func (s *Server) comparedFile(ctx context.Context, chapterID, recycledID int64) 
 			c.SeriesTitle = r.SeriesTitle
 			if r.ChapterID != nil {
 				if ch, err := number(*r.ChapterID); err == nil {
-					c.Chapter = ch.NumberKey
+					c.Chapter, of = ch.NumberKey, ch
 				}
 			}
 			return read(path)
 		})
 		if err != nil {
-			return nil, c, recycleError(err)
+			return nil, c, of, recycleError(err)
 		}
-		return pages, c, nil
+		return pages, c, of, nil
 	}
 	c.ChapterID = chapterID
 	var f model.ChapterFile
 	if err := s.app.DB.NewSelect().Model(&f).Where("chapter_id = ?", chapterID).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, c, huma.Error404NotFound("chapter has no file")
+			return nil, c, of, huma.Error404NotFound("chapter has no file")
 		}
-		return nil, c, toHTTPError(err)
+		return nil, c, of, toHTTPError(err)
 	}
 	var ser model.Series
 	if err := s.app.DB.NewSelect().Model(&ser).Where("id = ?", f.SeriesID).Scan(ctx); err != nil {
-		return nil, c, toHTTPError(err)
+		return nil, c, of, toHTTPError(err)
 	}
 	ch, err := number(chapterID)
 	if err != nil {
-		return nil, c, toHTTPError(err)
+		return nil, c, of, toHTTPError(err)
 	}
 	c.SeriesTitle, c.Chapter = ser.Title, ch.NumberKey
 	dir, err := s.app.Library.SeriesDir(ctx, &ser)
 	if err != nil {
-		return nil, c, toHTTPError(err)
+		return nil, c, of, toHTTPError(err)
 	}
-	return pages, c, read(filepath.Join(dir, f.RelativePath))
+	return pages, c, ch, read(filepath.Join(dir, f.RelativePath))
 }
 
 func comparingError(err error) error {
@@ -100,8 +101,8 @@ func (s *Server) registerComparing() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "comparisons-start", Method: http.MethodPost, Path: "/api/v1/comparisons", Tags: tags,
 		Summary: "Run upscale models on the same pages, to compare them",
-		Description: "Every page is upscaled at least twice with exactly the models named. It answers at once and runs on its own, " +
-			"after comparisons started before it; read how it is doing with its id."},
+		Description: "Every page is upscaled at least twice with exactly the models named. It answers at once and runs from the " +
+			"processing queue with high priority, after comparisons started before it; read how it is doing with its id."},
 		func(ctx context.Context, in *struct {
 			Body struct {
 				ChapterID  int64    `json:"chapterId,omitempty" minimum:"0" doc:"The chapter whose library file to use; or give recycledId"`
@@ -115,7 +116,7 @@ func (s *Server) registerComparing() {
 			if s.app.Processing == nil || s.app.Processing.Up == nil {
 				return nil, huma.Error409Conflict("no upscaler available: upscaling is not set up on this server")
 			}
-			pages, c, err := s.comparedFile(ctx, in.Body.ChapterID, in.Body.RecycledID)
+			pages, c, of, err := s.comparedFile(ctx, in.Body.ChapterID, in.Body.RecycledID)
 			if err != nil {
 				return nil, err
 			}
@@ -143,7 +144,15 @@ func (s *Server) registerComparing() {
 				}
 				c.Pages = append(c.Pages, comparing.ComparedPage{Index: i, Width: info.Width, Height: info.Height, Format: info.Format, File: name})
 			}
-			return &one{s.app.Comparing.Add(c, in.Body.Models)}, nil
+			c.Queued = of.ID != 0
+			c = s.app.Comparing.Add(c, in.Body.Models)
+			if c.Queued {
+				if _, err := s.app.DLQueue.EnqueueComparison(ctx, of.SeriesID, of.ID, c.ID); err != nil {
+					_ = s.app.Comparing.Delete(c.ID)
+					return nil, toHTTPError(err)
+				}
+			}
+			return &one{c}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "comparisons-get", Method: http.MethodGet, Path: "/api/v1/comparisons/{id}", Tags: tags,

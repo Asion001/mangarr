@@ -32,15 +32,15 @@ func TestPagesInFreesDownloadSlots(t *testing.T) {
 		m := &Manager{queue: NewQueue(nil, nil), running: map[int64]context.CancelFunc{}, runningKind: map[int64]string{},
 			runningSrc: map[string]int{}, slots: map[int64]*jobSlots{}, Processor: workersProcessor{on: on}}
 		m.mu.Lock()
-		slots := m.hold(1, model.JobKindDownload, "6:src", func() {})
+		slots := m.hold(1, model.JobKindDownload, "6:src", false, func() {})
 		m.mu.Unlock()
 		m.local++
-		slots.local = m.releaseLocal
+		slots.local = func() { m.mu.Lock(); m.local--; m.mu.Unlock() }
 
 		m.pagesIn(t.Context(), 1)
 		m.mu.Lock()
-		free := m.runningSrc["6:src"] == 0 && m.runningOfKind(model.JobKindDownload) == 0 && m.local == 0
-		processing := m.runningOfKind(stageProcessing)
+		free := m.runningSrc["6:src"] == 0 && m.runningOfKind(false, model.JobKindDownload) == 0 && m.local == 0
+		processing := m.runningOfKind(false, stageProcessing)
 		m.mu.Unlock()
 		if on && (!free || processing != 1) {
 			t.Fatalf("on workers: slots still held (src %d, local %d, processing %d)", m.runningSrc["6:src"], m.local, processing)
@@ -103,7 +103,7 @@ func TestStopRemovedFreesSlots(t *testing.T) {
 		for _, j := range jobs {
 			ctx, cancel := context.WithCancel(t.Context())
 			ctxs[j.ID] = ctx
-			m.hold(j.ID, model.JobKindReprocess, "", cancel)
+			m.hold(j.ID, model.JobKindReprocess, "", false, cancel)
 		}
 		m.mu.Unlock()
 		if _, err := d.NewDelete().Model((*model.DownloadJob)(nil)).Where("id = ?", jobs[0].ID).Exec(t.Context()); err != nil {

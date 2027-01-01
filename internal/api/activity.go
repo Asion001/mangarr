@@ -58,7 +58,7 @@ type QueueResponse struct {
 type QueueBulkInput struct {
 	IDs      []int64               `json:"ids,omitempty"`
 	Filter   *downloads.ListFilter `json:"filter,omitempty" doc:"Select every entry matching this filter instead of ids"`
-	Action   string                `json:"action" enum:"pause,resume,retry,remove,blocklist,up,down,top,bottom,before,after,sort"`
+	Action   string                `json:"action" enum:"pause,resume,retry,remove,blocklist,high,normal,up,down,top,bottom,before,after,sort"`
 	AnchorID int64                 `json:"anchorId,omitempty" doc:"Pending job to move before/after; must not be selected"`
 }
 

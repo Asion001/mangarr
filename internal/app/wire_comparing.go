@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -12,6 +13,7 @@ import (
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/modules/upscale"
 	"github.com/Asion001/mangarr/internal/processing"
+	"github.com/Asion001/mangarr/internal/progress"
 	"github.com/Asion001/mangarr/internal/worktasks"
 )
 
@@ -23,6 +25,26 @@ func (a *App) wireComparing() {
 	a.Comparing.Changed = func() { a.Bus.Changed("comparison", "updated", 0) }
 	a.Comparing.Ready = a.compareReady
 	a.Comparing.Run = a.compareModel
+	a.Comparing.Alive = func(ctx context.Context, id string) bool {
+		job, err := a.DLQueue.ComparisonJob(ctx, id)
+		return err != nil || job != 0
+	}
+	a.Comparing.Unqueue = func(id string) {
+		ctx := context.Background()
+		job, err := a.DLQueue.ComparisonJob(ctx, id)
+		if err == nil && job != 0 {
+			_, err = a.Downloads.Bulk(ctx, []int64{job}, "remove")
+		}
+		if err != nil {
+			a.Log.Warn("could not take a comparison out of the queue", "id", id, "err", err)
+		}
+	}
+	a.DLQueue.Removed = func(job model.DownloadJob) {
+		if job.Kind == model.JobKindCompare {
+			a.Comparing.Dropped(job.ComparisonID)
+		}
+	}
+	a.Downloads.Compare = a.Comparing.RunQueued
 	a.AddService(a.Comparing)
 }
 
@@ -82,13 +104,20 @@ func (a *App) compareModel(ctx context.Context, c comparing.Comparison, name, di
 		Pages:   model.PageRules{JunkUnder: -1},
 		Upscale: model.UpscaleConfig{Enabled: true, MinWidth: minWidth, Model: name, Noise: c.Noise, Format: "png", Quality: 100},
 	}
-	out.Busy = a.upscalersBusy(ctx)
+	ctx = progress.With(ctx, nil) // the queue shows the models, not the pages
+	if slices.ContainsFunc(routes, func(r model.UpscaleRoute) bool { return r.Target == model.RouteThisServer }) {
+		// it may run here: what this server processes pauses meanwhile
+		defer a.Downloads.Urgent(ctx, worktasks.JobFrom(ctx))()
+		if a.Downloads.IsHigh(ctx, worktasks.JobFrom(ctx)) {
+			a.Downloads.Clear(ctx)
+		}
+	}
 	ctx, took := upscale.WithTook(ctx)
 	res, err := proc.Process(ctx, cfg, pages, dir)
 	if err != nil {
 		return out, err
 	}
-	out.Busy = out.Busy || a.upscalersBusy(ctx)
+	out.Busy = a.hadCompany(ctx)
 	out.Seconds = res.UpscaleSeconds
 	if d := took(); d > 0 {
 		out.Seconds = d.Seconds() // without waiting for a worker
@@ -110,8 +139,25 @@ func (e errNotUpscaled) Error() string {
 	return string(e) + " left a page as it was; the log of the machine it ran on says why"
 }
 
-// upscalersBusy reports whether a worker is doing a chapter's work.
-func (a *App) upscalersBusy(ctx context.Context) bool {
-	n, _ := a.DB.NewSelect().Model((*model.WorkerTask)(nil)).Where("state = ? AND job_id IS NOT NULL", model.TaskLeased).Count(ctx)
-	return n > 0
+// hadCompany reports whether the worker that just upscaled for the context's
+// job did other work at the same time that didn't pause for it.
+func (a *App) hadCompany(ctx context.Context) bool {
+	var mine model.WorkerTask
+	// a comparison that isn't in the queue has no job
+	if err := a.DB.NewSelect().Model(&mine).Where("COALESCE(job_id, 0) = ? AND kind = ? AND state = ?", worktasks.JobFrom(ctx), model.TaskUpscale, model.TaskDone).
+		Order("id DESC").Limit(1).Scan(ctx); err != nil || mine.StartedAt == nil || mine.FinishedAt == nil {
+		return false // it ran here, where the rest pauses
+	}
+	var w model.Worker
+	if err := a.DB.NewSelect().Model(&w).Where("id = ?", mine.WorkerID).Scan(ctx); err != nil {
+		return false
+	}
+	q := a.DB.NewSelect().Model((*model.WorkerTask)(nil)).
+		Where("worker_id = ? AND id <> ? AND started_at < ?", mine.WorkerID, mine.ID, mine.FinishedAt).
+		Where("state = ? OR finished_at > ?", model.TaskLeased, mine.StartedAt)
+	if pauses, _ := w.Info[worktasks.InfoPause].(bool); pauses && mine.HighPriority {
+		q = q.Where("high_priority = ?", true)
+	}
+	busy, err := q.Exists(ctx)
+	return err == nil && busy
 }

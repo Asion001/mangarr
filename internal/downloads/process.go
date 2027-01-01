@@ -10,6 +10,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/events"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/quiet"
@@ -92,8 +93,8 @@ func (m *Manager) finish(ctx context.Context, job model.DownloadJob, jc *jobCtx,
 	if m.Processor != nil && params != "" && inline && !processingPaused {
 		m.setStatus(ctx, &job, model.JobProcessing, model.ChapterProcessing)
 		started := time.Now()
-		res, perr := m.Processor.Process(ctx, cfg, pages, workDir)
-		res.Seconds = time.Since(started).Seconds()
+		res, perr := m.process(ctx, job.ID, cfg, pages, workDir)
+		res.Seconds = (time.Since(started) - m.Live.PausedFor(job.ID)).Seconds()
 		if res.ProcessedPages == 0 {
 			res.Seconds = 0
 		}
@@ -144,6 +145,64 @@ func (m *Manager) finish(ctx context.Context, job model.DownloadJob, jc *jobCtx,
 	}
 	log.Info("chapter imported", "series", jc.series.Title, "chapter", jc.chapter.NumberKey, "pages", len(proc.Pages),
 		"upscaled", proc.Upscaled, "encoded", proc.Encoded)
+}
+
+// process runs the processing stage, giving way to high priority jobs that
+// process here at the same time (on a worker, the worker sees to that).
+func (m *Manager) process(ctx context.Context, jobID int64, cfg model.ProfileConfig, pages []PageFile, workDir string) (ProcessResult, error) {
+	defer m.Urgent(ctx, jobID)()
+	return m.Processor.Process(m.gate.With(ctx, jobID), cfg, pages, workDir)
+}
+
+// Urgent registers a job that works this server's GPU or CPU until the
+// function it returns is called: with high priority, the others pause.
+func (m *Manager) Urgent(ctx context.Context, jobID int64) func() {
+	m.mu.Lock()
+	m.working[jobID] = true
+	m.mu.Unlock()
+	// registered first: a change of the flag after it was read gets here too
+	m.gate.Begin(jobID, giveway.Normal)
+	if m.IsHigh(ctx, jobID) {
+		m.gate.Set(jobID, giveway.High)
+	}
+	m.showPaused()
+	return func() {
+		m.mu.Lock()
+		delete(m.working, jobID)
+		m.mu.Unlock()
+		m.gate.End(jobID)
+	}
+}
+
+// IsHigh reports whether a job has high priority.
+func (m *Manager) IsHigh(ctx context.Context, jobID int64) bool {
+	high, err := m.db.NewSelect().Model((*model.DownloadJob)(nil)).Where("id = ? AND high_priority = ?", jobID, true).Exists(ctx)
+	return err == nil && high
+}
+
+// Clear waits until the processing that pauses for a high priority job has
+// finished what it was in the middle of.
+func (m *Manager) Clear(ctx context.Context) { m.gate.Clear(ctx, 10*time.Minute) }
+
+func gateMode(high bool) giveway.Mode {
+	if high {
+		return giveway.High
+	}
+	return giveway.Normal
+}
+
+// showPaused tells which of the jobs processing here stand still. With the
+// processing on workers it is them that say so.
+func (m *Manager) showPaused() {
+	if ow, ok := m.Processor.(OnWorkers); ok && ow.OnWorkers(context.Background()) {
+		return
+	}
+	m.mu.Lock()
+	ids := keys(m.working)
+	m.mu.Unlock()
+	for _, id := range ids {
+		m.Live.Pause(id, m.gate.Paused(id))
+	}
 }
 
 // markProcessed records that a file was processed with params (no rewrite).

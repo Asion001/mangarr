@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/moodscore"
 )
 
@@ -97,7 +98,19 @@ func (w *Worker) scoreMoods(ctx context.Context, t Task) (result, error) {
 		return result{}, err
 	}
 	w.status.stage(t.ID, "finding moods", 0, len(pages))
-	scores, err := sc.Score(ctx, pages, prompts, func(done, total int) { w.status.stage(t.ID, "finding moods", done, total) })
+	leave, err := giveway.Enter(ctx)
+	if err != nil {
+		return result{}, err
+	}
+	defer func() { leave() }()
+	scores, err := sc.Score(ctx, pages, prompts, func(done, total int) {
+		w.status.stage(t.ID, "finding moods", done, total)
+		// between two pages it can pause for a high priority task
+		leave()
+		if next, err := giveway.Enter(ctx); err == nil {
+			leave = next
+		}
+	})
 	if err != nil {
 		return result{}, err
 	}

@@ -224,7 +224,7 @@ function PastComparisons({ rows, open, names, onOpen }: { rows: Comparison[]; op
   return (
     <section className="mt-6">
       <h2 className="mb-1 text-sm font-semibold">{t("Your comparisons")}</h2>
-      <p className="mb-3 text-xs text-muted">{t("The last 10 are kept. New ones wait for the one that is running.")}</p>
+      <p className="mb-3 text-xs text-muted">{t("The last 10 are kept. They run one at a time in the processing queue, and other processing pauses for them.")}</p>
       <DataList view={view} source={source} rowKey={(c) => c.id} label={t("Your comparisons")} count={(n) => t("{count} comparisons", { count: n })} search={false} tint={(c) => c.id === open}
         actions={(c) => [{ label: t("Open"), icon: <Eye />, run: () => onOpen(c.id), tap: true }, { label: t("Remove"), icon: <Trash2 />, danger: true, run: () => remove.mutateAsync([c.id]) }]}
         empty={null} />

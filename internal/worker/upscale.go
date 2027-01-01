@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/cbz"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/progress"
 	"github.com/Asion001/mangarr/internal/upscaler"
 )
@@ -67,8 +68,21 @@ func (w *Worker) upscale(ctx context.Context, t Task) (result, error) {
 	beat := w.beating(ctx, t, len(images), nil, abort)
 	defer beat()
 
+	var waited time.Duration
+	if t.HighPriority {
+		// what the others were in the middle of is finished first, so this
+		// has the machine to itself and its time says what it takes
+		w.status.stage(t.ID, "waiting for the other tasks to pause", 0, len(images))
+		waited = w.gate.Clear(ctx, clearWithin)
+	}
+	leave, err := giveway.Enter(ctx)
+	if err != nil {
+		return result{}, err
+	}
+	defer leave()
 	w.status.stage(t.ID, "upscaling", 0, len(images))
 	out, gpu, err := w.up.ProcessDevice(ctx, params, images)
+	leave()
 	if err != nil {
 		return result{Pages: 0, BytesIn: int64(len(in))}, err
 	}
@@ -84,8 +98,12 @@ func (w *Worker) upscale(ctx context.Context, t Task) (result, error) {
 	} else if err := w.output(ctx, t.ID, data); err != nil {
 		return result{}, err
 	}
-	return result{Pages: len(out), BytesIn: int64(len(in)), BytesOut: int64(len(data)), GPU: gpu}, nil
+	return result{Pages: len(out), BytesIn: int64(len(in)), BytesOut: int64(len(data)), GPU: gpu, Waited: waited}, nil
 }
+
+// clearWithin is the most a high priority task waits for the pieces of work
+// the others were in the middle of.
+const clearWithin = 10 * time.Minute
 
 // beating keeps a task's lease while something slow runs, and stops when
 // the returned function is called. With live progress it also tells the
@@ -97,13 +115,10 @@ func (w *Worker) beating(ctx context.Context, t Task, pages int, live *liveProgr
 	go func() {
 		defer close(done)
 		every := time.Duration(max(w.welcome.LeaseSeconds/3, 10)) * time.Second
-		check := every
-		if live != nil {
-			check = progressEvery
-		}
+		check := progressEvery // looks whether there is something to tell
 		tick := time.NewTicker(check)
 		defer tick.Stop()
-		last := time.Now()
+		last, paused := time.Now(), false
 		for {
 			select {
 			case <-stop:
@@ -117,12 +132,24 @@ func (w *Worker) beating(ctx context.Context, t Task, pages int, live *liveProgr
 						body["stage"], body["pagesDone"], body["pagesTotal"] = ev.Stage, ev.Done, ev.Total
 					}
 				}
-				if !moved && time.Since(last) < every {
+				if now := w.gate.Paused(t.ID); now != paused {
+					paused, moved = now, true
+					w.status.pause(t.ID, now)
+				}
+				if paused && w.welcome.Pauses {
+					body["paused"] = true
+				}
+				wait := every
+				if w.gate.Closed() {
+					wait = min(wait, 10*time.Second) // hear soon that it goes first now, or no longer
+				}
+				if !moved && time.Since(last) < wait {
 					continue
 				}
 				last = time.Now()
 				var out struct {
 					Cancel bool `json:"cancel"`
+					High   bool `json:"high"`
 				}
 				err := w.call(ctx, http.MethodPost, fmt.Sprintf("/api/v1/worker/tasks/%d/heartbeat", t.ID), body, &out)
 				switch {
@@ -136,6 +163,9 @@ func (w *Worker) beating(ctx context.Context, t Task, pages int, live *liveProgr
 				case out.Cancel:
 					w.log.Info("the server cancelled this task; stopping it", "task", t.ID)
 					abort()
+				}
+				if err == nil && w.welcome.Pauses {
+					w.setHigh(t, out.High)
 				}
 			}
 		}

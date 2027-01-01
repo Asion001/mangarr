@@ -1022,6 +1022,7 @@ const (
 
 	JobKindDownload  = "download"
 	JobKindReprocess = "reprocess" // re-run processing (e.g. upscale) on an existing file
+	JobKindCompare   = "compare"   // run upscale models on a few of its pages, to compare them
 )
 
 // PriorityReading is the queue priority of a chapter someone opened: it goes
@@ -1060,18 +1061,25 @@ type DownloadJob struct {
 	Status         string `bun:"status,notnull" json:"status"`
 	// Priority is the legacy enqueue hint (higher first), retained for clients.
 	// Rank is the durable global order: lower first, with running jobs pinned.
-	Rank       int64      `bun:"rank,notnull" json:"rank"`
-	Priority   int        `bun:"priority,notnull" json:"priority"`
-	Progress   int        `bun:"progress,notnull" json:"progress"`
-	PagesDone  int        `bun:"pages_done,notnull" json:"pagesDone"`
-	PagesTotal int        `bun:"pages_total,notnull" json:"pagesTotal"`
-	Attempt    int        `bun:"attempt,notnull" json:"attempt"`
-	IsUpgrade  bool       `bun:"is_upgrade,notnull" json:"isUpgrade"`
-	Error      string     `bun:"error,notnull" json:"error"`
-	NotBefore  time.Time  `bun:"not_before,notnull" json:"notBefore"`
-	CreatedAt  time.Time  `bun:"created_at,notnull" json:"createdAt"`
-	UpdatedAt  time.Time  `bun:"updated_at,notnull" json:"updatedAt"`
-	StartedAt  *time.Time `bun:"started_at" json:"startedAt,omitempty"`
+	Rank int64 `bun:"rank,notnull" json:"rank"`
+	// HighPriority work goes first, and the rest pauses while it runs.
+	HighPriority bool `bun:"high_priority,notnull" json:"highPriority"`
+	// Reading: it has high priority because someone reads the chapter right
+	// now, goes before the others that have it, and loses it afterwards.
+	Reading bool `bun:"reading,notnull" json:"reading,omitempty"`
+	// ComparisonID is the comparison of upscale models it runs (kind compare).
+	ComparisonID string     `bun:"comparison_id,notnull" json:"comparisonId,omitempty"`
+	Priority     int        `bun:"priority,notnull" json:"priority"`
+	Progress     int        `bun:"progress,notnull" json:"progress"`
+	PagesDone    int        `bun:"pages_done,notnull" json:"pagesDone"`
+	PagesTotal   int        `bun:"pages_total,notnull" json:"pagesTotal"`
+	Attempt      int        `bun:"attempt,notnull" json:"attempt"`
+	IsUpgrade    bool       `bun:"is_upgrade,notnull" json:"isUpgrade"`
+	Error        string     `bun:"error,notnull" json:"error"`
+	NotBefore    time.Time  `bun:"not_before,notnull" json:"notBefore"`
+	CreatedAt    time.Time  `bun:"created_at,notnull" json:"createdAt"`
+	UpdatedAt    time.Time  `bun:"updated_at,notnull" json:"updatedAt"`
+	StartedAt    *time.Time `bun:"started_at" json:"startedAt,omitempty"`
 }
 
 const (

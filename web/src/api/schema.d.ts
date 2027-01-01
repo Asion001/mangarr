@@ -572,7 +572,7 @@ export interface paths {
         put?: never;
         /**
          * Run upscale models on the same pages, to compare them
-         * @description Every page is upscaled at least twice with exactly the models named. It answers at once and runs on its own, after comparisons started before it; read how it is doing with its id.
+         * @description Every page is upscaled at least twice with exactly the models named. It answers at once and runs from the processing queue with high priority, after comparisons started before it; read how it is doing with its id.
          */
         post: operations["comparisons-start"];
         delete?: never;
@@ -6428,6 +6428,7 @@ export interface components {
             /** Format: int64 */
             noise: number;
             pages: components["schemas"]["ComparedPage"][];
+            queued: boolean;
             /** Format: int64 */
             recycledId?: number;
             results: components["schemas"]["ComparedModel"][];
@@ -6756,11 +6757,13 @@ export interface components {
             attempt: number;
             /** Format: int64 */
             chapterId: number;
+            comparisonId?: string;
             configOverride?: components["schemas"]["ProfileConfig"];
             /** Format: date-time */
             createdAt: string;
             error: string;
             forceDownload: boolean;
+            highPriority: boolean;
             /** Format: int64 */
             id: number;
             isUpgrade: boolean;
@@ -6779,6 +6782,7 @@ export interface components {
             progress: number;
             /** Format: int64 */
             rank: number;
+            reading?: boolean;
             /** Format: int64 */
             recycledFileId?: number;
             /** Format: int64 */
@@ -7537,11 +7541,13 @@ export interface components {
             chapter: string;
             /** Format: int64 */
             chapterId: number;
+            comparisonId?: string;
             configOverride?: components["schemas"]["ProfileConfig"];
             /** Format: date-time */
             createdAt: string;
             error: string;
             forceDownload: boolean;
+            highPriority: boolean;
             /** Format: int64 */
             id: number;
             isUpgrade: boolean;
@@ -7566,6 +7572,7 @@ export interface components {
             progress: number;
             /** Format: int64 */
             rank: number;
+            reading?: boolean;
             /** Format: int64 */
             recycledFileId?: number;
             /** Format: int64 */
@@ -7692,6 +7699,7 @@ export interface components {
             /** Format: date-time */
             jobStarted: string;
             kind: string;
+            paused?: boolean;
             /** Format: double */
             rate: number;
             stage: string;
@@ -8609,7 +8617,7 @@ export interface components {
         };
         QueueBulkInput: {
             /** @enum {string} */
-            action: "pause" | "resume" | "retry" | "remove" | "blocklist" | "up" | "down" | "top" | "bottom" | "before" | "after" | "sort";
+            action: "pause" | "resume" | "retry" | "remove" | "blocklist" | "high" | "normal" | "up" | "down" | "top" | "bottom" | "before" | "after" | "sort";
             /**
              * Format: int64
              * @description Pending job to move before/after; must not be selected
@@ -8682,6 +8690,11 @@ export interface components {
             count: number;
             /** Format: int64 */
             failed: number;
+            /**
+             * Format: int64
+             * @description Entries with high priority
+             */
+            high: number;
             now: components["schemas"]["QueueNow"][];
             /** Format: int64 */
             paused: number;
@@ -10995,6 +11008,8 @@ export interface components {
             /** Format: int64 */
             pages: number;
             requests?: components["schemas"]["SiteRequest"][];
+            /** Format: double */
+            waited?: number;
         };
         "Worker-direct-packagedRequest": {
             /** Format: int64 */
@@ -11040,14 +11055,18 @@ export interface components {
             pagesDone?: number;
             /** Format: int64 */
             pagesTotal?: number;
+            paused?: boolean;
             requests?: components["schemas"]["SiteRequest"][];
             stage?: string;
         };
         "Worker-heartbeatResponse": {
             cancel: boolean;
+            high?: boolean;
         };
         "Worker-leaseRequest": {
             kinds: string[];
+            /** Format: int64 */
+            limit?: number;
         };
         WorkerBusy: {
             /** Format: int64 */
@@ -11147,6 +11166,7 @@ export interface components {
             finishedAt?: string;
             /** Format: date-time */
             heartbeatAt?: string;
+            highPriority?: boolean;
             /** Format: int64 */
             id: number;
             /** Format: int64 */
@@ -11191,6 +11211,7 @@ export interface components {
             outputChunkBytes: number;
             /** Format: int64 */
             pageConcurrency: number;
+            pauses?: boolean;
             /** Format: int64 */
             pollSeconds: number;
             /** Format: int64 */

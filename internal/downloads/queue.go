@@ -31,6 +31,8 @@ type Queue struct {
 	db   *db.DB
 	bus  *events.Bus
 	wake chan struct{}
+	// Removed (optional) is told which entry was taken out of the queue.
+	Removed func(job model.DownloadJob)
 }
 
 func NewQueue(d *db.DB, bus *events.Bus) *Queue {
@@ -73,7 +75,7 @@ func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64
 		return nil, false, ErrPreview
 	}
 	var existing model.DownloadJob
-	err := q.db.NewSelect().Model(&existing).Where("chapter_id = ?", chapterID).Where("status IN (?)", bun.List(activeStatuses)).Limit(1).Scan(ctx)
+	err := q.db.NewSelect().Model(&existing).Where("chapter_id = ? AND kind <> ?", chapterID, model.JobKindCompare).Where("status IN (?)", bun.List(activeStatuses)).Limit(1).Scan(ctx)
 	if err == nil {
 		if err := q.Raise(ctx, chapterID, priority); err != nil {
 			return nil, false, err
@@ -113,7 +115,7 @@ func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64
 		if isUniqueViolation(err) {
 			// lost a race with a concurrent enqueue: return the winner
 			var winner model.DownloadJob
-			if e2 := q.db.NewSelect().Model(&winner).Where("chapter_id = ?", chapterID).Where("status IN (?)", bun.List(activeStatuses)).Limit(1).Scan(ctx); e2 == nil {
+			if e2 := q.db.NewSelect().Model(&winner).Where("chapter_id = ? AND kind <> ?", chapterID, model.JobKindCompare).Where("status IN (?)", bun.List(activeStatuses)).Limit(1).Scan(ctx); e2 == nil {
 				return &winner, false, nil
 			}
 		}
@@ -123,6 +125,44 @@ func (q *Queue) EnqueueConfigured(ctx context.Context, seriesID, chapterID int64
 	q.bus.Changed("chapter", "updated", chapterID)
 	q.signal()
 	return job, true, nil
+}
+
+// EnqueueComparison queues a comparison of upscale models on a chapter's
+// pages, with high priority: someone wants to see it. It can be there next
+// to the chapter's own download or processing.
+func (q *Queue) EnqueueComparison(ctx context.Context, seriesID, chapterID int64, comparisonID string) (*model.DownloadJob, error) {
+	now := time.Now().UTC()
+	job := &model.DownloadJob{Kind: model.JobKindCompare, SeriesID: seriesID, ChapterID: chapterID, ComparisonID: comparisonID, HighPriority: true,
+		Status: model.JobQueued, NotBefore: now, CreatedAt: now, UpdatedAt: now, By: access.ByFrom(ctx)}
+	err := q.orderTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		ranks, err := insertionRanks(ctx, tx, 0, 1)
+		if err != nil {
+			return err
+		}
+		job.Rank = ranks[0]
+		if err := bumpOrder(ctx, tx); err != nil {
+			return err
+		}
+		_, err = tx.NewInsert().Model(job).Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	q.bus.Changed("queue", "created", job.ID)
+	q.signal()
+	return job, nil
+}
+
+// ComparisonJob is the unfinished entry that runs a comparison (0: none).
+func (q *Queue) ComparisonJob(ctx context.Context, comparisonID string) (int64, error) {
+	var ids []int64
+	err := q.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("id").
+		Where("comparison_id = ? AND kind = ? AND status <> ?", comparisonID, model.JobKindCompare, model.JobCompleted).Limit(1).Scan(ctx, &ids)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	return ids[0], nil
 }
 
 // EnqueueReprocessFiles materializes planned processing in bounded bulk
@@ -245,7 +285,11 @@ func (q *Queue) base(ctx context.Context, d bun.IDB, f ListFilter, withStatus bo
 		Join(placeJoin)
 	rules, words := queueFields.Parse(f.Query)
 	sel = queueFields.Where(sel, rules)
-	if f.Kind != "" {
+	switch f.Kind {
+	case "":
+	case model.JobKindReprocess: // the processing queue, with its comparisons
+		sel = sel.Where("j.kind <> ?", model.JobKindDownload)
+	default:
 		sel = sel.Where("j.kind = ?", f.Kind)
 	}
 	if f.SeriesID > 0 {
@@ -458,7 +502,7 @@ func (q *Queue) IDs(ctx context.Context, f ListFilter) ([]int64, error) {
 func (q *Queue) ActiveChapters(ctx context.Context, seriesID int64) (map[int64]bool, error) {
 	var ids []int64
 	err := q.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("chapter_id").
-		Where("series_id = ?", seriesID).Where("status IN (?)", bun.List(activeStatuses)).Scan(ctx, &ids)
+		Where("series_id = ? AND kind <> ?", seriesID, model.JobKindCompare).Where("status IN (?)", bun.List(activeStatuses)).Scan(ctx, &ids)
 	out := map[int64]bool{}
 	for _, id := range ids {
 		out[id] = true
@@ -472,7 +516,7 @@ func (q *Queue) Remove(ctx context.Context, id int64, blocklist bool) error {
 	if err := q.db.NewSelect().Model(&job).Where("id = ?", id).Scan(ctx); err != nil {
 		return err
 	}
-	return q.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := q.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if blocklist && job.ReleaseID != nil {
 			if err := BlocklistRelease(ctx, tx, *job.ReleaseID, "removed from queue by user"); err != nil {
 				return err
@@ -481,8 +525,15 @@ func (q *Queue) Remove(ctx context.Context, id int64, blocklist bool) error {
 		if _, err := tx.NewDelete().Model((*model.DownloadJob)(nil)).Where("id = ?", id).Exec(ctx); err != nil {
 			return err
 		}
+		if job.Kind == model.JobKindCompare {
+			return nil // it never changed its chapter
+		}
 		return resetChapterState(ctx, tx, job.ChapterID)
 	})
+	if err == nil && q.Removed != nil {
+		q.Removed(job)
+	}
+	return err
 }
 
 // ErrChapterActive is returned when a failed job can't be retried because
@@ -507,7 +558,7 @@ func (q *Queue) RetryFailed(ctx context.Context, ids []int64) (retried, skipped 
 		return 0, 0, nil
 	}
 	var failed []model.DownloadJob
-	if err := q.db.NewSelect().Model(&failed).Column("id", "chapter_id").
+	if err := q.db.NewSelect().Model(&failed).Column("id", "chapter_id", "kind").
 		Where("id IN (?) AND status = ?", bun.List(ids), model.JobFailed).OrderExpr("id DESC").Scan(ctx); err != nil {
 		return 0, 0, err
 	}
@@ -520,7 +571,7 @@ func (q *Queue) RetryFailed(ctx context.Context, ids []int64) (retried, skipped 
 	}
 	var activeChapters []int64
 	if err := q.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("chapter_id").
-		Where("chapter_id IN (?) AND status IN (?)", bun.List(chapters), bun.List(activeStatuses)).Scan(ctx, &activeChapters); err != nil {
+		Where("chapter_id IN (?) AND status IN (?) AND kind <> ?", bun.List(chapters), bun.List(activeStatuses), model.JobKindCompare).Scan(ctx, &activeChapters); err != nil {
 		return 0, 0, err
 	}
 	active := map[int64]bool{}
@@ -535,7 +586,8 @@ func (q *Queue) RetryFailed(ctx context.Context, ids []int64) (retried, skipped 
 	}()
 	now := time.Now().UTC()
 	for _, j := range failed {
-		if active[j.ChapterID] {
+		holds := j.Kind != model.JobKindCompare
+		if holds && active[j.ChapterID] {
 			skipped++
 			continue
 		}
@@ -552,7 +604,7 @@ func (q *Queue) RetryFailed(ctx context.Context, ids []int64) (retried, skipped 
 			return retried, skipped, err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			active[j.ChapterID] = true
+			active[j.ChapterID] = active[j.ChapterID] || holds
 			retried++
 		}
 	}
@@ -614,7 +666,7 @@ func (q *Queue) Raise(ctx context.Context, chapterID int64, priority int) error 
 	changed := false
 	err := q.orderTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		var job model.DownloadJob
-		err := tx.NewSelect().Model(&job).Where("chapter_id = ? AND status = ? AND priority < ?", chapterID, model.JobQueued, priority).Scan(ctx)
+		err := tx.NewSelect().Model(&job).Where("chapter_id = ? AND status = ? AND priority < ? AND kind <> ?", chapterID, model.JobQueued, priority, model.JobKindCompare).Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { S } from "../api/client";
 import { bytes } from "./format";
 import { onServerEvent } from "./events";
+import { t } from "./i18n/core";
 
 export type LiveProgress = S["LiveProgress"];
 
@@ -37,11 +38,12 @@ export function useLiveProgress(): Map<number, LiveProgress> {
   );
 }
 
-const stageLabel: Record<string, string> = { download: "downloading", upscale: "upscaling", split: "splitting", encode: "encoding", write: "writing" };
+const stageLabel: Record<string, string> = { download: "downloading", upscale: "upscaling", split: "splitting", encode: "encoding", write: "writing", compare: "comparing models" };
 
 /** describe summarizes live progress: "encoding 34/60 · 3.1 p/s · −42% · 12s left". */
 export function describe(p: LiveProgress): string {
   if (p.stage === "wait") return `waiting for a worker · ${p.total} pages`;
+  if (p.paused) return [t("paused for high priority work"), p.total > 0 && `${p.done}/${p.total}`].filter(Boolean).join(" · ");
   const parts = [`${stageLabel[p.stage] ?? p.stage} ${p.done}/${p.total}`];
   if (p.rate > 0) parts.push(throughput(p.rate,1));
   if (p.bytesIn > 0 && p.bytesOut > 0 && p.stage === "encode") parts.push(`${Math.round((p.bytesOut / p.bytesIn - 1) * 100)}%`);

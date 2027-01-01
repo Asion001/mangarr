@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Asion001/mangarr/internal/crash"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imageenc"
 	"github.com/Asion001/mangarr/internal/moodscore"
 	"github.com/Asion001/mangarr/internal/upscaler"
@@ -117,7 +118,7 @@ type Worker struct {
 	enc *imageenc.Encoder
 
 	mu   sync.Mutex
-	held map[int64]bool // tasks in progress, for a clean goodbye
+	held map[int64]bool // tasks in progress, for a clean goodbye, and whether each has high priority
 	// told is the newer version already logged as waiting.
 	told string
 
@@ -125,6 +126,9 @@ type Worker struct {
 	update atomic.Pointer[workerupdate.Offer]
 
 	status *Status
+
+	// gate pauses the processing in hand while a high priority task runs.
+	gate giveway.Gate
 
 	// moods scores pages for soundtrack moods (with the moods role).
 	moods moodScorer
@@ -144,6 +148,9 @@ type Welcome struct {
 	ServerTime       string   `json:"serverTime"`
 	// Update is the server's version when this worker should move to it.
 	Update *workerupdate.Offer `json:"update,omitempty"`
+	// Pauses: the server hands a full worker high priority tasks, for which
+	// the others pause.
+	Pauses bool `json:"pauses"`
 }
 
 // Task is one piece of work, as the server hands it over.
@@ -153,6 +160,8 @@ type Task struct {
 	Kind       string         `json:"kind"`
 	Spec       map[string]any `json:"spec"`
 	PagesTotal int            `json:"pagesTotal"`
+	// HighPriority: the processing in hand pauses for it.
+	HighPriority bool `json:"highPriority"`
 	// Label names the chapter, for the status page (set from the lease).
 	Label string `json:"-"`
 }
@@ -232,7 +241,9 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.bye()
 			return &UpdateError{Offer: *o}
 		}
-		if active.Load() >= int64(w.taskLimit()) {
+		// a full worker still asks for high priority work, which the rest of
+		// what it holds pauses for
+		if active.Load() >= int64(w.taskLimit()) && (!w.welcome.Pauses || w.highHeld() >= w.taskLimit()) {
 			select {
 			case <-ctx.Done():
 			case <-freed:
@@ -315,7 +326,7 @@ func (w *Worker) pageLimit() int {
 // hello announces the worker, retrying until the server answers: a worker
 // that starts before its server should wait for it, not give up.
 func (w *Worker) hello(ctx context.Context) error {
-	info := map[string]any{"cpus": runtime.NumCPU(), worktasks.InfoProcess: true, "sharedStorage": w.cfg.SharedStorage}
+	info := map[string]any{"cpus": runtime.NumCPU(), worktasks.InfoProcess: true, worktasks.InfoPause: true, "sharedStorage": w.cfg.SharedStorage}
 	roles := w.cfg.Roles
 	var models, devices []string
 	if w.up != nil {
@@ -428,7 +439,11 @@ func (w *Worker) lease(ctx context.Context) (*Task, error) {
 	if len(kinds) == 0 {
 		kinds = w.welcome.Roles
 	}
-	if err := w.call(ctx, http.MethodPost, "/api/v1/worker/lease", map[string]any{"kinds": kinds}, &out); err != nil {
+	body := map[string]any{"kinds": kinds}
+	if w.welcome.Pauses { // an older server refuses what it doesn't know
+		body["limit"] = w.cfg.Concurrent
+	}
+	if err := w.call(ctx, http.MethodPost, "/api/v1/worker/lease", body, &out); err != nil {
 		return nil, err
 	}
 	if out.Roles != nil {
@@ -520,11 +535,52 @@ func (w *Worker) work(ctx context.Context, t Task) (res result, err error) {
 	return res, fmt.Errorf("this worker doesn't know how to %q", t.Kind)
 }
 
+// gateMode is how a task stands to the others here. Fetching a chapter's
+// pages leaves the GPU alone, so a high priority one stops nobody.
+func gateMode(kind string, high bool) giveway.Mode {
+	switch {
+	case !high:
+		return giveway.Normal
+	case kind == "download":
+		return giveway.Free
+	}
+	return giveway.High
+}
+
+// setHigh takes in that a task in hand got high priority, or lost it.
+func (w *Worker) setHigh(t Task, high bool) {
+	w.mu.Lock()
+	was, ok := w.held[t.ID]
+	if ok {
+		w.held[t.ID] = high
+	}
+	w.mu.Unlock()
+	if ok && was != high {
+		w.gate.Set(t.ID, gateMode(t.Kind, high))
+	}
+}
+
+// highHeld is how many of the tasks in hand have high priority.
+func (w *Worker) highHeld() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, high := range w.held {
+		if high {
+			n++
+		}
+	}
+	return n
+}
+
 // do performs one task and tells the server how it went.
 func (w *Worker) do(ctx context.Context, t Task) {
 	w.mu.Lock()
-	w.held[t.ID] = true
+	w.held[t.ID] = t.HighPriority
 	w.mu.Unlock()
+	w.gate.Begin(t.ID, gateMode(t.Kind, t.HighPriority))
+	ctx = w.gate.With(ctx, t.ID)
+	defer w.gate.End(t.ID)
 	defer func() {
 		w.mu.Lock()
 		delete(w.held, t.ID)
@@ -556,6 +612,9 @@ func (w *Worker) do(ctx context.Context, t Task) {
 		return
 	}
 	done := withRequests(map[string]any{"pages": res.Pages, "bytesIn": res.BytesIn, "bytesOut": res.BytesOut, "gpu": res.GPU}, res.Requests)
+	if res.Waited > 0 && w.welcome.Pauses {
+		done["waited"] = res.Waited.Seconds()
+	}
 	if res.Moods != nil {
 		done["moods"] = res.Moods
 	}
@@ -582,6 +641,8 @@ type result struct {
 	BytesIn  int64
 	BytesOut int64
 	GPU      string
+	// Waited is how long it stood by until the other tasks had paused.
+	Waited time.Duration
 	// Requests made to a site since the last heartbeat (a download).
 	Requests []siteRequest
 	// Moods are a moods task's page scores.

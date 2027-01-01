@@ -87,6 +87,10 @@ func (m *Manager) run(ctx context.Context, job model.DownloadJob) {
 	ctx = progress.With(ctx, m.Live.Reporter(job.ID))
 	ctx = worktasks.WithJob(ctx, job.ID) // work started deeper in belongs to this job
 	log := m.log.With("job", job.ID, "chapterId", job.ChapterID)
+	if job.Kind == model.JobKindCompare {
+		m.compare(ctx, job)
+		return
+	}
 	jc, err := m.load(ctx, &job)
 	if err != nil {
 		log.Error("load job", "err", err)
@@ -171,4 +175,34 @@ func (m *Manager) orphan(ctx context.Context, jobID int64, requeued time.Time) (
 		return nil, nil
 	}
 	return t, spec.Pages
+}
+
+// compare runs a comparison of upscale models. What its models did is told
+// on its own page, so the job is done when all have had their turn.
+func (m *Manager) compare(ctx context.Context, job model.DownloadJob) {
+	if m.Tasks != nil {
+		// a worker may still be on a model from before a restart
+		if err := m.Tasks.Cancel(ctx, job.ID); err != nil {
+			m.log.Warn("could not cancel a comparison's old worker tasks", "job", job.ID, "err", err)
+		}
+	}
+	m.setStatus(ctx, &job, model.JobProcessing, "")
+	err := errors.New("comparing upscale models is not set up")
+	if m.Compare != nil {
+		err = m.Compare(ctx, job.ComparisonID, func(done, total int) {
+			m.Live.Update(job.ID, progress.Event{Stage: progress.StageCompare, Done: done, Total: total})
+			job.PagesDone, job.PagesTotal, job.Progress = done, total, done*100/max(total, 1)
+			m.keep(&job, "pages_done", "pages_total", "progress")
+		})
+	}
+	if ctx.Err() != nil {
+		return // paused or removed, or the server stops
+	}
+	if err != nil {
+		m.fail(ctx, &job, nil, permanent(err))
+		return
+	}
+	job.Status, job.Progress, job.Error, job.UpdatedAt = model.JobCompleted, 100, "", time.Now().UTC()
+	m.keep(&job, "status", "progress", "error", "updated_at")
+	m.bus.Changed("queue", "updated", job.ID)
 }

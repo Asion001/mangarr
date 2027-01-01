@@ -141,6 +141,7 @@ func (w *Worker) download(ctx context.Context, t Task) (result, error) {
 			case <-tick.C:
 				var out struct {
 					Cancel bool `json:"cancel"`
+					High   bool `json:"high"`
 				}
 				body := map[string]any{
 					"pagesDone": int(done.Load()), "pagesTotal": len(pages),
@@ -157,6 +158,8 @@ func (w *Worker) download(ctx context.Context, t Task) (result, error) {
 					w.log.Warn("heartbeat didn't reach the server", "task", t.ID, "err", err)
 				case out.Cancel:
 					fail(errors.New("cancelled"))
+				case w.welcome.Pauses:
+					w.setHigh(t, out.High)
 				}
 			}
 		}

@@ -53,6 +53,9 @@ type Service struct {
 	// Staged finds a page the downloader has already fetched for a chapter
 	// being downloaded now ("" when there is none).
 	Staged func(ctx context.Context, chapterID int64, n int) string
+	// Reading (optional) is told about every page someone asks for of a
+	// chapter that isn't downloaded yet.
+	Reading func(chapterID int64)
 
 	streams streams
 	bounds  boundsCache

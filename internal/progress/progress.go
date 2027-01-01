@@ -12,6 +12,7 @@ const (
 	StageSplit    = "split"
 	StageEncode   = "encode"
 	StageWrite    = "write"
+	StageCompare  = "compare" // counts models, not pages
 	// StageWait: the pages are handed to the workers and none has started on
 	// them yet.
 	StageWait = "wait"

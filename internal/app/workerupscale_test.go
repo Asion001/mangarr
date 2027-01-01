@@ -220,7 +220,7 @@ func TestWorkerUpscalesAChapter(t *testing.T) {
 	c = start(0)
 	leased := func(cancelled bool) bool {
 		n, _ := e.App.DB.NewSelect().Model((*model.WorkerTask)(nil)).
-			Where("kind = ? AND job_id IS NULL AND state = ? AND cancel = ?", model.TaskUpscale, model.TaskLeased, cancelled).Count(e.Ctx)
+			Where("kind = ? AND high_priority AND state = ? AND cancel = ?", model.TaskUpscale, model.TaskLeased, cancelled).Count(e.Ctx)
 		return n > 0
 	}
 	waitFor(t, 10*time.Second, "the worker to take the comparison", func() bool { return leased(false) })

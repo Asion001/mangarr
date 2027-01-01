@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"github.com/Asion001/mangarr/internal/crash"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/model"
 	"github.com/Asion001/mangarr/internal/progress"
@@ -298,6 +299,11 @@ func (s *Stream) Encode(ctx context.Context, p Page) (out Page, err error) {
 		return p, ctx.Err()
 	}
 	defer func() { <-s.sem }()
+	leave, err := giveway.Enter(ctx) // high priority work goes first
+	if err != nil {
+		return p, err
+	}
+	defer leave()
 	np, before, after, err := s.e.encodeWithin(ctx, s.budget, s.eng, p, s.cfg, s.o, s.outDir)
 	if err != nil {
 		return p, err

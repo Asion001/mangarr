@@ -38,6 +38,18 @@ type queuedJob struct {
 	SourceID string `bun:"source_id"`
 }
 
+// turn orders the chapters being read before the other high priority jobs,
+// and those before the rest.
+func (j *queuedJob) turn() int {
+	switch {
+	case j.Reading:
+		return 0
+	case j.HighPriority:
+		return 1
+	}
+	return 2
+}
+
 // srcKey identifies the catalog of a job for per-source limits.
 func srcKey(moduleID int64, sourceID string) string {
 	if sourceID == "" {
@@ -58,6 +70,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 		dl.MaxConcurrentProcessing = 1
 	}
 	now := time.Now()
+	m.followReading(ctx, now)
 	if qs, _ := m.settings.QueueState(ctx); qs.Active(now) {
 		return // the whole queue is paused
 	}
@@ -78,14 +91,14 @@ func (m *Manager) dispatch(ctx context.Context) {
 			Join("LEFT JOIN series_sources AS ss ON ss.id = r.series_source_id").
 			Where("j.status = ? AND j.not_before <= ?", model.JobQueued, time.Now().UTC())
 		if reprocess {
-			q = q.Where("j.kind = ?", model.JobKindReprocess)
+			q = q.Where("j.kind <> ?", model.JobKindDownload)
 		} else {
-			q = q.Where("j.kind <> ?", model.JobKindReprocess)
+			q = q.Where("j.kind = ?", model.JobKindDownload)
 			for _, k := range blocked {
 				q = q.Where("NOT (COALESCE(ss.module_id, 0) = ? AND COALESCE(ss.source_id, '') = ?)", k.ModuleID, k.SourceID)
 			}
 		}
-		if err := q.OrderExpr("j.rank, j.id").Limit(100).Scan(ctx, &part); err != nil {
+		if err := q.OrderExpr("CASE WHEN j.reading THEN 0 WHEN j.high_priority THEN 1 ELSE 2 END, j.rank, j.id").Limit(100).Scan(ctx, &part); err != nil {
 			if ctx.Err() == nil {
 				m.log.Error("download queue", "err", err)
 			}
@@ -94,7 +107,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 		jobs = append(jobs, part...)
 	}
 	slices.SortStableFunc(jobs, func(a, b queuedJob) int {
-		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(a.turn(), b.turn()), cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
 	})
 	m.stopRemoved(ctx)
 	procWait := m.processingWait(ctx)
@@ -131,17 +144,24 @@ func (m *Manager) dispatch(ctx context.Context) {
 		if j.ConfigOverride != nil && j.ConfigOverride.ProcessParams() != "" && quietNow.PauseProcessing {
 			continue
 		}
-		if j.Kind == model.JobKindDownload && m.runningOfKind(model.JobKindDownload) >= dl.MaxConcurrent {
+		// a high priority job only counts the others like it: the rest pauses
+		running := func(kinds ...string) int { return m.runningOfKind(j.HighPriority, kinds...) }
+		if j.Kind == model.JobKindDownload && running(model.JobKindDownload) >= dl.MaxConcurrent {
 			continue
 		}
-		if j.Kind == model.JobKindDownload && m.runningOfKind(stageProcessing) >= dl.MaxConcurrentProcessing {
+		if j.Kind == model.JobKindDownload && running(stageProcessing) >= dl.MaxConcurrentProcessing {
 			continue // enough downloaded chapters wait for processing already
 		}
-		if j.Kind == model.JobKindReprocess && m.runningOfKind(model.JobKindReprocess) >= dl.MaxConcurrentProcessing {
+		if j.Kind == model.JobKindReprocess && running(model.JobKindReprocess) >= dl.MaxConcurrentProcessing {
+			continue
+		}
+		if j.Kind == model.JobKindCompare && m.runningOfKind(false, model.JobKindCompare) > 0 {
+			// two at once would spoil each other's times; they take no slot of
+			// the processing, as one may wait for a machine that is away
 			continue
 		}
 		src := srcKey(j.ModuleID, j.SourceID)
-		if j.Kind == model.JobKindReprocess {
+		if j.Kind != model.JobKindDownload {
 			src = "" // reworks the file on disk: never talks to the source
 		}
 		if src != "" && m.runningSrc[src] >= dl.MaxPerSource {
@@ -153,7 +173,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 			}
 		}
 		jctx, cancel := context.WithCancel(ctx)
-		slots := m.hold(j.ID, j.Kind, src, cancel)
+		slots := m.hold(j.ID, j.Kind, src, j.HighPriority, cancel)
 		busy = true
 		go func(job model.DownloadJob) {
 			defer func() {
@@ -169,7 +189,11 @@ func (m *Manager) dispatch(ctx context.Context) {
 			handed, err := m.offload(jctx, job)
 			// this server keeps to its own task limit; while it is full, a
 			// worker that frees up can still take the chapter
-			for !handed && !m.takeLocal(jctx, job.Kind) {
+			release, ok := func() {}, handed || job.Kind == model.JobKindCompare // only waits for an upscaler
+			for !ok && !handed {
+				if release, ok = m.takeLocal(jctx, job.Kind, job.HighPriority); ok {
+					break
+				}
 				select {
 				case <-jctx.Done():
 					return
@@ -181,7 +205,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 				m.log.Warn("could not hand a chapter to the workers", "job", job.ID, "err", err)
 			}
 			if !handed {
-				slots.local = m.releaseLocal // freed when the job ends, or by pagesIn
+				slots.local = release // freed when the job ends, or by pagesIn
 				if err := m.runSafely(jctx, job); err != nil {
 					m.fail(jctx, &job, nil, infraError{err})
 				}
@@ -292,10 +316,12 @@ func (m *Manager) maintain(ctx context.Context) {
 	}
 }
 
-func (m *Manager) runningOfKind(kind string) int {
+// runningOfKind counts the running jobs of these kinds, or only those with
+// high priority.
+func (m *Manager) runningOfKind(high bool, kinds ...string) int {
 	n := 0
-	for _, k := range m.runningKind {
-		if k == kind {
+	for id, k := range m.runningKind {
+		if slices.Contains(kinds, k) && (!high || m.runningHigh[id]) {
 			n++
 		}
 	}
@@ -325,8 +351,11 @@ func (s *jobSlots) freeLocal() {
 }
 
 // hold registers a job as running with the slots it takes (m.mu held).
-func (m *Manager) hold(id int64, kind, src string, cancel context.CancelFunc) *jobSlots {
+func (m *Manager) hold(id int64, kind, src string, high bool, cancel context.CancelFunc) *jobSlots {
 	m.running[id] = cancel
+	if high {
+		m.runningHigh[id] = true
+	}
 	m.runningKind[id] = kind
 	m.runningSrc[src]++
 	slots := &jobSlots{src: func() {
@@ -349,6 +378,7 @@ func (m *Manager) drop(id int64, slots *jobSlots) {
 	m.mu.Lock()
 	delete(m.running, id)
 	delete(m.runningKind, id)
+	delete(m.runningHigh, id)
 	delete(m.slots, id)
 	m.mu.Unlock()
 }
@@ -388,24 +418,26 @@ const localWait = 2 * time.Second
 // With this server's own work switched off a download never gets one — it
 // waits for a worker — but reprocessing a file still runs, since its image
 // work is handed to the workers too and only the file handling stays here.
-func (m *Manager) takeLocal(ctx context.Context, kind string) bool {
+// A high priority job has slots of its own. The function gives it back.
+func (m *Manager) takeLocal(ctx context.Context, kind string, high bool) (release func(), ok bool) {
 	dl, _ := m.settings.Downloads(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if dl.LocalOff() && kind == model.JobKindDownload {
-		return false
+		return nil, false
 	}
-	if dl.MaxLocalTasks > 0 && m.local >= dl.MaxLocalTasks {
-		return false
+	count := &m.local
+	if high {
+		count = &m.localHigh
 	}
-	m.local++
-	return true
-}
-
-// releaseLocal gives a slot back.
-func (m *Manager) releaseLocal() {
-	m.mu.Lock()
-	m.local--
-	m.mu.Unlock()
-	m.queue.signal()
+	if dl.MaxLocalTasks > 0 && *count >= dl.MaxLocalTasks {
+		return nil, false
+	}
+	*count++
+	return func() {
+		m.mu.Lock()
+		*count--
+		m.mu.Unlock()
+		m.queue.signal()
+	}, true
 }

@@ -63,7 +63,7 @@ func (s *Server) chapterResources(ctx context.Context, seriesID int64) ([]Chapte
 	var bl []model.Blocklist
 	_ = db.NewSelect().Model(&bl).Where("series_id = ?", seriesID).Scan(ctx)
 	var jobs []model.DownloadJob
-	_ = db.NewSelect().Model(&jobs).Where("series_id = ?", seriesID).Order("id").Scan(ctx)
+	_ = db.NewSelect().Model(&jobs).Where("series_id = ? AND kind <> ?", seriesID, model.JobKindCompare).Order("id").Scan(ctx)
 	type rs struct {
 		model.ChapterReadState
 		Name string `bun:"name"`

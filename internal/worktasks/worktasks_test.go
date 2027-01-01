@@ -236,7 +236,7 @@ func TestLeaseComesBack(t *testing.T) {
 			}
 		}
 		// and its worker can no longer report on it
-		if _, err := l.Heartbeat(ctx, last.ID, worker, worktasks.Progress{}); err != worktasks.ErrNotYours {
+		if _, _, err := l.Heartbeat(ctx, last.ID, worker, worktasks.Progress{}); err != worktasks.ErrNotYours {
 			t.Fatalf("heartbeat on an abandoned task: %v", err)
 		}
 		if err := l.Finish(ctx, last.ID, worker, worktasks.Progress{}); err != worktasks.ErrNotYours {
@@ -264,7 +264,7 @@ func TestFinishCountsOnTheWorker(t *testing.T) {
 			t.Fatal("expected two tasks")
 		}
 		// a heartbeat keeps the lease and reports progress
-		if cancelled, err := l.Heartbeat(ctx, done.ID, worker, worktasks.Progress{PagesDone: 5, PagesTotal: 20}); err != nil || cancelled {
+		if cancelled, _, err := l.Heartbeat(ctx, done.ID, worker, worktasks.Progress{PagesDone: 5, PagesTotal: 20}); err != nil || cancelled {
 			t.Fatalf("heartbeat: %v %v", err, cancelled)
 		}
 		if err := l.Finish(ctx, done.ID, worker, worktasks.Progress{PagesDone: 20, PagesTotal: 20, BytesIn: 1000, BytesOut: 900, GPU: "1"}); err != nil {
@@ -311,7 +311,7 @@ func TestCancel(t *testing.T) {
 		if err := l.Cancel(ctx, job); err != nil {
 			t.Fatal(err)
 		}
-		cancelled, err := l.Heartbeat(ctx, held.ID, worker, worktasks.Progress{})
+		cancelled, _, err := l.Heartbeat(ctx, held.ID, worker, worktasks.Progress{})
 		if err != nil || !cancelled {
 			t.Fatalf("the worker was not told to stop: %v %v", err, cancelled)
 		}
@@ -600,6 +600,76 @@ func TestComparisonGoesFirst(t *testing.T) {
 			if err != nil || got == nil || got.Kind != want.kind || got.JobID != want.job {
 				t.Fatalf("claim %d: %v %+v", i, err, got)
 			}
+		}
+	})
+}
+
+// TestHighPriorityOnAFullWorker: a worker that is full gets a high priority
+// task as well when it can pause the rest, and no other processing until
+// that is done; an older worker, which can't, finishes what it has first.
+// The chapter someone reads goes before the other high priority work, and
+// nothing is put next to it.
+func TestHighPriorityOnAFullWorker(t *testing.T) {
+	each(t, func(t *testing.T, d *db.DB) {
+		ctx := context.Background()
+		l := ledger(d)
+		job := seedJob(t, d)
+		old, w := seedWorker(t, d, "old"), seedWorker(t, d, "gpu")
+		now := time.Now().UTC()
+		for id, info := range map[int64]map[string]any{old: {worktasks.InfoProcess: true}, w: {worktasks.InfoProcess: true, worktasks.InfoPause: true}} {
+			if _, err := d.NewUpdate().Model((*model.Worker)(nil)).Set("roles = ?", []string{model.RoleEncode, model.RoleUpscale}).
+				Set("info = ?", info).Set("last_seen_at = ?", now).Where("id = ?", id).Exec(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		add := func(high, reading bool) int64 {
+			t.Helper()
+			if _, err := d.NewUpdate().Model((*model.DownloadJob)(nil)).Set("high_priority = ?", high).Set("reading = ?", reading).
+				Where("id = ?", job).Exec(ctx); err != nil {
+				t.Fatal(err)
+			}
+			task := &model.WorkerTask{JobID: job, Kind: model.TaskEncode}
+			if err := l.Add(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			return task.ID
+		}
+		claim := func(what string, worker int64, room int, want int64) {
+			t.Helper()
+			got, err := l.Claim(ctx, worker, []string{model.TaskEncode}, 0, room)
+			if err != nil || (got == nil) != (want == 0) || (got != nil && got.ID != want) {
+				t.Fatalf("%s: got %+v, %v, want %d", what, got, err, want)
+			}
+		}
+		first, second := add(false, false), add(false, false)
+		claim("the old worker's chapter", old, 1, first)
+		claim("the new worker's chapter", w, 1, second)
+		add(false, false)
+		high := add(true, false)
+		if !l.HeldBack(ctx, second) || l.HeldBack(ctx, high) {
+			t.Fatal("the chapters should be held back by the high priority task, and not that one")
+		}
+		claim("high priority on the full old worker", old, 1, 0)
+		claim("high priority on the full new worker", w, 1, high)
+		claim("another chapter next to it", w, 3, 0)
+		claim("nothing more", w, 1, 0)
+
+		other, read := add(true, false), add(true, true)
+		claim("the chapter being read goes first", w, 3, read)
+		claim("nothing next to it", w, 3, 0)
+		if err := l.Finish(ctx, read, w, worktasks.Progress{}); err != nil {
+			t.Fatal(err)
+		}
+		claim("the other one after it", w, 3, other)
+
+		if _, high, err := l.Heartbeat(ctx, second, w, worktasks.Progress{}); err != nil || high {
+			t.Fatalf("heartbeat: %v, high %v", err, high)
+		}
+		if err := l.SetPriority(ctx, []int64{job}, true, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, high, err := l.Heartbeat(ctx, second, w, worktasks.Progress{}); err != nil || !high {
+			t.Fatalf("heartbeat after it got the flag: %v, high %v", err, high)
 		}
 	})
 }

@@ -159,18 +159,27 @@ func (m *Module) Upscale(ctx context.Context, images []upscale.Image, p upscale.
 	done := tasks.Await(task.ID)
 	defer tasks.Forget(task.ID)
 
-	select {
-	case err := <-done:
-		if err != nil {
-			return nil, err
+	timer := time.NewTimer(m.timeout)
+	defer timer.Stop()
+	for waiting := true; waiting; {
+		select {
+		case err := <-done:
+			if err != nil {
+				return nil, err
+			}
+			waiting = false
+		case <-timer.C:
+			if tasks.HeldBack(ctx, task.ID) {
+				timer.Reset(m.timeout) // paused, or passed over, for high priority work
+				continue
+			}
+			_ = tasks.CancelTask(ctx, task.ID)
+			return nil, fmt.Errorf("no worker finished this batch in %s", m.timeout)
+		case <-ctx.Done():
+			// whoever asked is gone, the worker still has to hear about it
+			_ = tasks.CancelTask(context.WithoutCancel(ctx), task.ID)
+			return nil, ctx.Err()
 		}
-	case <-time.After(m.timeout):
-		_ = tasks.CancelTask(ctx, task.ID)
-		return nil, fmt.Errorf("no worker finished this batch in %s", m.timeout)
-	case <-ctx.Done():
-		// whoever asked is gone, the worker still has to hear about it
-		_ = tasks.CancelTask(context.WithoutCancel(ctx), task.ID)
-		return nil, ctx.Err()
 	}
 	out, err := readZip(outPath)
 	if err != nil {

@@ -69,6 +69,9 @@ type WorkerWelcome struct {
 	// Update is this server's version when the worker runs an older
 	// release and should move to it.
 	Update *workerupdate.Offer `json:"update,omitempty"`
+	// Pauses: this server hands a full worker that can pause its tasks a high
+	// priority one, so it should go on asking.
+	Pauses bool `json:"pauses,omitempty"`
 }
 
 // WorkerTaskOutput is one task, as handed to a worker, with its limits as
@@ -185,7 +188,7 @@ func (s *Server) registerWorkerProtocol() {
 				LeaseSeconds: int(worktasks.Lease / time.Second), PollSeconds: int(workerPoll / time.Second),
 				Prefetch: dl.WorkerPrefetch, Concurrent: workerConcurrent(w, dl), PageConcurrency: w.PageConcurrency,
 				OutputChunkBytes: workerOutputChunkBytes,
-				ServerTime:       now.Format(time.RFC3339), Update: workerUpdate(w, dl)}
+				ServerTime:       now.Format(time.RFC3339), Update: workerUpdate(w, dl), Pauses: true}
 			return &struct{ Body WorkerWelcome }{welcome}, nil
 		})
 
@@ -196,6 +199,8 @@ func (s *Server) registerWorkerProtocol() {
 				// Kinds it is ready to take right now (a busy worker asks for
 				// less than it can do).
 				Kinds []string `json:"kinds"`
+				// Limit is how many tasks it takes at once by its own setting.
+				Limit int `json:"limit,omitempty" minimum:"0"`
 			}
 		}) (*struct{ Body WorkerTaskOutput }, error) {
 			w, err := s.worker(ctx)
@@ -207,7 +212,7 @@ func (s *Server) registerWorkerProtocol() {
 			out := WorkerTaskOutput{Concurrent: workerConcurrent(w, dl), PageConcurrency: w.PageConcurrency, Roles: kinds, Update: workerUpdate(w, dl)}
 			deadline := time.Now().Add(leaseWait)
 			for {
-				task, err := s.app.Tasks.Claim(ctx, w.ID, kinds, dl.MaxWorkerTasks, dl.MaxConcurrentPerWorker)
+				task, err := s.app.Tasks.ClaimUpTo(ctx, w.ID, in.Body.Limit, kinds, dl.MaxWorkerTasks, dl.MaxConcurrentPerWorker)
 				if err != nil {
 					return nil, toHTTPError(err)
 				}
@@ -333,6 +338,8 @@ func (s *Server) registerWorkerProtocol() {
 				// Stage is the processing stage the pages count (upscale,
 				// split or encode), for a processing task.
 				Stage string `json:"stage,omitempty"`
+				// Paused: the task stands still for a high priority one.
+				Paused bool `json:"paused,omitempty"`
 				// Requests are the page requests made to the site since the
 				// last report, for the catalog's reliability.
 				Requests []downloads.SiteRequest `json:"requests,omitempty" maxItems:"5000"`
@@ -341,6 +348,8 @@ func (s *Server) registerWorkerProtocol() {
 			Body struct {
 				// Cancel: stop and hand the task back.
 				Cancel bool `json:"cancel"`
+				// High: the task has high priority now.
+				High bool `json:"high,omitempty"`
 			}
 		}, error) {
 			w, err := s.worker(ctx)
@@ -348,7 +357,7 @@ func (s *Server) registerWorkerProtocol() {
 				return nil, err
 			}
 			p := worktasks.Progress{PagesDone: in.Body.PagesDone, PagesTotal: in.Body.PagesTotal, BytesIn: in.Body.BytesIn, BytesOut: in.Body.BytesOut}
-			cancel, err := s.app.Tasks.Heartbeat(ctx, in.ID, w.ID, p)
+			cancel, high, err := s.app.Tasks.Heartbeat(ctx, in.ID, w.ID, p)
 			if err != nil {
 				return nil, workerConflict(err)
 			}
@@ -359,14 +368,19 @@ func (s *Server) registerWorkerProtocol() {
 					s.app.Downloads.TaskRequests(ctx, *task, in.Body.Requests)
 				case model.TaskEncode:
 					s.app.Downloads.ProcessingProgress(*task, in.Body.Stage, in.Body.PagesDone, in.Body.PagesTotal)
+					s.app.Downloads.Live.Pause(task.JobID, in.Body.Paused)
+				case model.TaskUpscale: // a batch of a chapter processed here
+					s.app.Downloads.Live.Pause(task.JobID, in.Body.Paused)
 				}
 			}
 			out := &struct {
 				Body struct {
 					Cancel bool `json:"cancel"`
+					// High: the task has high priority now.
+					High bool `json:"high,omitempty"`
 				}
 			}{}
-			out.Body.Cancel = cancel
+			out.Body.Cancel, out.Body.High = cancel, high
 			return out, nil
 		})
 
@@ -379,6 +393,9 @@ func (s *Server) registerWorkerProtocol() {
 				BytesIn  int64  `json:"bytesIn"`
 				BytesOut int64  `json:"bytesOut"`
 				GPU      string `json:"gpu,omitempty"`
+				// Waited is how many seconds a high priority task stood by
+				// until the worker's other tasks had paused.
+				Waited float64 `json:"waited,omitempty" minimum:"0"`
 				// Requests: the page requests since the last heartbeat.
 				Requests []downloads.SiteRequest `json:"requests,omitempty" maxItems:"5000"`
 				// Moods are a moods task's scores: per page, mood id to
@@ -400,7 +417,8 @@ func (s *Server) registerWorkerProtocol() {
 					s.app.Log.Warn("could not keep a worker's page moods", "task", task.ID, "err", err)
 				}
 			}
-			p := worktasks.Progress{PagesDone: in.Body.Pages, PagesTotal: task.PagesTotal, BytesIn: in.Body.BytesIn, BytesOut: in.Body.BytesOut, GPU: in.Body.GPU}
+			p := worktasks.Progress{PagesDone: in.Body.Pages, PagesTotal: task.PagesTotal, BytesIn: in.Body.BytesIn, BytesOut: in.Body.BytesOut, GPU: in.Body.GPU,
+				Waited: time.Duration(in.Body.Waited * float64(time.Second))}
 			if err := s.app.Tasks.Finish(ctx, in.ID, w.ID, p); err != nil {
 				return nil, workerConflict(err)
 			}

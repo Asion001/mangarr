@@ -2706,6 +2706,9 @@
             },
             "type": "array"
           },
+          "queued": {
+            "type": "boolean"
+          },
           "recycledId": {
             "format": "int64",
             "type": "integer"
@@ -2731,6 +2734,7 @@
           "id",
           "createdAt",
           "running",
+          "queued",
           "seriesTitle",
           "chapter",
           "target",
@@ -3806,6 +3810,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "comparisonId": {
+            "type": "string"
+          },
           "configOverride": {
             "$ref": "#/components/schemas/ProfileConfig"
           },
@@ -3817,6 +3824,9 @@
             "type": "string"
           },
           "forceDownload": {
+            "type": "boolean"
+          },
+          "highPriority": {
             "type": "boolean"
           },
           "id": {
@@ -3859,6 +3869,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "reading": {
+            "type": "boolean"
+          },
           "recycledFileId": {
             "format": "int64",
             "type": "integer"
@@ -3892,6 +3905,7 @@
           "chapterId",
           "status",
           "rank",
+          "highPriority",
           "priority",
           "progress",
           "pagesDone",
@@ -6316,6 +6330,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "comparisonId": {
+            "type": "string"
+          },
           "configOverride": {
             "$ref": "#/components/schemas/ProfileConfig"
           },
@@ -6327,6 +6344,9 @@
             "type": "string"
           },
           "forceDownload": {
+            "type": "boolean"
+          },
+          "highPriority": {
             "type": "boolean"
           },
           "id": {
@@ -6383,6 +6403,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "reading": {
+            "type": "boolean"
+          },
           "recycledFileId": {
             "format": "int64",
             "type": "integer"
@@ -6438,6 +6461,7 @@
           "chapterId",
           "status",
           "rank",
+          "highPriority",
           "priority",
           "progress",
           "pagesDone",
@@ -6820,6 +6844,9 @@
           },
           "kind": {
             "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
           },
           "rate": {
             "format": "double",
@@ -9947,6 +9974,8 @@
               "retry",
               "remove",
               "blocklist",
+              "high",
+              "normal",
               "up",
               "down",
               "top",
@@ -10147,6 +10176,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "high": {
+            "description": "Entries with high priority",
+            "format": "int64",
+            "type": "integer"
+          },
           "now": {
             "items": {
               "$ref": "#/components/schemas/QueueNow"
@@ -10186,6 +10220,7 @@
           "running",
           "paused",
           "waiting",
+          "high",
           "place",
           "now"
         ],
@@ -17867,6 +17902,11 @@
             },
             "maxItems": 5000,
             "type": "array"
+          },
+          "waited": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           }
         },
         "required": [
@@ -18018,6 +18058,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "paused": {
+            "type": "boolean"
+          },
           "requests": {
             "items": {
               "$ref": "#/components/schemas/SiteRequest"
@@ -18036,6 +18079,9 @@
         "properties": {
           "cancel": {
             "type": "boolean"
+          },
+          "high": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -18051,6 +18097,11 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -18334,6 +18385,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "highPriority": {
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -18455,6 +18509,9 @@
           "pageConcurrency": {
             "format": "int64",
             "type": "integer"
+          },
+          "pauses": {
+            "type": "boolean"
           },
           "pollSeconds": {
             "format": "int64",
@@ -20168,7 +20225,7 @@
         ]
       },
       "post": {
-        "description": "Every page is upscaled at least twice with exactly the models named. It answers at once and runs on its own, after comparisons started before it; read how it is doing with its id.",
+        "description": "Every page is upscaled at least twice with exactly the models named. It answers at once and runs from the processing queue with high priority, after comparisons started before it; read how it is doing with its id.",
         "operationId": "comparisons-start",
         "requestBody": {
           "content": {

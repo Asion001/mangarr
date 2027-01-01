@@ -19,6 +19,7 @@ import (
 	"github.com/gen2brain/avif"
 
 	"github.com/Asion001/mangarr/internal/downloads"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/imageenc"
 	"github.com/Asion001/mangarr/internal/model"
@@ -353,6 +354,12 @@ run:
 			l := lanes[b.lane]
 			go func() {
 				defer func() { <-sem; wg.Done() }()
+				leave, err := giveway.Enter(ctx) // high priority work goes first
+				if err != nil {
+					cancel(err)
+					return
+				}
+				defer leave()
 				cctx := ctx
 				if l.pin != nil {
 					cctx = l.pin(ctx)
@@ -361,6 +368,7 @@ run:
 					cancel(err)
 					return
 				}
+				leave()
 				for _, i := range idxs {
 					ready(i, out[i])
 				}

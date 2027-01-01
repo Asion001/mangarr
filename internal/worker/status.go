@@ -49,6 +49,8 @@ type Activity struct {
 	PagesDone  int       `json:"pagesDone"`
 	PagesTotal int       `json:"pagesTotal"`
 	Started    time.Time `json:"started"`
+	// Paused: it stands still while a high priority task runs.
+	Paused bool `json:"paused,omitempty"`
 }
 
 // Finished is one task this worker is done with, well or not.
@@ -184,6 +186,18 @@ func (s *Status) stage(id int64, stage string, done, total int) {
 	}
 	if total >= 0 {
 		a.PagesTotal = total
+	}
+}
+
+// pause says that a task stands still for a high priority one, or goes on.
+func (s *Status) pause(id int64, paused bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.active[id]; a != nil {
+		a.Paused = paused
 	}
 }
 

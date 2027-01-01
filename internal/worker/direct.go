@@ -12,6 +12,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/downloads"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/processing"
 )
@@ -113,7 +114,7 @@ func (w *Worker) finishDirect(ctx context.Context, t Task, dir string, pages []k
 		if err := os.MkdirAll(workDir, 0o775); err != nil {
 			return res, err
 		}
-		started := time.Now()
+		started, waited := time.Now(), giveway.Waited(ctx)
 		pr, err := processing.New(nil, w.enc).Process(ctx, *plan.Process, in, workDir)
 		switch {
 		case err != nil && ctx.Err() != nil:
@@ -126,7 +127,7 @@ func (w *Worker) finishDirect(ctx context.Context, t Task, dir string, pages []k
 			final = pr.Pages
 			out.Processed, out.Changed, out.ProcessedPages = true, pr.Changed, pr.ProcessedPages
 			out.Encoded, out.Encoder, out.Shrunk, out.Split, out.SourcePages = pr.Encoded, pr.Encoder, pr.Shrunk, pr.Split, pr.SourcePages
-			out.Seconds = time.Since(started).Seconds()
+			out.Seconds = (time.Since(started) - giveway.Waited(ctx) + waited).Seconds()
 			if pr.ProcessedPages == 0 {
 				out.Seconds = 0
 			}

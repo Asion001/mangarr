@@ -119,7 +119,7 @@ func (m *Manager) claim(ctx context.Context, job *model.DownloadJob) bool {
 }
 
 // Bulk applies an action to queue entries and returns how many changed.
-// Actions: pause, resume, retry, remove, blocklist, top, bottom.
+// Actions: pause, resume, retry, remove, blocklist, high, normal, top, bottom.
 func (m *Manager) Bulk(ctx context.Context, ids []int64, action string) (int, error) {
 	if len(ids) == 0 {
 		return 0, nil
@@ -170,6 +170,18 @@ func (m *Manager) Bulk(ctx context.Context, ids []int64, action string) (int, er
 				err = e
 			}
 		}
+	case "high", "normal":
+		high := action == "high"
+		if !high {
+			if err := m.declineReading(ctx, ids); err != nil {
+				return 0, err
+			}
+		}
+		err = exec(m.db.NewUpdate().Model((*model.DownloadJob)(nil)).Set("high_priority = ?", high).Set("reading = ?", false).Set("updated_at = ?", now).
+			Where("high_priority <> ? AND status <> ?", high, model.JobCompleted))
+		if err == nil {
+			err = m.setHigh(ctx, ids, high, false)
+		}
 	case "top", "bottom":
 		return m.queue.Move(ctx, ids, action, 0)
 	default:
@@ -179,4 +191,25 @@ func (m *Manager) Bulk(ctx context.Context, ids []int64, action string) (int, er
 	m.bus.Changed("queue", "sync", 0)
 	m.bus.Changed("chapter", "updated", 0)
 	return affected, err
+}
+
+// setHigh tells whatever runs these jobs now that they got high priority, or
+// lost it.
+func (m *Manager) setHigh(ctx context.Context, ids []int64, high, reading bool) error {
+	m.mu.Lock()
+	for _, id := range ids {
+		if _, ok := m.running[id]; ok && high {
+			m.runningHigh[id] = true
+		} else {
+			delete(m.runningHigh, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		m.gate.Set(id, gateMode(high))
+	}
+	if m.Tasks == nil {
+		return nil
+	}
+	return m.Tasks.SetPriority(ctx, ids, high, reading)
 }

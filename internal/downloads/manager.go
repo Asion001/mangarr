@@ -16,6 +16,7 @@ import (
 	"github.com/Asion001/mangarr/internal/access"
 	"github.com/Asion001/mangarr/internal/db"
 	"github.com/Asion001/mangarr/internal/events"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/history"
 	"github.com/Asion001/mangarr/internal/library"
 	"github.com/Asion001/mangarr/internal/model"
@@ -56,16 +57,31 @@ type Manager struct {
 	// task still open belong to a worker, not to this process.
 	Tasks *worktasks.Ledger
 
+	// Compare runs the comparison of upscale models a job stands for, and
+	// reports the models that are done.
+	Compare func(ctx context.Context, id string, done func(models, total int)) error
+
+	// gate pauses the processing done here for high priority jobs; working
+	// are the jobs registered with it.
+	gate    giveway.Gate
+	working map[int64]bool
+
 	mu          sync.Mutex
 	running     map[int64]context.CancelFunc
 	runningKind map[int64]string
 	runningSrc  map[string]int
+	// runningHigh are the running jobs with high priority: they have slots of
+	// their own, next to those of the jobs that pause for them.
+	runningHigh map[int64]bool
 	// slots frees what a running job holds only while it downloads (see
 	// pagesIn).
 	slots map[int64]*jobSlots
 	// local counts the jobs this server is working on itself (not handed
 	// to a worker), for Downloads.MaxLocalTasks.
-	local       int
+	local     int
+	localHigh int
+
+	reading     readers
 	lastMaint   time.Time
 	wasBusy     bool
 	held        bool
@@ -74,9 +90,11 @@ type Manager struct {
 }
 
 func NewManager(d *db.DB, bus *events.Bus, mods *modules.Manager, st *settings.Store, lib *library.Library, q *Queue, s *Searcher, log *slog.Logger, dataDir string) *Manager {
-	return &Manager{db: d, bus: bus, mods: mods, settings: st, lib: lib, queue: q, searcher: s, log: log, dataDir: dataDir,
+	m := &Manager{working: map[int64]bool{}, runningHigh: map[int64]bool{}, db: d, bus: bus, mods: mods, settings: st, lib: lib, queue: q, searcher: s, log: log, dataDir: dataDir,
 		running: map[int64]context.CancelFunc{}, runningKind: map[int64]string{}, runningSrc: map[string]int{}, slots: map[int64]*jobSlots{}, lastPersist: map[int64]time.Time{},
 		Live: NewLive(bus)}
+	m.gate.Changed = m.showPaused
+	return m
 }
 
 // Start recovers interrupted jobs and starts the scheduling loop. Jobs a

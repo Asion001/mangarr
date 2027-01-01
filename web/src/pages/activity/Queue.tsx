@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, BookOpen, ListOrdered, Pause, Play, RotateCw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, BookOpen, ChevronsDown, ChevronsUp, Columns2, ListOrdered, Pause, Play, RotateCw, Trash2 } from "lucide-react";
 import { api, unwrap, type Job, type S } from "../../api/client";
 import type { RowAction } from "../../components/list/actions";
 import { DataList, type TitleItem } from "../../components/list/DataList";
@@ -30,6 +30,9 @@ const statuses = ["failed", "downloading", "processing", "importing", "queued", 
 const statusLabel = (s: string) => ({ downloading: t("Downloading"), processing: t("Processing"), importing: t("Importing"), queued: t("Queued"), paused: t("Paused"), failed: t("Failed"), completed: t("Completed") } as Record<string, string>)[s] ?? s;
 const statusTone = (s: string) => (s === "failed" ? "err" : s === "paused" ? "warn" : s === "queued" ? "default" : "info");
 type Action = S["QueueBulkInput"]["action"];
+const isComparison = (j: Job) => j.kind === "compare";
+/** priorityText names why an entry goes before the others, if it does. */
+const priorityText = (j: Job) => (j.reading ? t("Being read") : j.highPriority ? t("High priority") : "");
 type Title = S["QueueTitle"];
 
 /** nowText says what is happening to a title: "1 failed, next is #1". */
@@ -68,7 +71,8 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     { id: "source", label: t("Source"), text: (j) => j.sourceName, cell: (j) => j.sourceName ? <Two top={j.sourceName} under={j.scanlator} /> : null, sort: "server", className: "whitespace-nowrap" },
     { id: "added", label: t("Added"), text: (j) => relative(j.createdAt), cell: (j) => <span title={dateTime(j.createdAt)}>{relative(j.createdAt)}</span>, sort: "server", desc: true, className: "whitespace-nowrap" },
     { id: "scanlator", label: t("Scanlator"), text: (j) => j.scanlator, sort: "server" },
-    { id: "kind", label: t("Kind"), text: (j) => (j.isUpgrade ? t("Upgrade") : t("New chapter")), sort: "server" },
+    { id: "kind", label: t("Kind"), text: (j) => (isComparison(j) ? t("Model comparison") : j.isUpgrade ? t("Upgrade") : t("New chapter")), sort: "server" },
+    { id: "priority", label: t("Priority"), text: (j) => priorityText(j) || t("Normal"), sort: "server" },
     { id: "profile", label: t("Profile"), text: (j) => j.profile ?? "", sort: "server" },
     { id: "worker", label: t("Worker"), text: (j) => j.worker ?? "" },
     { id: "pages", label: t("Pages"), text: (j) => (j.pagesTotal ? String(j.pagesTotal) : ""), sort: "server", desc: true, right: true },
@@ -85,7 +89,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     { id: "status", label: t("Status"), key: (j) => String(section(j)), head: (j) => sections()[section(j)] },
     { id: "source", label: t("Source"), key: (j) => j.sourceName, head: (j) => j.sourceName || t("No source") },
     { id: "by", label: t("Requested by"), key: (j) => requesterName(j.requestedBy), head: (j) => requesterName(j.requestedBy) },
-    { id: "kind", label: t("Kind"), key: (j) => String(j.isUpgrade), head: (j) => (j.isUpgrade ? t("Upgrades") : t("New chapters")) },
+    { id: "kind", label: t("Kind"), key: (j) => (isComparison(j) ? "compare" : String(j.isUpgrade)), head: (j) => (isComparison(j) ? t("Model comparisons") : j.isUpgrade ? t("Upgrades") : t("New chapters")) },
   ];
   const filters: FilterField<Job>[] = [
     { key: "status", label: t("Status"), kind: "choice", options: statuses.filter((s) => kind === "download" || s !== "downloading").map((s) => ({ value: s, label: statusLabel(s) })) },
@@ -94,7 +98,8 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     { key: "title", label: t("Title"), kind: "text" },
     { key: "chapter", label: t("Chapter"), kind: "number", hint: ">24 <35" },
     { key: "scanlator", label: t("Scanlator"), kind: "text" },
-    { key: "kind", label: t("New chapter or upgrade"), kind: "choice", options: [{ value: "new", label: t("New chapter") }, { value: "upgrade", label: t("Upgrade") }] },
+    { key: "kind", label: t("New chapter or upgrade"), kind: "choice", options: [{ value: "new", label: t("New chapter") }, { value: "upgrade", label: t("Upgrade") }, ...(kind === "reprocess" ? [{ value: "compare", label: t("Model comparison") }] : [])] },
+    { key: "priority", label: t("Priority"), kind: "choice", options: [{ value: "high", label: t("High priority") }, { value: "normal", label: t("Normal") }] },
     { key: "profile", label: t("Profile"), kind: "text" },
     { key: "added", label: t("Added, days ago"), kind: "days", hint: "<7" },
     { key: "tries", label: t("Tries"), kind: "number", hint: ">1" },
@@ -180,15 +185,23 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
     { label: t("To the top"), icon: <ArrowUpToLine />, run: go("top"), disabled: busy },
     { label: t("To the bottom"), icon: <ArrowDownToLine />, run: go("bottom"), disabled: busy },
   ];
+  /** priorities give entries high priority, for which the rest pauses, or take it. */
+  const priorities = (go: (a: Action) => () => unknown, give: boolean, take: boolean): RowAction[] => [
+    ...(give ? [{ label: t("High priority"), icon: <ChevronsUp />, run: go("high"), disabled: busy }] : []),
+    ...(take ? [{ label: t("Normal priority"), icon: <ChevronsDown />, run: go("normal"), disabled: busy }] : []),
+  ];
+  const openComparison = (j: Job): RowAction[] => (isComparison(j) ? [{ label: t("Open comparison"), icon: <Columns2 />, to: `/system/compare-models?run=${j.comparisonId}`, tap: true }] : []);
   const openTitle = (id: number): RowAction => ({ label: t("Open title"), icon: <BookOpen />, to: `/series/${id}`, tap: true });
   const rowActions = (j: Job): RowAction[] => {
-    if (!manage) return [openTitle(j.seriesId)];
+    const open = [...openComparison(j), { ...openTitle(j.seriesId), tap: !isComparison(j) }];
+    if (!manage) return open;
     const go = (a: Action) => () => run(a, [j.id]);
     return [
       ...(j.status === "failed" ? [{ label: t("Retry"), icon: <RotateCw />, run: go("retry"), main: true, disabled: busy }] : []),
+      ...priorities(go, !j.highPriority, j.highPriority),
       ...(isPending(j) ? moves(go) : []),
       ...(j.status === "paused" ? [{ label: t("Resume"), icon: <Play />, run: go("resume") }] : j.status === "failed" ? [] : [{ label: t("Pause"), icon: <Pause />, run: go("pause") }]),
-      openTitle(j.seriesId),
+      ...open,
       ...(j.releaseId ? [{ label: t("Blocklist this release"), icon: <Ban />, run: () => setConfirm({ action: "blocklist", ids: [j.id] }) }] : []),
       { label: t("Remove from the queue"), icon: <Trash2 />, danger: true, run: () => setConfirm({ action: "remove", ids: [j.id] }) },
     ];
@@ -201,6 +214,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
       ...(x.waiting ? [{ label: t("Move to top"), icon: <ArrowUpToLine />, main: true, run: go("top"), disabled: busy }] : []),
       ...(x.failed ? [{ label: t("Retry failed"), icon: <RotateCw />, main: !x.waiting, run: go("retry"), disabled: busy }] : []),
       ...(x.waiting ? [{ label: t("Move to bottom"), icon: <ArrowDownToLine />, run: go("bottom") }] : []),
+      ...priorities(go, x.high < x.count, x.high > 0),
       ...(x.waiting > 1 ? [{ label: t("Sort by chapter"), icon: <ListOrdered />, run: go("sort") }] : []),
       ...(x.count > x.failed + x.paused ? [{ label: t("Pause"), icon: <Pause />, run: go("pause") }] : []),
       ...(x.paused ? [{ label: t("Resume"), icon: <Play />, run: go("resume") }] : []),
@@ -260,6 +274,7 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
           const go = (a: Action) => () => run(a, ids, a === "remove" ? clear : undefined);
           return [
             { label: t("Move"), icon: <ListOrdered />, items: [...moves(go), { label: t("Sort by chapter"), icon: <ListOrdered />, run: go("sort"), disabled: ids.length < 2 }] },
+            { label: t("Priority"), icon: <ChevronsUp />, items: priorities(go, true, true) },
             { label: t("Pause"), icon: <Pause />, run: go("pause") },
             { label: t("Resume"), icon: <Play />, run: go("resume") },
             { label: t("Retry"), icon: <RotateCw />, run: go("retry") },
@@ -303,12 +318,13 @@ export function QueuePage({ mode }: { mode: "downloads" | "processing" }) {
 const Two = ({ top, under }: { top: ReactNode; under?: ReactNode }) => <><div className="max-w-52 truncate">{top}</div>{under && <div className="max-w-52 truncate text-xs text-muted">{under}</div>}</>;
 
 function JobStatus({ job, status, live, short }: { job: Job; status: string; live?: LiveProgress; short?: boolean }) {
-  if (short) return <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>;
+  const priority = priorityText(job) && <Badge tone="warn">{priorityText(job)}</Badge>;
+  if (short) return <span className="inline-flex flex-wrap gap-1"><Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>{priority}</span>;
   const tried = job.attempt > 0 && (job.status === "failed" ? t("Tried {count} times.", { count: job.attempt + 1 }) : isPending(job) ? t("Tried {count} times.", { count: job.attempt }) : "");
   if (isRunning(job)) {
     return (
       <div className="max-w-56">
-        <div className="text-xs text-info">{statusLabel(status)}{job.worker && <span className="text-muted"> · {job.worker}</span>}</div>
+        <div className="text-xs text-info">{statusLabel(status)}{job.worker && <span className="text-muted"> · {job.worker}</span>}{priority && <span className="ml-1.5">{priority}</span>}</div>
         <Progress value={live ? (live.total > 0 ? (live.done / live.total) * 100 : 0) : job.progress} tone="accent" />
         <div className="mt-0.5 text-xs text-muted">{live ? describe(live) : t("{done} of {total} pages", { done: job.pagesDone, total: job.pagesTotal })}</div>
       </div>
@@ -318,6 +334,8 @@ function JobStatus({ job, status, live, short }: { job: Job; status: string; liv
     <>
       <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>
       {job.isUpgrade && <span className="ml-1.5"><Badge tone="info">{t("upgrade")}</Badge></span>}
+      {isComparison(job) && <span className="ml-1.5"><Badge tone="info">{t("model comparison")}</Badge></span>}
+      {priority && <span className="ml-1.5">{priority}</span>}
       {(job.error || tried) && <div className={`mt-0.5 line-clamp-2 max-w-72 break-words text-xs ${job.status === "failed" ? "text-err" : "text-warn"}`} title={job.error}>{[job.error, tried].filter(Boolean).join(" ")}</div>}
     </>
   );

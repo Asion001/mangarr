@@ -14,6 +14,7 @@ import (
 
 	"github.com/Asion001/mangarr/internal/cbz"
 	"github.com/Asion001/mangarr/internal/downloads"
+	"github.com/Asion001/mangarr/internal/giveway"
 	"github.com/Asion001/mangarr/internal/imagecheck"
 	"github.com/Asion001/mangarr/internal/imageenc"
 	"github.com/Asion001/mangarr/internal/model"
@@ -163,7 +164,7 @@ func (p *Processor) Process(ctx context.Context, cfg model.ProfileConfig, pages 
 		for k, i := range real {
 			sel[k] = cur[i]
 		}
-		started := time.Now()
+		started, waited := time.Now(), giveway.Waited(ctx)
 		_, applied, mdl, err := p.Up.ProcessEach(ctx, ucfg, sel, workDir, func(k int, pg downloads.PageFile) {
 			pg.Tone = cur[real[k]].Tone // the upscaler hands back a new page
 			t.add(tctx, real[k], pg)
@@ -173,7 +174,7 @@ func (p *Processor) Process(ctx context.Context, cfg model.ProfileConfig, pages 
 			t.wg.Wait()
 			return res, Unavailable{fmt.Errorf("upscaling: %w", err)}
 		}
-		res.UpscaleSeconds = time.Since(started).Seconds()
+		res.UpscaleSeconds = working(time.Since(started), giveway.Waited(ctx)-waited).Seconds()
 		if applied {
 			res.Upscaled, res.UpscaleModel, res.Changed = true, mdl, true
 		}
@@ -231,6 +232,8 @@ type tails struct {
 	report    context.Context
 	encFirst  time.Time
 	encLast   time.Time
+	// how long the chapter had been paused at encFirst and at encLast
+	pausedFirst, pausedLast time.Duration
 }
 
 // splitsAtOnce is how many strips are cut at a time.
@@ -319,9 +322,9 @@ func (t *tails) run(ctx context.Context, pg downloads.PageFile) ([]downloads.Pag
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			started := time.Now()
+			started, waited := time.Now(), giveway.Waited(ctx)
 			np, err := t.enc.Encode(ctx, imageenc.Page{Name: part.Name, Path: part.Path, Format: part.Format, Width: part.Width, Height: part.Height, Tone: pg.Tone})
-			t.encoded(started)
+			t.encoded(started, waited, giveway.Waited(ctx))
 			if err != nil {
 				errs[k] = fmt.Errorf("encoding: %s: %w", part.Name, err)
 				return
@@ -337,13 +340,13 @@ func (t *tails) run(ctx context.Context, pg downloads.PageFile) ([]downloads.Pag
 }
 
 // encoded notes an encode that started at started and ended now.
-func (t *tails) encoded(started time.Time) {
+func (t *tails) encoded(started time.Time, before, after time.Duration) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.encFirst.IsZero() || started.Before(t.encFirst) {
-		t.encFirst = started
+		t.encFirst, t.pausedFirst = started, before
 	}
-	t.encLast = time.Now()
+	t.encLast, t.pausedLast = time.Now(), after
 }
 
 // encodeSeconds is the time from the first encode to the last one.
@@ -353,7 +356,12 @@ func (t *tails) encodeSeconds() float64 {
 	if t.encFirst.IsZero() {
 		return 0
 	}
-	return t.encLast.Sub(t.encFirst).Seconds()
+	return working(t.encLast.Sub(t.encFirst), t.pausedLast-t.pausedFirst).Seconds()
+}
+
+// working is the time something took without what it was paused for.
+func working(took, paused time.Duration) time.Duration {
+	return max(took-max(paused, 0), 0)
 }
 
 func changedPageCount(before, after []downloads.PageFile) int {

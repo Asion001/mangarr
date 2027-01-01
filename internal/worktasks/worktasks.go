@@ -94,6 +94,14 @@ func (l *Ledger) Add(ctx context.Context, t *model.WorkerTask) error {
 	if t.Spec == nil {
 		t.Spec = map[string]any{}
 	}
+	if t.JobID != 0 {
+		if err := l.db.NewSelect().Model((*model.DownloadJob)(nil)).Column("high_priority", "reading").Where("id = ?", t.JobID).
+			Scan(ctx, &t.HighPriority, &t.Reading); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	} else if t.Kind == model.TaskUpscale {
+		t.HighPriority = true // upscaling for no job: someone waits for it on their screen
+	}
 	if _, err := l.db.NewInsert().Model(t).Exec(ctx); err != nil {
 		return err
 	}
@@ -101,33 +109,43 @@ func (l *Ledger) Add(ctx context.Context, t *model.WorkerTask) error {
 	return nil
 }
 
-// Claim hands one waiting task to a worker: the first it may do, oldest
-// first. It returns nil when there is nothing for it.
+// Claim hands one waiting task to a worker: the first it may do, high
+// priority ones before the rest, oldest first. It returns nil when there is
+// nothing for it. The limits are the tasks leased at once in all, and how
+// many a worker without a limit of its own holds.
 func (l *Ledger) Claim(ctx context.Context, workerID int64, kinds []string, limits ...int) (*model.WorkerTask, error) {
+	return l.ClaimUpTo(ctx, workerID, 0, kinds, limits...)
+}
+
+// ClaimUpTo is Claim for a worker that says itself how many tasks it takes
+// at once (own; 0: what the server says).
+func (l *Ledger) ClaimUpTo(ctx context.Context, workerID int64, own int, kinds []string, limits ...int) (*model.WorkerTask, error) {
 	if len(kinds) == 0 {
 		return nil, nil
 	}
 	l.claimMu.Lock()
 	defer l.claimMu.Unlock()
+	asked := kinds
 	// a task kept for this worker (an upscale route's) is its own even when
 	// a worker with a better priority would take that kind of work
 	mine := kinds
 	perWorker := 1
+	var fl *floor
+	room := true
 	if len(limits) > 0 {
-		global := limits[0]
 		if len(limits) > 1 {
 			perWorker = max(limits[1], 1)
 		}
-		var yielded []string
 		var err error
-		kinds, yielded, err = l.claimableKinds(ctx, workerID, kinds, global, perWorker)
-		if err != nil {
+		if fl, err = l.floor(ctx, workerID, own, limits[0], perWorker); err != nil || fl == nil {
 			return nil, err
 		}
-		mine = append(append([]string(nil), kinds...), yielded...)
-		if len(mine) == 0 {
+		if room = fl.room(); !room && !fl.roomHigh() {
 			return nil, nil
 		}
+		var yielded []string
+		kinds, yielded = fl.claimable(kinds)
+		mine = append(append([]string(nil), kinds...), yielded...)
 	}
 	free := map[string]bool{}
 	for _, k := range kinds {
@@ -139,21 +157,39 @@ func (l *Ledger) Claim(ctx context.Context, workerID int64, kinds []string, limi
 	}
 	now := time.Now().UTC()
 	seen := map[string]pinState{} // the workers tasks are kept for
-	// someone is watching a comparison of models: its few pages go ahead of
-	// the chapters that wait
-	var watched []model.WorkerTask
-	if slices.Contains(mine, model.TaskUpscale) {
-		if err := l.db.NewSelect().Model(&watched).
-			Where("state = ? AND not_before <= ?", model.TaskPending, now).
-			Where("kind = ? AND job_id IS NULL", model.TaskUpscale).
-			Order("id").Limit(claimPageSize).Scan(ctx); err != nil {
-			return nil, err
-		}
+	// high priority work goes ahead of everything that waits
+	var high []model.WorkerTask
+	if err := l.db.NewSelect().Model(&high).
+		Where("state = ? AND not_before <= ?", model.TaskPending, now).
+		Where("kind IN (?) AND high_priority = ?", bun.List(asked), true).
+		OrderExpr("CASE WHEN reading THEN 0 ELSE 1 END, id").Limit(claimPageSize).Scan(ctx); err != nil {
+		return nil, err
 	}
-	for _, t := range watched {
-		if got, err := l.tryClaim(ctx, &worker, t, now, perWorker, free, seen); err != nil || got != nil {
+	for _, t := range high {
+		if fl != nil && fl.reading[workerID] > 0 && !t.Reading && heavy(t.Kind) {
+			continue // not next to the chapter someone reads
+		}
+		can := free
+		if !room {
+			// full, but what it holds can pause for this one
+			if !fl.pausesFor(&t, now) {
+				continue
+			}
+			can = map[string]bool{t.Kind: true}
+		}
+		if got, err := l.tryClaim(ctx, &worker, t, now, perWorker, can, seen); err != nil || got != nil {
 			return got, err
 		}
+	}
+	if !room {
+		return nil, nil
+	}
+	if fl != nil && fl.urgent[workerID] > 0 {
+		// other processing would only wait there for the high priority task
+		mine = slices.DeleteFunc(slices.Clone(mine), heavy)
+	}
+	if len(mine) == 0 {
+		return nil, nil
 	}
 	// tasks it may not take (kept for others, or needing an upscaler it
 	// lacks) can fill a page: look further, a page at a time
@@ -170,6 +206,9 @@ func (l *Ledger) Claim(ctx context.Context, workerID int64, kinds []string, limi
 		}
 		for _, t := range waiting {
 			after = t.ID
+			if t.HighPriority {
+				continue // looked at above
+			}
 			got, err := l.tryClaim(ctx, &worker, t, now, perWorker, free, seen)
 			if err != nil || got != nil {
 				return got, err
@@ -225,67 +264,137 @@ func (l *Ledger) tryClaim(ctx context.Context, worker *model.Worker, t model.Wor
 	return &got, nil
 }
 
-// claimableKinds enforces the installation and per-worker limits, then
-// narrows kinds to those no compatible worker above this one could take right
-// now: a lower-priority worker gets a kind only when every online worker with
-// a better priority that does that kind is full. Priority is ascending, like
-// module priority.
-func (l *Ledger) claimableKinds(ctx context.Context, workerID int64, kinds []string, global, defaultPerWorker int) (free, yielded []string, err error) {
-	var workers []model.Worker
-	if err := l.db.NewSelect().Model(&workers).Where("enabled = ?", true).Scan(ctx); err != nil {
-		return nil, nil, err
+// heavy reports whether a kind of task works the machine's GPU or CPU, and
+// so pauses for a high priority one. Fetching a chapter's pages doesn't, and
+// its links may not outlive a long pause.
+func heavy(kind string) bool { return kind != model.TaskDownload }
+
+// floor is who holds what when a worker asks for work.
+type floor struct {
+	workers []model.Worker
+	current *model.Worker
+	// own is what the asking worker says it takes at once (0: nothing).
+	own, global, perWorker int
+	// held counts the tasks of each worker, high the high priority ones
+	// among them, urgent those that pause the rest and reading those of them
+	// for a chapter being read.
+	held, high, urgent, reading map[int64]int
+	total, totalHigh            int
+}
+
+// floor reads it; nil when the worker isn't there (any more).
+func (l *Ledger) floor(ctx context.Context, workerID int64, own, global, perWorker int) (*floor, error) {
+	f := &floor{own: own, global: global, perWorker: perWorker, held: map[int64]int{}, high: map[int64]int{}, urgent: map[int64]int{}, reading: map[int64]int{}}
+	if err := l.db.NewSelect().Model(&f.workers).Where("enabled = ?", true).Scan(ctx); err != nil {
+		return nil, err
 	}
-	var current *model.Worker
-	for i := range workers {
-		if workers[i].ID == workerID {
-			current = &workers[i]
-			break
+	for i := range f.workers {
+		if f.workers[i].ID == workerID {
+			f.current = &f.workers[i]
 		}
 	}
-	if current == nil {
-		return nil, nil, nil
+	if f.current == nil {
+		return nil, nil
 	}
 	var counts []struct {
-		WorkerID int64 `bun:"worker_id"`
-		Count    int   `bun:"count"`
+		WorkerID int64  `bun:"worker_id"`
+		Kind     string `bun:"kind"`
+		High     bool   `bun:"high_priority"`
+		Reading  bool   `bun:"reading"`
+		Count    int    `bun:"count"`
 	}
 	if err := l.db.NewSelect().Model((*model.WorkerTask)(nil)).
-		ColumnExpr("worker_id, COUNT(*) AS count").Where("state = ?", model.TaskLeased).
-		GroupExpr("worker_id").Scan(ctx, &counts); err != nil {
-		return nil, nil, err
+		ColumnExpr("worker_id, kind, high_priority, reading, COUNT(*) AS count").Where("state = ?", model.TaskLeased).
+		GroupExpr("worker_id, kind, high_priority, reading").Scan(ctx, &counts); err != nil {
+		return nil, err
 	}
-	held := map[int64]int{}
-	total := 0
-	for _, row := range counts {
-		held[row.WorkerID] = row.Count
-		total += row.Count
-	}
-	if global > 0 && total >= global {
-		return nil, nil, nil
-	}
-	spare := func(w *model.Worker) bool {
-		limit := w.Concurrent
-		if limit <= 0 {
-			limit = defaultPerWorker
+	for _, c := range counts {
+		f.held[c.WorkerID] += c.Count
+		f.total += c.Count
+		if c.High {
+			f.high[c.WorkerID] += c.Count
+			f.totalHigh += c.Count
+			if heavy(c.Kind) {
+				f.urgent[c.WorkerID] += c.Count
+				if c.Reading {
+					f.reading[c.WorkerID] += c.Count
+				}
+			}
 		}
-		return held[w.ID] < max(limit, 1)
 	}
-	if !spare(current) {
-		return nil, nil, nil
+	return f, nil
+}
+
+func (f *floor) limit(w *model.Worker) int {
+	n := w.Concurrent
+	if n <= 0 {
+		n = f.perWorker
 	}
+	if w == f.current && f.own > 0 {
+		n = min(n, f.own)
+	}
+	return max(n, 1)
+}
+
+func (f *floor) spare(w *model.Worker) bool { return f.held[w.ID] < f.limit(w) }
+
+// pauses reports whether a worker has room for high priority work because
+// the rest of what it holds can pause.
+func (f *floor) pauses(w *model.Worker) bool {
+	can, _ := w.Info[InfoPause].(bool)
+	return can && f.high[w.ID] < f.limit(w)
+}
+
+// room: the installation and the asking worker may take another task.
+func (f *floor) room() bool {
+	return (f.global <= 0 || f.total < f.global) && f.spare(f.current)
+}
+
+// roomHigh: they may take another high priority one, the rest pausing.
+func (f *floor) roomHigh() bool {
+	return (f.global <= 0 || f.totalHigh < f.global) && f.pauses(f.current)
+}
+
+// idleFirst is how long a high priority task waits for a worker that has
+// nothing to pause, before a full one takes it.
+const idleFirst = 3 * time.Second
+
+// pausesFor reports whether the asking worker, which is full, should pause
+// its work for a task: it can do it, and no better one is about to take it.
+func (f *floor) pausesFor(t *model.WorkerTask, now time.Time) bool {
+	if !takes(f.current, t.Kind) {
+		return false
+	}
+	if now.Sub(t.CreatedAt) >= idleFirst {
+		return true
+	}
+	pin := PinOf(t)
+	for i := range f.workers {
+		w := &f.workers[i]
+		if w == f.current || !online(w, now) || !takes(w, t.Kind) || !upscalesIfNeeded(w, t) || (len(pin.Workers) > 0 && !pin.Has(w.ID)) {
+			continue
+		}
+		if f.spare(w) || (w.Priority < f.current.Priority && f.pauses(w)) {
+			return false
+		}
+	}
+	return true
+}
+
+// claimable narrows kinds to those no compatible worker above this one could
+// take right now: a lower-priority worker gets a kind only when every online
+// worker with a better priority that does that kind is full. Priority is
+// ascending, like module priority.
+func (f *floor) claimable(kinds []string) (free, yielded []string) {
 	now := time.Now()
-	out := make([]string, 0, len(kinds))
 	for _, kind := range kinds {
-		if kind == model.TaskEncode && !takes(current, kind) {
+		if kind == model.TaskEncode && !takes(f.current, kind) {
 			continue // a worker too old to process pages still holds the role
 		}
 		yield := false
-		for i := range workers {
-			w := &workers[i]
-			if w.ID == current.ID || w.Priority >= current.Priority || w.LastSeenAt == nil || now.Sub(*w.LastSeenAt) >= OnlineWithin {
-				continue
-			}
-			if takes(w, kind) && spare(w) {
+		for i := range f.workers {
+			w := &f.workers[i]
+			if w != f.current && w.Priority < f.current.Priority && online(w, now) && takes(w, kind) && f.spare(w) {
 				yield = true
 				break
 			}
@@ -293,10 +402,10 @@ func (l *Ledger) claimableKinds(ctx context.Context, workerID int64, kinds []str
 		if yield {
 			yielded = append(yielded, kind)
 		} else {
-			out = append(out, kind)
+			free = append(free, kind)
 		}
 	}
-	return out, yielded, nil
+	return free, yielded
 }
 
 // takes reports whether a worker can actually do a kind of task. A worker
@@ -322,6 +431,10 @@ func takes(w *model.Worker, kind string) bool {
 	}
 	return true
 }
+
+// InfoPause is what a worker puts in its hello to say that its tasks pause
+// while it does a high priority one.
+const InfoPause = "pause"
 
 // InfoMoods is what a worker puts in its hello to say it can score pages
 // for moods.
@@ -374,11 +487,15 @@ type Progress struct {
 	BytesIn    int64
 	BytesOut   int64
 	GPU        string
+	// Waited is how long a finished task stood by for the machine to be free:
+	// it wasn't worked on yet.
+	Waited time.Duration
 }
 
 // Heartbeat renews a lease and records progress. It reports whether the
-// task has been cancelled meanwhile, which is how a worker is told to stop.
-func (l *Ledger) Heartbeat(ctx context.Context, taskID, workerID int64, p Progress) (cancelled bool, err error) {
+// task has been cancelled meanwhile, which is how a worker is told to stop,
+// and whether it has high priority now.
+func (l *Ledger) Heartbeat(ctx context.Context, taskID, workerID int64, p Progress) (cancelled, high bool, err error) {
 	now := time.Now().UTC()
 	res, err := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).
 		Set("heartbeat_at = ?", now).Set("lease_until = ?", now.Add(Lease)).
@@ -386,17 +503,17 @@ func (l *Ledger) Heartbeat(ctx context.Context, taskID, workerID int64, p Progre
 		Set("bytes_in = ?", p.BytesIn).Set("bytes_out = ?", p.BytesOut).
 		Where("id = ? AND worker_id = ? AND state = ?", taskID, workerID, model.TaskLeased).Exec(ctx)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		return false, ErrNotYours
+		return false, false, ErrNotYours
 	}
 	var t model.WorkerTask
-	if err := l.db.NewSelect().Model(&t).Column("cancel", "job_id").Where("id = ?", taskID).Scan(ctx); err != nil {
-		return false, err
+	if err := l.db.NewSelect().Model(&t).Column("cancel", "job_id", "high_priority").Where("id = ?", taskID).Scan(ctx); err != nil {
+		return false, false, err
 	}
 	l.changed(t.JobID)
-	return t.Cancel, nil
+	return t.Cancel, t.HighPriority, nil
 }
 
 // Held returns a task if this worker still holds it (and nothing else).
@@ -426,6 +543,13 @@ func (l *Ledger) close(ctx context.Context, taskID, workerID int64, state, reaso
 	if err := l.db.NewSelect().Model(&t).Where("id = ?", taskID).Scan(ctx); err != nil {
 		return err
 	}
+	if t.StartedAt != nil && p.Waited > 0 {
+		began := t.StartedAt.Add(p.Waited)
+		if began.After(now) {
+			began = now
+		}
+		t.StartedAt = &began
+	}
 	err := l.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if p.GPU != "" {
 			spec := make(map[string]any, len(t.Spec)+1)
@@ -441,7 +565,7 @@ func (l *Ledger) close(ctx context.Context, taskID, workerID int64, state, reaso
 			Set("state = ?", state).Set("error = ?", textcut.Clean(reason)).Set("finished_at = ?", now).
 			Set("pages_done = ?", p.PagesDone).Set("pages_total = ?", p.PagesTotal).
 			Set("bytes_in = ?", p.BytesIn).Set("bytes_out = ?", p.BytesOut).
-			Set("lease_until = NULL").
+			Set("lease_until = NULL").Set("started_at = ?", t.StartedAt).
 			Where("id = ? AND worker_id = ? AND state = ?", taskID, workerID, model.TaskLeased).Exec(ctx)
 		if err != nil {
 			return err
@@ -500,6 +624,25 @@ func (l *Ledger) Cancel(ctx context.Context, jobID int64) error {
 	_, err := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).Set("cancel = ?", true).
 		Where("job_id = ? AND state = ?", jobID, model.TaskLeased).Exec(ctx)
 	return err
+}
+
+// SetPriority gives the open tasks of these jobs high priority, or takes it;
+// reading is why they have it (see model.DownloadJob).
+func (l *Ledger) SetPriority(ctx context.Context, jobIDs []int64, high, reading bool) error {
+	_, err := l.db.NewUpdate().Model((*model.WorkerTask)(nil)).Set("high_priority = ?", high).Set("reading = ?", high && reading).
+		Where("job_id IN (?) AND state IN (?)", bun.List(jobIDs), bun.List([]string{model.TaskPending, model.TaskLeased})).Exec(ctx)
+	return err
+}
+
+// HeldBack reports whether a task may be standing still because of high
+// priority ones, which is no reason to give up on it.
+func (l *Ledger) HeldBack(ctx context.Context, taskID int64) bool {
+	open := bun.List([]string{model.TaskPending, model.TaskLeased})
+	ok, err := l.db.NewSelect().Model((*model.WorkerTask)(nil)).
+		Where("id = ? AND state IN (?) AND high_priority = ?", taskID, open, false).
+		Where("EXISTS (SELECT 1 FROM worker_tasks AS h WHERE h.high_priority = ? AND h.kind <> ? AND h.state IN (?))", true, model.TaskDownload, open).
+		Exists(ctx)
+	return err == nil && ok
 }
 
 // HandBack returns tasks a worker is giving up on (it is shutting down), so
