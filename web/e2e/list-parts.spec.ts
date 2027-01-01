@@ -100,15 +100,24 @@ test("a phone's row opens its title and its arrow the actions, and a range fills
   await expect(main(page).getByRole("status")).toContainText("releases");
 });
 
-test("a filter with many choices has a search of its own", async ({ page }) => {
+test("a filter with many choices lists them all, with a search of its own", async ({ page }) => {
   await open(page, rows.map((r, i) => ({ ...r, sourceName: `Source ${String(i % 60).padStart(2, "0")}` })));
   await search(page).fill('source="Source 59"');
   await expect(main(page).getByRole("status")).toHaveText("2 of 120 releases");
   await main(page).getByRole("button", { name: "Filters" }).click();
   const panel = page.getByRole("complementary", { name: "Filters" });
-  await expect(panel.getByRole("button", { name: /^Source \d\d$/ })).toHaveCount(21);
+  await expect(panel.getByRole("button", { name: /^Source \d\d$/ })).toHaveCount(60);
   await expect(panel.getByRole("button", { name: "Source 59", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(panel.getByText("39 more, search to find them")).toBeVisible();
+  // the picked one leads, the rest scroll, and picking one leaves the list where it is
+  const choices = panel.getByRole("group", { name: "Source" });
+  await expect(choices.getByRole("button").first()).toHaveText("Source 59");
+  await choices.getByRole("button", { name: "Source 58", exact: true }).scrollIntoViewIfNeeded();
+  const at = await choices.evaluate((el) => el.scrollTop);
+  expect(at).toBeGreaterThan(0);
+  await choices.getByRole("button", { name: "Source 58", exact: true }).click();
+  await expect(search(page)).toHaveValue('source="Source 59","Source 58"');
+  expect(await choices.evaluate((el) => el.scrollTop)).toBe(at);
+  await choices.getByRole("button", { name: "Source 58", exact: true }).click();
   await panel.getByRole("searchbox", { name: "Find in Source" }).fill("44");
   await panel.getByRole("button", { name: "Source 44", exact: true }).click();
   await expect(search(page)).toHaveValue('source="Source 59","Source 44"');

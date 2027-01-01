@@ -52,7 +52,7 @@ export function SortFold({ options, now, down, usual, pick }: { options: { id: s
   );
 }
 
-/** manyOptions is how many choices a filter shows before it gets a search of its own. */
+/** manyOptions is how many choices a filter shows before it gets a search and a scrolling list of its own. */
 const manyOptions = 20;
 
 /** FilterFields is every filter of a list, each opening in place. */
@@ -61,6 +61,13 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(rules.map((r) => [r.key, true])));
   const [all, setAll] = useState<Record<string, boolean>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const pickedOf = (key: string) => {
+    const rule = rules.find((r) => r.key === key);
+    return rule?.op === "=" ? rule.any.flat() : [];
+  };
+  // the choices a long list starts with: those picked when it opened or its
+  // search last changed, so picking one while scrolling leaves it in place
+  const [first, setFirst] = useState<Record<string, string[]>>(() => Object.fromEntries(rules.map((r) => [r.key, pickedOf(r.key)])));
   const [more, setMore] = useState(false);
   const id = useId();
   const shown = more ? fields : fields.filter((f, i) => i < common || rules.some((r) => r.key === f.key));
@@ -70,23 +77,29 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
       {shown.map((f) => {
         const mine = rules.filter((r) => r.key === f.key);
         const isOpen = !!open[f.key];
-        const picked = mine[0]?.op === "=" ? mine[0].any.flat() : [];
+        const picked = pickedOf(f.key);
         const together = mine[0]?.any.some((g) => g.length > 1) || !!all[f.key];
         const write = (values: string[], every: boolean) => setText(setRules(text, f.key, joinValues(values, every)));
         const now = showNumbers(mine);
         const draft = typed[f.key] ?? "";
-        // a long list of choices shows the picked ones and the first others found
         const long = (f.options?.length ?? 0) > manyOptions;
-        const chosen = (value: string) => picked.some((v) => v.toLowerCase() === value.toLowerCase());
+        const has = (list: string[], value: string) => list.some((v) => v.toLowerCase() === value.toLowerCase());
+        const chosen = (value: string) => has(picked, value);
         const find = draft.trim().toLowerCase();
-        const others = long ? f.options!.filter((o) => !chosen(o.value) && (!find || o.label.toLowerCase().includes(find) || o.value.toLowerCase().includes(find))) : [];
-        const choices = long ? [...f.options!.filter((o) => chosen(o.value)), ...others.slice(0, manyOptions)] : f.options ?? [];
+        const leads = (value: string) => has(first[f.key] ?? [], value);
+        const choices = long
+          ? [...f.options!.filter((o) => leads(o.value)), ...f.options!.filter((o) => !leads(o.value) && (!find || o.label.toLowerCase().includes(find) || o.value.toLowerCase().includes(find)))]
+          : f.options ?? [];
+        const buttons = choices.map((o) => {
+          const on = chosen(o.value);
+          return <button key={o.value} type="button" aria-pressed={on} className={pill(on)} onClick={() => write(on ? picked.filter((v) => v.toLowerCase() !== o.value.toLowerCase()) : [...picked, o.value], together)}>{o.label}</button>;
+        });
         const type = (value: string) => {
           setTyped({ ...typed, [f.key]: value });
           setText(setRules(text, f.key, isNumeric(f) ? readNumbers(value) : value.trim() ? joinValues([value.trim()], false) : []));
         };
         return (
-          <Fold key={f.key} large={large} id={`${id}${f.key}`} label={f.label} set={mine.length > 0} value={mine.length ? said(f, mine) : isOpen ? "" : t("Any")} open={isOpen} onOpen={() => setOpen({ ...open, [f.key]: !isOpen })}>
+          <Fold key={f.key} large={large} id={`${id}${f.key}`} label={f.label} set={mine.length > 0} value={mine.length ? said(f, mine) : isOpen ? "" : t("Any")} open={isOpen} onOpen={() => { setOpen({ ...open, [f.key]: !isOpen }); setFirst({ ...first, [f.key]: picked }); }}>
                 {f.options ? (
                   <>
                     {f.multi && (
@@ -96,13 +109,15 @@ function FilterFields({ fields, common, text, setText, large }: { fields: Field[
                         ))}
                       </div>
                     )}
-                    {long && <Input type="search" aria-label={t("Find in {name}", { name: f.label })} placeholder={t("Search")} value={draft} onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })} className={clsx("mb-1", large && "h-10 text-base")} />}
+                    {long && <Input type="search" aria-label={t("Find in {name}", { name: f.label })} placeholder={t("Search")} value={draft} onChange={(e) => { setTyped({ ...typed, [f.key]: e.target.value }); setFirst({ ...first, [f.key]: picked }); }} className={clsx("mb-1", large && "h-10 text-base")} />}
                     <button type="button" aria-pressed={!mine.length} className={pill(!mine.length)} onClick={() => write([], false)}>{t("Any")}</button>
-                    {choices.map((o) => {
-                      const on = chosen(o.value);
-                      return <button key={o.value} type="button" aria-pressed={on} className={pill(on)} onClick={() => write(on ? picked.filter((v) => v.toLowerCase() !== o.value.toLowerCase()) : [...picked, o.value], together)}>{o.label}</button>;
-                    })}
-                    {others.length > manyOptions && <span className="w-full pt-1 text-xs text-muted">{t("{count} more, search to find them", { count: others.length - manyOptions })}</span>}
+                    {long ? (
+                      // keyed by the search, so each new one starts at the top
+                      <div key={find} role="group" aria-label={f.label} tabIndex={0} className={clsx("flex w-full flex-wrap content-start overflow-y-auto rounded-md border border-border p-2", large ? "max-h-[50dvh] gap-2" : "max-h-72 gap-1.5")}>
+                        {buttons}
+                        {choices.length === 0 && <span className="text-xs text-muted">{t("Nothing found")}</span>}
+                      </div>
+                    ) : buttons}
                   </>
                 ) : (
                   <Input
