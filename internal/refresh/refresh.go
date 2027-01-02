@@ -33,6 +33,7 @@ import (
 	"github.com/Asion001/mangarr/internal/settings"
 	"github.com/Asion001/mangarr/internal/sourcecache"
 	"github.com/Asion001/mangarr/internal/sourcegov"
+	"github.com/Asion001/mangarr/internal/sourcepriority"
 	"github.com/Asion001/mangarr/internal/textcut"
 )
 
@@ -80,19 +81,27 @@ func (r *Refresher) SyncSeries(ctx context.Context, seriesID int64, onlyDue bool
 	if err := r.db.NewSelect().Model(&s).Where("id = ?", seriesID).Scan(ctx); err != nil {
 		return res, err
 	}
+	started := time.Now().UTC()
 	var sources []model.SeriesSource
 	q := r.db.NewSelect().Model(&sources).Where("series_id = ? AND enabled = ?", seriesID, true).Order("priority", "id")
-	if onlyDue {
-		q = q.Where("next_check_at <= ?", time.Now().UTC())
-	}
 	if err := q.Scan(ctx); err != nil {
 		return res, err
+	}
+	// A due-only refresh still needs the other catalogs as references.
+	// Use the same ranking as the downloader, including inherited priorities.
+	if len(sources) > 1 {
+		if err := sourcepriority.Apply(ctx, r.db, s, sources); err != nil {
+			return res, err
+		}
 	}
 	var details *source.MangaDetails
 	var lastErr error
 	succeeded := 0
 	for i := range sources {
 		ss := &sources[i]
+		if onlyDue && ss.NextCheckAt.After(started) {
+			continue
+		}
 		det, nc, nr, err := r.syncSource(ctx, &s, ss)
 		if err != nil {
 			res.Failed++
@@ -107,8 +116,22 @@ func (r *Refresher) SyncSeries(ctx context.Context, seriesID int64, onlyDue bool
 			details = det
 		}
 	}
-	if succeeded == 0 && len(sources) > 0 {
+	if succeeded == 0 && lastErr != nil {
 		return res, lastErr
+	}
+	if succeeded > 0 && len(sources) > 1 && sources[0].LastError == "" {
+		var moved, added int
+		if err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			moved, added, err = reconcileCatalogs(ctx, tx, &s, sources, started)
+			return err
+		}); err != nil {
+			return res, err
+		}
+		if moved > 0 {
+			res.NewChapters = max(0, res.NewChapters-added)
+			r.log.Info("reconciled chapter numbering", "series", s.ID, "releases", moved)
+		}
 	}
 	if details != nil && sourceOnlyMetadata(&s) {
 		md, prov := metadataagg.Merge([]metadata.SeriesMetadata{metadataagg.FromSource(details)})
@@ -366,10 +389,14 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 		for i := range releases {
 			byURL[releases[i].ChapterURL] = &releases[i]
 		}
-		prologues, err := reconcilePrologues(ctx, tx, s, chs, byKey, byURL)
+		numbers, err := reconcilePrologues(ctx, tx, s, chs, byKey, byURL)
 		if err != nil {
 			return err
 		}
+		if numbers == nil {
+			numbers = map[string]float64{}
+		}
+		establishedNumbers(chs, byKey, byURL, numbers)
 		seen := map[string]bool{}
 		touched := map[int64]*model.Chapter{}
 		for _, c := range chs {
@@ -378,7 +405,7 @@ func (r *Refresher) syncSource(ctx context.Context, s *model.Series, ss *model.S
 			}
 			seen[c.URL] = true
 			var chapterID *int64
-			n, ok := prologues[c.URL]
+			n, ok := numbers[c.URL]
 			if !ok {
 				n, ok = chapternum.Parse(title, c.Name, c.Number)
 			}
